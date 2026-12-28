@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -119,8 +120,7 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
       }
 
       setState(() => _phase = _UpdatePhase.relaunching);
-      // ignore: unawaited_futures
-      cancelUpdateNotification();
+      unawaited(cancelUpdateNotification());
       final launched = await installApkAndroid(apkPath);
       if (!mounted) return;
       if (!launched) {
@@ -256,8 +256,7 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
                     if (_phase == _UpdatePhase.downloading) {
                       _cancelDownload();
                     }
-                    // ignore: unawaited_futures
-                    cancelUpdateNotification();
+                    unawaited(cancelUpdateNotification());
                     widget.onDismiss();
                   },
                 ),

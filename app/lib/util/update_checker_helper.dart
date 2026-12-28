@@ -164,7 +164,6 @@ class UpdateCheckerHelper {
     bool Function()? isCancelled,
   }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    IOSink? sink;
     File? outFile;
     try {
       final request = await client.getUrl(Uri.parse(url));
@@ -176,28 +175,33 @@ class UpdateCheckerHelper {
       if (await outFile.exists()) {
         await outFile.delete();
       }
-      sink = outFile.openWrite();
+      final sink = outFile.openWrite();
+      var sinkClosed = false;
 
       final total = response.contentLength;
       var received = 0;
-      await for (final chunk in response) {
-        if (isCancelled != null && isCancelled()) {
-          await sink.close();
-          sink = null;
-          if (await outFile.exists()) {
-            await outFile.delete();
+      try {
+        await for (final chunk in response) {
+          if (isCancelled != null && isCancelled()) {
+            await sink.close();
+            sinkClosed = true;
+            if (await outFile.exists()) {
+              await outFile.delete();
+            }
+            return null;
           }
-          return null;
+          sink.add(chunk);
+          received += chunk.length;
+          if (onProgress != null) {
+            onProgress(total > 0 ? (received / total).clamp(0.0, 1.0) : -1);
+          }
         }
-        sink.add(chunk);
-        received += chunk.length;
-        if (onProgress != null) {
-          onProgress(total > 0 ? (received / total).clamp(0.0, 1.0) : -1);
+        await sink.flush();
+      } finally {
+        if (!sinkClosed) {
+          await sink.close();
         }
       }
-      await sink.flush();
-      await sink.close();
-      sink = null;
 
       // Reject empty or truncated downloads
       if (received == 0 || (total > 0 && received != total)) {
@@ -208,14 +212,11 @@ class UpdateCheckerHelper {
       }
       return outFile.path;
     } catch (_) {
-      await sink?.close();
-      sink = null;
       if (outFile != null && await outFile.exists()) {
         await outFile.delete();
       }
       return null;
     } finally {
-      await sink?.close();
       client.close(force: true);
     }
   }
