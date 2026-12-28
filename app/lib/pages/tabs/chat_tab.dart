@@ -112,15 +112,16 @@ class _ChatTabState extends State<ChatTab> with Refena {
     await persistence.setPeerAlwaysTrusted(peer.id, next);
     if (next) {
       final target = peer.onlineDevice;
+      final targetIp = target?.ip;
       final alreadyFav = ref.read(favoritesProvider).any((f) => f.fingerprint == peer.id);
-      if (target != null && !alreadyFav) {
+      if (target != null && targetIp != null && !alreadyFav) {
         await ref
             .redux(favoritesProvider)
             .dispatchAsync(
               AddFavoriteAction(
                 FavoriteDevice.fromValues(
                   fingerprint: target.fingerprint,
-                  ip: target.ip,
+                  ip: targetIp,
                   port: target.port,
                   alias: target.alias,
                 ),
