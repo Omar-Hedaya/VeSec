@@ -9,9 +9,11 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -41,6 +43,8 @@ class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingDirectSend: Map<String, String?>? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var wifiLockRefCount = 0
 
     /// share_handler drops share intents arriving via onNewIntent while the Dart side
     /// is not subscribed to its media stream yet, which happens when this singleTask
@@ -166,6 +170,21 @@ class MainActivity : FlutterActivity() {
                     result.success(data)
                 }
 
+                "acquireWifiLock" -> {
+                    acquireWifiLock()
+                    result.success(null)
+                }
+
+                "releaseWifiLock" -> {
+                    releaseWifiLock()
+                    result.success(null)
+                }
+
+                "getFreeDiskSpace" -> {
+                    val path = call.argument<String>("path")
+                    result.success(getFreeDiskSpace(path))
+                }
+
                 "requestLocalNetworkPermission" -> {
                     if (hasLocalNetworkPermission()) {
                         result.success(true)
@@ -178,6 +197,65 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireWifiLock() {
+        try {
+            if (wifiLock == null) {
+                val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wifiManager.createWifiLock(mode, "LocalSendMod:TransferWifiLock").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            wifiLockRefCount++
+            if (wifiLock?.isHeld == false) {
+                wifiLock?.acquire()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWifiLock() {
+        try {
+            if (wifiLockRefCount > 0) {
+                wifiLockRefCount--
+            }
+            if (wifiLockRefCount == 0 && wifiLock?.isHeld == true) {
+                wifiLock?.release()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getFreeDiskSpace(path: String?): Long? {
+        return try {
+            val target = if (!path.isNullOrBlank() && !path.startsWith("content://") && File(path).exists()) {
+                path
+            } else {
+                Environment.getExternalStorageDirectory().absolutePath
+            }
+            StatFs(target).availableBytes
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            wifiLockRefCount = 0
+            if (wifiLock?.isHeld == true) {
+                wifiLock?.release()
+            }
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
     }
 
     @SuppressLint("BatteryLife")

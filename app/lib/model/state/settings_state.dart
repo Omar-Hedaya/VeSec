@@ -48,6 +48,8 @@ class SettingsState with SettingsStateMappable {
   final bool autoZipFolders; // compress folders into a temporary .zip before sending
   final bool incomingRequestSound; // play default sound on incoming request
   final bool transferCompleteSound; // play default sound on transfer completion
+  final int maxConcurrentTransfers; // 0 = default/auto, 1..3 = queue limit
+  final bool skipChecksumForLargeFiles; // skip SHA-256 hashing for files > 1 GB
   final int discoveryTimeout;
   final bool advancedSettings;
 
@@ -91,6 +93,8 @@ class SettingsState with SettingsStateMappable {
     required this.autoZipFolders,
     required this.incomingRequestSound,
     required this.transferCompleteSound,
+    required this.maxConcurrentTransfers,
+    required this.skipChecksumForLargeFiles,
     required this.discoveryTimeout,
     required this.advancedSettings,
   });

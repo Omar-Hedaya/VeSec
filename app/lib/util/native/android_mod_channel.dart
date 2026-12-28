@@ -54,3 +54,31 @@ Future<DirectSendPayload?> consumeDirectSendIntent() async {
     return null;
   }
 }
+
+/// Acquires an Android WifiLock (reference-counted on the native side) for stable
+/// high-throughput transfers. No-op on non-Android platforms.
+Future<void> acquireWifiLock() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('acquireWifiLock');
+  } catch (_) {}
+}
+
+/// Releases one reference to the Android WifiLock. No-op on non-Android platforms.
+Future<void> releaseWifiLock() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('releaseWifiLock');
+  } catch (_) {}
+}
+
+/// Returns available free storage bytes for [directoryPath] on Android, or `null`
+/// if unavailable (including on non-Android platforms).
+Future<int?> getFreeDiskSpaceBytes(String directoryPath) async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await _channel.invokeMethod<int>('getFreeDiskSpace', {'path': directoryPath});
+  } catch (_) {
+    return null;
+  }
+}

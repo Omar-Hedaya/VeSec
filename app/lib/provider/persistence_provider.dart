@@ -104,6 +104,8 @@ const _favoritesOnlyMode = 'ls_favorites_only_mode';
 const _autoZipFolders = 'ls_auto_zip_folders';
 const _incomingRequestSound = 'ls_incoming_request_sound';
 const _transferCompleteSound = 'ls_transfer_complete_sound';
+const _maxConcurrentTransfers = 'ls_max_concurrent_transfers';
+const _skipChecksumForLargeFiles = 'ls_skip_checksum_for_large_files';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -500,6 +502,22 @@ class PersistenceService {
 
   Future<void> setTransferCompleteSound(bool transferCompleteSound) async {
     await _prefs.setBool(_transferCompleteSound, transferCompleteSound);
+  }
+
+  int getMaxConcurrentTransfers() {
+    return _prefs.getInt(_maxConcurrentTransfers) ?? 0;
+  }
+
+  Future<void> setMaxConcurrentTransfers(int maxConcurrentTransfers) async {
+    await _prefs.setInt(_maxConcurrentTransfers, maxConcurrentTransfers);
+  }
+
+  bool isSkipChecksumForLargeFiles() {
+    return _prefs.getBool(_skipChecksumForLargeFiles) ?? false;
+  }
+
+  Future<void> setSkipChecksumForLargeFiles(bool skipChecksumForLargeFiles) async {
+    await _prefs.setBool(_skipChecksumForLargeFiles, skipChecksumForLargeFiles);
   }
 
   String getMulticastGroup() {

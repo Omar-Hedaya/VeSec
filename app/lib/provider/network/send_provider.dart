@@ -15,6 +15,7 @@ import 'package:localsend_app/provider/selection/selected_sending_files_provider
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/image_privacy_helper.dart';
 import 'package:localsend_app/util/message_preview.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cache_helper.dart';
 import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
 import 'package:localsend_isolates/isolate.dart';
@@ -177,10 +178,21 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     // The files are read and hashed in Rust, one file after another.
     final hashes = <String, String>{};
     if (createChecksums) {
+      final skipLarge = ref.read(settingsProvider).skipChecksumForLargeFiles;
+      const oneGb = 1024 * 1024 * 1024;
       final hashCancelToken = rust_cancel.createCancellationToken();
       _hashCancelTokens[sessionId] = hashCancelToken;
       try {
         for (final (:id, :file) in selectedFiles) {
+          if (skipLarge && file.size > oneGb) {
+            _logger.info('Skipping SHA-256 for large file ${file.name} (${file.size} bytes)');
+            ref.notifier(fileTransferProvider).setProgress(sessionId: sessionId, fileId: id, progress: 1);
+            state = state.updateSession(
+              sessionId: sessionId,
+              state: (s) => s?.copyWith(hashedFileCount: s.hashedFileCount + 1),
+            );
+            continue;
+          }
           try {
             hashes[id] = await calculateFileHash(
               path: file.path,
@@ -581,6 +593,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
 
     // The transfer is over, the process no longer needs to be kept alive for it.
     TransferNotification.stop(sessionId);
+    unawaited(releaseWifiLock());
 
     // Clean temporary cache files once no other send transfer is active.
     final hasOtherActiveSend = state.entries.any((e) => e.key != sessionId && e.value.status == SessionStatus.sending);
@@ -692,95 +705,165 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
       return;
     }
 
-    final taskResult = ref
-        .redux(parentIsolateProvider)
-        .dispatchTakeResult(
-          IsolateHttpUploadFilesAction(
-            remoteSessionId: sessionState.remoteSessionId,
-            files: uploadFiles,
-            device: sessionState.target,
-          ),
-        );
+    final limit = ref.read(settingsProvider).maxConcurrentTransfers;
+    if (limit <= 0 || uploadFiles.length <= 1) {
+      await _sendUploadBatch(sessionId: sessionId, sessionState: sessionState, uploadFiles: uploadFiles);
+      return;
+    }
 
-    state = state.updateSession(
-      sessionId: sessionId,
-      state: (s) => s?.copyWith(
-        sendingTasks: [
-          ...?s.sendingTasks,
-          SendingTask(
-            taskId: taskResult.taskId,
-          ),
-        ],
-      ),
+    // Dynamic worker pool: keep up to [limit] files transferring concurrently.
+    var nextIndex = 0;
+    final workerCount = limit < uploadFiles.length ? limit : uploadFiles.length;
+    await Future.wait(
+      List.generate(workerCount, (_) async {
+        while (true) {
+          final currentState = state[sessionId];
+          if (currentState == null || currentState.status != SessionStatus.sending) {
+            return;
+          }
+          if (nextIndex >= uploadFiles.length) {
+            return;
+          }
+          final file = uploadFiles[nextIndex++];
+          await _sendUploadBatch(sessionId: sessionId, sessionState: currentState, uploadFiles: [file]);
+        }
+      }),
     );
+  }
 
-    try {
-      await for (final event in taskResult.events) {
-        switch (event) {
-          case HttpUploadFileStartedEvent():
-            _logger.info('Sending ${state[sessionId]?.files[event.fileId]?.file.fileName}');
-            ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.sending);
-          case HttpUploadFileProgressEvent():
-            ref
-                .notifier(fileTransferProvider)
-                .setProgress(
-                  sessionId: sessionId,
-                  fileId: event.fileId,
-                  progress: event.progress,
-                );
-            _updateForegroundServiceProgress(sessionId);
-          case HttpUploadFileFinishedEvent():
-            // set progress to 100% when successfully finished
-            ref
-                .notifier(fileTransferProvider)
-                .setProgress(
-                  sessionId: sessionId,
-                  fileId: event.fileId,
-                  progress: 1,
-                );
-            _updateForegroundServiceProgress(sessionId);
-            ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.finished);
-          case HttpUploadFileFailedEvent():
-            _logger.warning('Error while sending file ${state[sessionId]?.files[event.fileId]?.file.fileName}: ${event.error}');
-            ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.failed);
-            state = state.updateSession(
-              sessionId: sessionId,
-              state: (s) => s?.withFileError(event.fileId, event.error),
-            );
+  Future<void> _sendUploadBatch({
+    required String sessionId,
+    required SendSessionState sessionState,
+    required List<HttpUploadFile> uploadFiles,
+  }) async {
+    const maxTransientRetries = 2;
+    final remaining = List<HttpUploadFile>.from(uploadFiles);
+
+    for (var attempt = 0; attempt <= maxTransientRetries && remaining.isNotEmpty; attempt++) {
+      final currentStatus = state[sessionId]?.status;
+      if (currentStatus == null || currentStatus != SessionStatus.sending) {
+        return;
+      }
+
+      if (attempt > 0) {
+        await Future.delayed(Duration(seconds: attempt));
+        if (state[sessionId]?.status != SessionStatus.sending) {
+          return;
+        }
+        _logger.info('Auto-retrying ${remaining.length} file(s) (attempt ${attempt + 1}/${maxTransientRetries + 1})');
+        for (final f in remaining) {
+          ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: f.fileId, status: FileStatus.queue);
         }
       }
-    } catch (e, st) {
-      // the whole task failed, mark all files of this task that did not finish as failed
-      _logger.warning('Error while sending files', e, st);
-      final error = e.humanErrorMessage;
-      final transferNotifier = ref.notifier(fileTransferProvider);
-      final failedFileIds = uploadFiles
-          .map((file) => file.fileId)
-          .where((id) => const {FileStatus.queue, FileStatus.sending}.contains(transferNotifier.getStatus(sessionId: sessionId, fileId: id)))
-          .toSet();
-      transferNotifier.setStatuses(
-        sessionId: sessionId,
-        statuses: {for (final id in failedFileIds) id: FileStatus.failed},
-      );
+
+      final taskResult = ref
+          .redux(parentIsolateProvider)
+          .dispatchTakeResult(
+            IsolateHttpUploadFilesAction(
+              remoteSessionId: sessionState.remoteSessionId,
+              files: List<HttpUploadFile>.from(remaining),
+              device: sessionState.target,
+            ),
+          );
+
       state = state.updateSession(
         sessionId: sessionId,
         state: (s) => s?.copyWith(
-          files: s.files.map((key, value) {
-            if (failedFileIds.contains(key)) {
-              return MapEntry(key, value.copyWith(errorMessage: error));
+          sendingTasks: [
+            ...?s.sendingTasks,
+            SendingTask(
+              taskId: taskResult.taskId,
+            ),
+          ],
+        ),
+      );
+
+      final retryable = <HttpUploadFile>[];
+      final errorMessages = <String, String>{};
+      final finishedIds = <String>{};
+
+      try {
+        await for (final event in taskResult.events) {
+          switch (event) {
+            case HttpUploadFileStartedEvent():
+              _logger.info('Sending ${state[sessionId]?.files[event.fileId]?.file.fileName}');
+              ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.sending);
+            case HttpUploadFileProgressEvent():
+              ref
+                  .notifier(fileTransferProvider)
+                  .setProgress(
+                    sessionId: sessionId,
+                    fileId: event.fileId,
+                    progress: event.progress,
+                  );
+              _updateForegroundServiceProgress(sessionId);
+            case HttpUploadFileFinishedEvent():
+              finishedIds.add(event.fileId);
+              ref
+                  .notifier(fileTransferProvider)
+                  .setProgress(
+                    sessionId: sessionId,
+                    fileId: event.fileId,
+                    progress: 1,
+                  );
+              _updateForegroundServiceProgress(sessionId);
+              ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.finished);
+            case HttpUploadFileFailedEvent():
+              _logger.warning('Error while sending file ${state[sessionId]?.files[event.fileId]?.file.fileName}: ${event.error}');
+              errorMessages[event.fileId] = event.error;
+              final failedFile = remaining.where((f) => f.fileId == event.fileId).firstOrNull;
+              if (failedFile != null && attempt < maxTransientRetries && _isTransientError(event.error)) {
+                retryable.add(failedFile);
+              } else {
+                ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.failed);
+                state = state.updateSession(
+                  sessionId: sessionId,
+                  state: (s) => s?.withFileError(event.fileId, event.error),
+                );
+              }
+          }
+        }
+      } catch (e, st) {
+        _logger.warning('Error while sending files', e, st);
+        final error = e.humanErrorMessage;
+        for (final f in remaining) {
+          if (!finishedIds.contains(f.fileId)) {
+            errorMessages[f.fileId] = error;
+            if (attempt < maxTransientRetries && _isTransientError(error)) {
+              retryable.add(f);
+            } else {
+              ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: f.fileId, status: FileStatus.failed);
+              state = state.updateSession(
+                sessionId: sessionId,
+                state: (s) => s?.withFileError(f.fileId, error),
+              );
             }
-            return MapEntry(key, value);
-          }),
-        ),
-      );
-    } finally {
-      state = state.updateSession(
-        sessionId: sessionId,
-        state: (s) => s?.copyWith(
-          sendingTasks: s.sendingTasks?.where((task) => task.taskId != taskResult.taskId).toList(),
-        ),
-      );
+          }
+        }
+      } finally {
+        state = state.updateSession(
+          sessionId: sessionId,
+          state: (s) => s?.copyWith(
+            sendingTasks: s.sendingTasks?.where((task) => task.taskId != taskResult.taskId).toList(),
+          ),
+        );
+      }
+
+      remaining
+        ..clear()
+        ..addAll(retryable);
     }
+  }
+
+  bool _isTransientError(String message) {
+    final lower = message.toLowerCase();
+    return lower.contains('timeout') ||
+        lower.contains('timed out') ||
+        lower.contains('connection reset') ||
+        lower.contains('broken pipe') ||
+        lower.contains('socket') ||
+        lower.contains('network') ||
+        lower.contains('eof');
   }
 
   /// Closes the send-session and sends a cancel event to the receiver.

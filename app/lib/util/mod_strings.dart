@@ -49,6 +49,13 @@ class ModStrings {
   static String get stripExifMetadata => _isAr ? 'حذف بيانات EXIF من الصور' : 'Strip EXIF metadata';
   static String get convertHeicWebpToJpg => _isAr ? 'تحويل صور HEIC/WebP إلى JPG' : 'Convert HEIC/WebP to JPG';
   static String get autoZipFolders => _isAr ? 'ضغط المجلدات تلقائياً قبل الإرسال' : 'Auto-zip folders before sending';
+  static String get maxConcurrentTransfers => _isAr ? 'الحد الأقصى للنقل المتزامن' : 'Max concurrent transfers';
+  static String get concurrentUnlimited => _isAr ? 'تلقائي (غير محدود)' : 'Default (auto)';
+  static String get skipChecksumForLargeFiles => _isAr ? 'تخطي فحص SHA-256 للملفات الكبيرة' : 'Skip SHA-256 for large files (> 1 GB)';
+  static String get lowStorageWarningTitle => _isAr ? 'مساحة التخزين غير كافية' : 'Low storage space';
+  static String lowStorageWarningBody(String needed, String available) => _isAr
+      ? 'تحتاج الملفات الواردة إلى $needed، لكن المتاح على الجهاز هو $available فقط. قد يفشل النقل قبل اكتماله.'
+      : 'Incoming files need $needed, but only $available is available. The transfer may fail before completing.';
 
   // History
   static String get searchHistoryHint => _isAr ? 'ابحث في الملفات أو المرسلين...' : 'Search files or senders...';

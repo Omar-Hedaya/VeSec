@@ -217,6 +217,18 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     'transferCompleteSound',
     _$transferCompleteSound,
   );
+  static int _$maxConcurrentTransfers(SettingsState v) =>
+      v.maxConcurrentTransfers;
+  static const Field<SettingsState, int> _f$maxConcurrentTransfers = Field(
+    'maxConcurrentTransfers',
+    _$maxConcurrentTransfers,
+  );
+  static bool _$skipChecksumForLargeFiles(SettingsState v) =>
+      v.skipChecksumForLargeFiles;
+  static const Field<SettingsState, bool> _f$skipChecksumForLargeFiles = Field(
+    'skipChecksumForLargeFiles',
+    _$skipChecksumForLargeFiles,
+  );
   static int _$discoveryTimeout(SettingsState v) => v.discoveryTimeout;
   static const Field<SettingsState, int> _f$discoveryTimeout = Field(
     'discoveryTimeout',
@@ -269,6 +281,8 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     #autoZipFolders: _f$autoZipFolders,
     #incomingRequestSound: _f$incomingRequestSound,
     #transferCompleteSound: _f$transferCompleteSound,
+    #maxConcurrentTransfers: _f$maxConcurrentTransfers,
+    #skipChecksumForLargeFiles: _f$skipChecksumForLargeFiles,
     #discoveryTimeout: _f$discoveryTimeout,
     #advancedSettings: _f$advancedSettings,
   };
@@ -314,6 +328,8 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
       autoZipFolders: data.dec(_f$autoZipFolders),
       incomingRequestSound: data.dec(_f$incomingRequestSound),
       transferCompleteSound: data.dec(_f$transferCompleteSound),
+      maxConcurrentTransfers: data.dec(_f$maxConcurrentTransfers),
+      skipChecksumForLargeFiles: data.dec(_f$skipChecksumForLargeFiles),
       discoveryTimeout: data.dec(_f$discoveryTimeout),
       advancedSettings: data.dec(_f$advancedSettings),
     );
@@ -425,6 +441,8 @@ abstract class SettingsStateCopyWith<$R, $In extends SettingsState, $Out>
     bool? autoZipFolders,
     bool? incomingRequestSound,
     bool? transferCompleteSound,
+    int? maxConcurrentTransfers,
+    bool? skipChecksumForLargeFiles,
     int? discoveryTimeout,
     bool? advancedSettings,
   });
@@ -498,6 +516,8 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     bool? autoZipFolders,
     bool? incomingRequestSound,
     bool? transferCompleteSound,
+    int? maxConcurrentTransfers,
+    bool? skipChecksumForLargeFiles,
     int? discoveryTimeout,
     bool? advancedSettings,
   }) => $apply(
@@ -549,6 +569,10 @@ class _SettingsStateCopyWithImpl<$R, $Out>
         #incomingRequestSound: incomingRequestSound,
       if (transferCompleteSound != null)
         #transferCompleteSound: transferCompleteSound,
+      if (maxConcurrentTransfers != null)
+        #maxConcurrentTransfers: maxConcurrentTransfers,
+      if (skipChecksumForLargeFiles != null)
+        #skipChecksumForLargeFiles: skipChecksumForLargeFiles,
       if (discoveryTimeout != null) #discoveryTimeout: discoveryTimeout,
       if (advancedSettings != null) #advancedSettings: advancedSettings,
     }),
@@ -623,6 +647,14 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     transferCompleteSound: data.get(
       #transferCompleteSound,
       or: $value.transferCompleteSound,
+    ),
+    maxConcurrentTransfers: data.get(
+      #maxConcurrentTransfers,
+      or: $value.maxConcurrentTransfers,
+    ),
+    skipChecksumForLargeFiles: data.get(
+      #skipChecksumForLargeFiles,
+      or: $value.skipChecksumForLargeFiles,
     ),
     discoveryTimeout: data.get(#discoveryTimeout, or: $value.discoveryTimeout),
     advancedSettings: data.get(#advancedSettings, or: $value.advancedSettings),

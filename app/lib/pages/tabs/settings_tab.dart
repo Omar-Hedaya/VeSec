@@ -412,6 +412,28 @@ class SettingsTab extends StatelessWidget {
                     await ref.notifier(settingsProvider).setAutoZipFolders(b);
                   },
                 ),
+                _SettingsEntry(
+                  label: ModStrings.maxConcurrentTransfers,
+                  child: CustomDropdownButton<int>(
+                    value: vm.settings.maxConcurrentTransfers,
+                    items: [
+                      DropdownMenuItem(value: 0, alignment: Alignment.center, child: Text(ModStrings.concurrentUnlimited)),
+                      const DropdownMenuItem(value: 1, alignment: Alignment.center, child: Text('1')),
+                      const DropdownMenuItem(value: 2, alignment: Alignment.center, child: Text('2')),
+                      const DropdownMenuItem(value: 3, alignment: Alignment.center, child: Text('3')),
+                    ],
+                    onChanged: (value) async {
+                      await ref.notifier(settingsProvider).setMaxConcurrentTransfers(value);
+                    },
+                  ),
+                ),
+                _BooleanEntry(
+                  label: ModStrings.skipChecksumForLargeFiles,
+                  value: vm.settings.skipChecksumForLargeFiles,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setSkipChecksumForLargeFiles(b);
+                  },
+                ),
                 if (vm.advanced) ...[
                   _BooleanEntry(
                     label: t.settingsTab.send.shareViaLinkAutoAccept,

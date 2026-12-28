@@ -391,4 +391,18 @@ class SettingsService extends PureNotifier<SettingsState> {
       transferCompleteSound: transferCompleteSound,
     );
   }
+
+  Future<void> setMaxConcurrentTransfers(int maxConcurrentTransfers) async {
+    await _persistence.setMaxConcurrentTransfers(maxConcurrentTransfers);
+    state = state.copyWith(
+      maxConcurrentTransfers: maxConcurrentTransfers,
+    );
+  }
+
+  Future<void> setSkipChecksumForLargeFiles(bool skipChecksumForLargeFiles) async {
+    await _persistence.setSkipChecksumForLargeFiles(skipChecksumForLargeFiles);
+    state = state.copyWith(
+      skipChecksumForLargeFiles: skipChecksumForLargeFiles,
+    );
+  }
 }

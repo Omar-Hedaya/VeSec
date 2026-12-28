@@ -49,6 +49,8 @@ Future<void> exportSettingsBackup(BuildContext context, Ref ref) async {
         'autoZipFolders': settings.autoZipFolders,
         'incomingRequestSound': settings.incomingRequestSound,
         'transferCompleteSound': settings.transferCompleteSound,
+        'maxConcurrentTransfers': settings.maxConcurrentTransfers,
+        'skipChecksumForLargeFiles': settings.skipChecksumForLargeFiles,
       },
       'favorites': favorites.map((f) => f.toJson()).toList(),
     };
@@ -166,6 +168,12 @@ Future<void> importSettingsBackup(BuildContext context, Ref ref) async {
       }
       if (s['transferCompleteSound'] is bool) {
         await notifier.setTransferCompleteSound(s['transferCompleteSound'] as bool);
+      }
+      if (s['maxConcurrentTransfers'] is int) {
+        await notifier.setMaxConcurrentTransfers(s['maxConcurrentTransfers'] as int);
+      }
+      if (s['skipChecksumForLargeFiles'] is bool) {
+        await notifier.setSkipChecksumForLargeFiles(s['skipChecksumForLargeFiles'] as bool);
       }
     }
 
