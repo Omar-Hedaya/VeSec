@@ -33,6 +33,7 @@ import 'package:localsend_app/widget/custom_icon_button.dart';
 import 'package:localsend_app/widget/dialogs/add_file_dialog.dart';
 import 'package:localsend_app/widget/dialogs/send_mode_help_dialog.dart';
 import 'package:localsend_app/widget/file_thumbnail.dart';
+import 'package:localsend_app/widget/send_tab_mod_bar.dart';
 import 'package:localsend_app/widget/list_tile/device_list_tile.dart';
 import 'package:localsend_app/widget/list_tile/device_placeholder_list_tile.dart';
 import 'package:localsend_app/widget/opacity_slideshow.dart';
@@ -207,6 +208,10 @@ class SendTab extends StatelessWidget {
                 ),
               ),
             ],
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: _horizontalPadding),
+              child: SendTabModBar(),
+            ),
             Row(
               children: [
                 const SizedBox(width: _horizontalPadding),

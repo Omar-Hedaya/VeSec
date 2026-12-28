@@ -21,6 +21,7 @@ import 'package:localsend_app/widget/animations/staggered_entry.dart';
 import 'package:localsend_app/widget/dialogs/file_info_dialog.dart';
 import 'package:localsend_app/widget/dialogs/history_clear_dialog.dart';
 import 'package:localsend_app/widget/dialogs/text_code_viewer_dialog.dart';
+import 'package:localsend_app/widget/dialogs/zip_preview_dialog.dart';
 import 'package:localsend_app/widget/file_thumbnail.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
@@ -480,6 +481,34 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                             return;
                           }
 
+                          if (path.extension(entry.fileName).toLowerCase() == '.zip') {
+                            await ZipPreviewDialog.open(
+                              context,
+                              fileName: entry.fileName,
+                              filePath: entry.path!,
+                            );
+                            return;
+                          }
+
+                          if (isExecutableOrApkFile(entry.fileName)) {
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (dCtx) => AlertDialog(
+                                title: Text(ModStrings.quarantineWarningTitle),
+                                content: Text(ModStrings.quarantineWarningBody(entry.fileName)),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: Text(t.general.cancel)),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(backgroundColor: Colors.orange.shade800),
+                                    onPressed: () => Navigator.of(dCtx).pop(true),
+                                    child: Text(ModStrings.openAnyway),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (ok != true || !context.mounted) return;
+                          }
+
                           await _openFile(context, entry, historyDispatcher);
                         }
                       : null,
@@ -501,12 +530,32 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const SizedBox(height: 3),
-                                  Text(
-                                    entry.fileName,
-                                    style: const TextStyle(fontSize: 16),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.fade,
-                                    softWrap: false,
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          entry.fileName,
+                                          style: const TextStyle(fontSize: 16),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.fade,
+                                          softWrap: false,
+                                        ),
+                                      ),
+                                      if (isExecutableOrApkFile(entry.fileName))
+                                        Container(
+                                          margin: const EdgeInsetsDirectional.only(start: 6),
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.orange.withValues(alpha: 0.18),
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(color: Colors.orange.withValues(alpha: 0.5)),
+                                          ),
+                                          child: Text(
+                                            ModStrings.quarantineWarningBadge,
+                                            style: const TextStyle(fontSize: 10, color: Colors.orange, fontWeight: FontWeight.w600),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                   Text(
                                     '${entry.timestampString(context)} - ${entry.fileSize.asReadableFileSize} - ${entry.senderAlias}',
@@ -563,6 +612,25 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                IconButton(
+                                  tooltip: ModStrings.openWith,
+                                  iconSize: 18,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.open_in_new),
+                                  onPressed: () async => _openFile(context, entry, historyDispatcher),
+                                ),
+                                if (path.extension(entry.fileName).toLowerCase() == '.zip')
+                                  IconButton(
+                                    tooltip: ModStrings.zipPreviewTitle,
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.folder_zip_outlined),
+                                    onPressed: () async => ZipPreviewDialog.open(
+                                      context,
+                                      fileName: entry.fileName,
+                                      filePath: entry.path!,
+                                    ),
+                                  ),
                                 if (canViewAsText)
                                   IconButton(
                                     tooltip: ModStrings.viewTextCode,

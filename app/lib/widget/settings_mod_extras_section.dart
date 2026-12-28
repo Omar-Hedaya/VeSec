@@ -1,0 +1,234 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:localsend_app/provider/favorites_provider.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/util/auto_backup_helper.dart';
+import 'package:localsend_app/util/cache_cleaner_helper.dart';
+import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/update_checker_helper.dart';
+import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
+import 'package:localsend_isolates/util/file_size_helper.dart';
+import 'package:refena_flutter/refena_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// Modular settings section for LocalSend Mod Phases 5, 6, and 7.
+class SettingsModExtrasSection extends StatefulWidget {
+  const SettingsModExtrasSection({super.key});
+
+  @override
+  State<SettingsModExtrasSection> createState() => _SettingsModExtrasSectionState();
+}
+
+class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> with Refena {
+  bool _checkingUpdates = false;
+  int? _cacheBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshCacheSize();
+  }
+
+  Future<void> _refreshCacheSize() async {
+    final bytes = await CacheCleanerHelper.calculateTempCacheBytes();
+    if (mounted) setState(() => _cacheBytes = bytes);
+  }
+
+  Future<void> _checkUpdates() async {
+    setState(() => _checkingUpdates = true);
+    final result = await UpdateCheckerHelper.checkLatest();
+    if (!mounted) return;
+    setState(() => _checkingUpdates = false);
+
+    if (result == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateCheckFailed)));
+      return;
+    }
+
+    if (!result.hasUpdate) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${ModStrings.upToDate} (${result.currentVersion})')),
+      );
+      return;
+    }
+
+    final url = result.assetDownloadUrl ?? result.releaseUrl;
+    await showDialog<void>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: Text(ModStrings.updateAvailable(result.latestVersion)),
+        content: Text('${result.currentVersion} → ${result.latestVersion}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing)),
+          FilledButton.icon(
+            onPressed: () async {
+              Navigator.of(dCtx).pop();
+              await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+            },
+            icon: const Icon(Icons.download, size: 18),
+            label: Text(ModStrings.downloadUpdate),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final persistence = ref.read(persistenceProvider);
+    final favorites = context.watch(favoritesProvider);
+    final syncDeviceId = persistence.getClipboardSyncDeviceId();
+    final quietEnabled = persistence.isQuietHoursEnabled();
+    final sharedEnabled = persistence.isSharedFolderEnabled();
+    final sharedPath = persistence.getSharedFolderPath();
+    final compression = persistence.getImageCompressionPreset();
+    final blurThumbs = persistence.isBlurIncomingThumbnails();
+    final autoBackup = persistence.isAutoBackupEnabled();
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 15),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Phase 5: Live Clipboard Sync (single trusted device)
+            ListTile(
+              leading: const Icon(Icons.sync),
+              title: Text(ModStrings.liveClipboardSync),
+              subtitle: Text(ModStrings.liveClipboardSyncDesc),
+              trailing: DropdownButton<String>(
+                value: favorites.any((f) => f.fingerprint == syncDeviceId) ? syncDeviceId : '',
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: '', child: Text(ModStrings.syncOff)),
+                  ...favorites.map(
+                    (f) => DropdownMenuItem(
+                      value: f.fingerprint,
+                      child: Text(f.alias, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                ],
+                onChanged: (val) async {
+                  await persistence.setClipboardSyncDeviceId(val == null || val.isEmpty ? null : val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 5: Check for Updates
+            ListTile(
+              leading: const Icon(Icons.system_update_outlined),
+              title: Text(ModStrings.checkForUpdates),
+              trailing: _checkingUpdates
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.chevron_right),
+              onTap: _checkingUpdates ? null : _checkUpdates,
+            ),
+            const Divider(height: 1),
+            // Phase 6: Scheduled Quiet Hours
+            SwitchListTile(
+              secondary: const Icon(Icons.bedtime_outlined),
+              title: Text(ModStrings.quietHours),
+              subtitle: Text(ModStrings.quietHoursRange(persistence.getQuietHoursStart(), persistence.getQuietHoursEnd())),
+              value: quietEnabled,
+              onChanged: (val) async {
+                await persistence.setQuietHoursEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 6: Shared Folder Opt-in
+            SwitchListTile(
+              secondary: const Icon(Icons.folder_shared_outlined),
+              title: Text(ModStrings.sharedFolderOptIn),
+              subtitle: Text(sharedPath ?? ModStrings.sharedFolderDesc, maxLines: 1, overflow: TextOverflow.ellipsis),
+              value: sharedEnabled,
+              onChanged: (val) async {
+                if (val && sharedPath == null) {
+                  final picked = await FilePicker.getDirectoryPath();
+                  if (picked == null) return;
+                  await persistence.setSharedFolderPath(picked);
+                }
+                await persistence.setSharedFolderEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            const Divider(height: 1),
+            // Phase 7: Image Compression Preset
+            ListTile(
+              leading: const Icon(Icons.compress),
+              title: Text(ModStrings.imageCompression),
+              trailing: DropdownButton<String>(
+                value: compression,
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: 'original', child: Text(ModStrings.compressionOriginal)),
+                  DropdownMenuItem(value: 'high', child: Text(ModStrings.compressionHigh)),
+                  DropdownMenuItem(value: 'compact', child: Text(ModStrings.compressionCompact)),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setImageCompressionPreset(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 7: Blur Incoming Thumbnails
+            SwitchListTile(
+              secondary: const Icon(Icons.blur_on),
+              title: Text(ModStrings.blurIncomingThumbnails),
+              value: blurThumbs,
+              onChanged: (val) async {
+                await persistence.setBlurIncomingThumbnails(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 7: Device Groups
+            ListTile(
+              leading: const Icon(Icons.group_outlined),
+              title: Text(ModStrings.deviceGroups),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await DeviceGroupsDialog.open(context, persistence: persistence, favorites: favorites);
+              },
+            ),
+            // Phase 7: One-Tap Cache Cleaner
+            ListTile(
+              leading: const Icon(Icons.cleaning_services_outlined),
+              title: Text(ModStrings.cacheCleaner),
+              subtitle: Text(ModStrings.cacheSizeLabel((_cacheBytes ?? 0).asReadableFileSize)),
+              trailing: TextButton(
+                onPressed: () async {
+                  final freed = await CacheCleanerHelper.clearTempCache();
+                  await _refreshCacheSize();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(ModStrings.cacheCleaned(freed.asReadableFileSize))),
+                    );
+                  }
+                },
+                child: Text(ModStrings.cleanCache),
+              ),
+            ),
+            // Phase 7: Daily Auto-Backup of History & Chat
+            SwitchListTile(
+              secondary: const Icon(Icons.backup_outlined),
+              title: Text(ModStrings.autoBackupDaily),
+              subtitle: Text(ModStrings.autoBackupDesc),
+              value: autoBackup,
+              onChanged: (val) async {
+                await persistence.setAutoBackupEnabled(val);
+                if (val) {
+                  final saved = await AutoBackupHelper.backupNow(persistence);
+                  if (saved != null && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.backupSaved(saved))));
+                  }
+                }
+                if (mounted) setState(() {});
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

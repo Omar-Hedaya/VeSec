@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/gen/strings.g.dart';
+import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:path/path.dart' as p;
 
@@ -97,8 +98,9 @@ class TextCodeViewerDialog extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: SingleChildScrollView(
-                child: SelectableText(
+                child: BidiAutoText(
                   content,
+                  selectable: true,
                   style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                 ),
               ),

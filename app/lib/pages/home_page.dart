@@ -173,6 +173,24 @@ class _HomePageState extends State<HomePage> with Refena {
         }
         SystemNavigator.pop();
       },
+      child: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => vm.changeTab(HomeTab.receive),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => vm.changeTab(HomeTab.send),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => vm.changeTab(HomeTab.chat),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => vm.changeTab(HomeTab.settings),
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
+          // ignore: discarded_futures
+          context.push(() => const ReceiveHistoryPage());
+        },
+        const SingleActivator(LogicalKeyboardKey.keyV, control: true): () async {
+          final data = await Clipboard.getData(Clipboard.kTextPlain);
+          final text = data?.text?.trim();
+          if (text == null || text.isEmpty) return;
+          ref.redux(selectedSendingFilesProvider).dispatch(AddMessageAction(message: text));
+          vm.changeTab(HomeTab.send);
+        },
+      },
       child: DropTarget(
       onDragEntered: (_) {
         setState(() {
@@ -308,6 +326,7 @@ class _HomePageState extends State<HomePage> with Refena {
           );
         },
       ),
+    ),
     ),
     );
   }

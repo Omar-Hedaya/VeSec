@@ -117,6 +117,20 @@ const _notificationPrivacyMode = 'ls_notification_privacy_mode';
 const _autoStopServerMinutes = 'ls_auto_stop_server_minutes';
 const _receiveOnceMode = 'ls_receive_once_mode';
 const _chatThreadsKey = 'ls_chat_threads_v1';
+const _clipboardSyncDeviceKey = 'ls_clipboard_sync_device_v1';
+const _pinnedQuickFilesKey = 'ls_pinned_quick_files_v1';
+const _quietHoursEnabledKey = 'ls_quiet_hours_enabled_v1';
+const _quietHoursStartKey = 'ls_quiet_hours_start_v1';
+const _quietHoursEndKey = 'ls_quiet_hours_end_v1';
+const _deviceMetaJsonKey = 'ls_device_meta_json_v1';
+const _sharedFolderEnabledKey = 'ls_shared_folder_enabled_v1';
+const _sharedFolderPathKey = 'ls_shared_folder_path_v1';
+const _imageCompressionPresetKey = 'ls_image_compression_preset_v1';
+const _blurIncomingThumbnailsKey = 'ls_blur_incoming_thumbnails_v1';
+const _deviceGroupsJsonKey = 'ls_device_groups_json_v1';
+const _autoBackupEnabledKey = 'ls_auto_backup_enabled_v1';
+const _lastAutoBackupMsKey = 'ls_last_auto_backup_ms_v1';
+const _recentAvgSpeedBpsKey = 'ls_recent_avg_speed_bps_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -806,6 +820,89 @@ class PersistenceService {
   Future<void> setWhatsNew(String version) async {
     await _prefs.setString(_whatsNewKey, version);
   }
+
+  // Phase 5-7 Preferences
+  String? getClipboardSyncDeviceId() => _prefs.getString(_clipboardSyncDeviceKey);
+
+  Future<void> setClipboardSyncDeviceId(String? id) async {
+    if (id == null || id.isEmpty) {
+      await _prefs.remove(_clipboardSyncDeviceKey);
+    } else {
+      await _prefs.setString(_clipboardSyncDeviceKey, id);
+    }
+  }
+
+  List<String> getPinnedQuickFiles() => _prefs.getStringList(_pinnedQuickFilesKey) ?? const [];
+
+  Future<void> setPinnedQuickFiles(List<String> paths) async {
+    await _prefs.setStringList(_pinnedQuickFilesKey, paths.take(4).toList());
+  }
+
+  bool isQuietHoursEnabled() => _prefs.getBool(_quietHoursEnabledKey) ?? false;
+
+  Future<void> setQuietHoursEnabled(bool value) async => _prefs.setBool(_quietHoursEnabledKey, value);
+
+  int getQuietHoursStart() => _prefs.getInt(_quietHoursStartKey) ?? 23;
+
+  Future<void> setQuietHoursStart(int hour) async => _prefs.setInt(_quietHoursStartKey, hour.clamp(0, 23));
+
+  int getQuietHoursEnd() => _prefs.getInt(_quietHoursEndKey) ?? 7;
+
+  Future<void> setQuietHoursEnd(int hour) async => _prefs.setInt(_quietHoursEndKey, hour.clamp(0, 23));
+
+  bool isCurrentlyInQuietHours() {
+    if (!isQuietHoursEnabled()) return false;
+    final nowHour = DateTime.now().hour;
+    final start = getQuietHoursStart();
+    final end = getQuietHoursEnd();
+    if (start == end) return false;
+    if (start < end) {
+      return nowHour >= start && nowHour < end;
+    }
+    return nowHour >= start || nowHour < end;
+  }
+
+  String? getDeviceMetaJson() => _prefs.getString(_deviceMetaJsonKey);
+
+  Future<void> setDeviceMetaJson(String value) async => _prefs.setString(_deviceMetaJsonKey, value);
+
+  bool isSharedFolderEnabled() => _prefs.getBool(_sharedFolderEnabledKey) ?? false;
+
+  Future<void> setSharedFolderEnabled(bool value) async => _prefs.setBool(_sharedFolderEnabledKey, value);
+
+  String? getSharedFolderPath() => _prefs.getString(_sharedFolderPathKey);
+
+  Future<void> setSharedFolderPath(String? path) async {
+    if (path == null || path.isEmpty) {
+      await _prefs.remove(_sharedFolderPathKey);
+    } else {
+      await _prefs.setString(_sharedFolderPathKey, path);
+    }
+  }
+
+  String getImageCompressionPreset() => _prefs.getString(_imageCompressionPresetKey) ?? 'original';
+
+  Future<void> setImageCompressionPreset(String preset) async => _prefs.setString(_imageCompressionPresetKey, preset);
+
+  bool isBlurIncomingThumbnails() => _prefs.getBool(_blurIncomingThumbnailsKey) ?? false;
+
+  Future<void> setBlurIncomingThumbnails(bool value) async => _prefs.setBool(_blurIncomingThumbnailsKey, value);
+
+  String? getDeviceGroupsJson() => _prefs.getString(_deviceGroupsJsonKey);
+
+  Future<void> setDeviceGroupsJson(String value) async => _prefs.setString(_deviceGroupsJsonKey, value);
+
+  bool isAutoBackupEnabled() => _prefs.getBool(_autoBackupEnabledKey) ?? false;
+
+  Future<void> setAutoBackupEnabled(bool value) async => _prefs.setBool(_autoBackupEnabledKey, value);
+
+  int getLastAutoBackupMs() => _prefs.getInt(_lastAutoBackupMsKey) ?? 0;
+
+  Future<void> setLastAutoBackupMs(int ms) async => _prefs.setInt(_lastAutoBackupMsKey, ms);
+
+  int getRecentAvgSpeedBps() => _prefs.getInt(_recentAvgSpeedBpsKey) ?? (15 * 1024 * 1024);
+
+  Future<void> setRecentAvgSpeedBps(int bps) async => _prefs.setInt(_recentAvgSpeedBpsKey, bps);
 
   Future<void> clear() async {
     await _prefs.clear();

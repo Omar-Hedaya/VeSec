@@ -10,6 +10,7 @@ import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/haptics_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
@@ -19,6 +20,7 @@ import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/model/file_type.dart' as ls;
 import 'package:localsend_isolates/util/file_size_helper.dart';
+import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -44,10 +46,63 @@ class ChatTab extends StatefulWidget {
 }
 
 class _ChatTabState extends State<ChatTab> with Refena {
+  static const _voiceChannel = MethodChannel('org.localsend.localsend_app/localsend');
   String? _activePeerId;
   String? _activePeerAlias;
+  bool _isRecording = false;
   final _composerController = TextEditingController();
   final _scrollController = ScrollController();
+
+  bool _isVoiceAttachment(String? name) {
+    if (name == null) return false;
+    const exts = {'.m4a', '.opus', '.ogg', '.wav', '.aac', '.mp3'};
+    return exts.contains(p.extension(name).toLowerCase());
+  }
+
+  Future<void> _toggleVoiceNote(_ChatPeer peer) async {
+    final target = peer.onlineDevice;
+    if (target == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.deviceOfflineCannotChat)));
+      }
+      return;
+    }
+    try {
+      if (!_isRecording) {
+        final started = await _voiceChannel.invokeMethod<bool>('startVoiceRecording') ?? false;
+        if (started && mounted) {
+          setState(() => _isRecording = true);
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteUnavailable)));
+        }
+      } else {
+        final recordedPath = await _voiceChannel.invokeMethod<String>('stopVoiceRecording');
+        if (mounted) setState(() => _isRecording = false);
+        if (recordedPath != null && await File(recordedPath).exists()) {
+          final crossFile = await CrossFileConverters.convertFile(File(recordedPath));
+          ModHaptics.light(ref);
+          await ref
+              .notifier(chatProvider)
+              .addMessage(
+                peerId: peer.id,
+                peerAlias: peer.alias,
+                isMe: true,
+                text: '',
+                attachmentName: crossFile.name,
+                attachmentPath: crossFile.path,
+                attachmentSize: crossFile.size,
+              );
+          _scrollToBottom();
+          await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isRecording = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteUnavailable)));
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -247,6 +302,25 @@ class _ChatTabState extends State<ChatTab> with Refena {
                 lastMessage: null,
               );
 
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
+    if (isWide) {
+      final selectedPeer = activePeer ?? (peers.isNotEmpty ? peers.first : null);
+      return Row(
+        children: [
+          SizedBox(
+            width: 310,
+            child: _buildPeerListView(context, peers, showBacklessSelection: true),
+          ),
+          VerticalDivider(width: 1, color: Theme.of(context).dividerColor.withValues(alpha: 0.2)),
+          Expanded(
+            child: selectedPeer == null
+                ? Center(child: Text(ModStrings.noChatDevices, style: const TextStyle(color: Colors.grey)))
+                : _buildConversationView(context, selectedPeer, threads[selectedPeer.id] ?? const [], showBackButton: false),
+          ),
+        ],
+      );
+    }
+
     if (activePeer == null) {
       return _buildPeerListView(context, peers);
     }
@@ -254,7 +328,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
     return _buildConversationView(context, activePeer, threads[activePeer.id] ?? const []);
   }
 
-  Widget _buildPeerListView(BuildContext context, List<_ChatPeer> peers) {
+  Widget _buildPeerListView(BuildContext context, List<_ChatPeer> peers, {bool showBacklessSelection = false}) {
     return ResponsiveListView(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 20),
       children: [
@@ -324,7 +398,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
     );
   }
 
-  Widget _buildConversationView(BuildContext context, _ChatPeer peer, List<ChatMessage> messages) {
+  Widget _buildConversationView(BuildContext context, _ChatPeer peer, List<ChatMessage> messages, {bool showBackButton = true}) {
     final isOnline = peer.onlineDevice != null;
     final colors = Theme.of(context).colorScheme;
 
@@ -335,15 +409,18 @@ class _ChatTabState extends State<ChatTab> with Refena {
           child: Card(
             child: Row(
               children: [
-                IconButton(
-                  icon: const BackButtonIcon(),
-                  onPressed: () {
-                    setState(() {
-                      _activePeerId = null;
-                      _activePeerAlias = null;
-                    });
-                  },
-                ),
+                if (showBackButton)
+                  IconButton(
+                    icon: const BackButtonIcon(),
+                    onPressed: () {
+                      setState(() {
+                        _activePeerId = null;
+                        _activePeerAlias = null;
+                      });
+                    },
+                  )
+                else
+                  const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -411,13 +488,18 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(Icons.attach_file, size: 16),
-                                      const SizedBox(width: 4),
+                                      Icon(
+                                        _isVoiceAttachment(msg.attachmentName) ? Icons.play_circle_outline : Icons.attach_file,
+                                        size: _isVoiceAttachment(msg.attachmentName) ? 22 : 16,
+                                      ),
+                                      const SizedBox(width: 6),
                                       Flexible(
                                         child: Text(
-                                          msg.attachmentSize != null
-                                              ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
-                                              : msg.attachmentName!,
+                                          _isVoiceAttachment(msg.attachmentName)
+                                              ? '${ModStrings.voiceNote} • ${msg.attachmentSize?.asReadableFileSize ?? ''}'
+                                              : (msg.attachmentSize != null
+                                                    ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
+                                                    : msg.attachmentName!),
                                           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                                         ),
                                       ),
@@ -426,7 +508,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                 ),
                               ),
                             if (msg.text.isNotEmpty)
-                              Text(
+                              BidiAutoText(
                                 msg.text,
                                 style: TextStyle(
                                   decoration: isUrl ? TextDecoration.underline : null,
@@ -458,6 +540,11 @@ class _ChatTabState extends State<ChatTab> with Refena {
                   tooltip: ModStrings.attachFile,
                   icon: const Icon(Icons.attach_file),
                   onPressed: () async => _sendAttachment(peer),
+                ),
+                IconButton(
+                  tooltip: _isRecording ? ModStrings.stopRecording : ModStrings.recordVoiceNote,
+                  icon: Icon(_isRecording ? Icons.stop_circle : Icons.mic_none, color: _isRecording ? Colors.red : null),
+                  onPressed: () async => _toggleVoiceNote(peer),
                 ),
                 Expanded(
                   child: TextField(

@@ -144,4 +144,80 @@ class ModStrings {
   static String get directSendReady => _isAr ? 'تم تجهيز الملف للإرسال المباشر' : 'File prepared for direct send';
   static String directSendTargetNotFound(String target) =>
       _isAr ? 'لم يتم العثور على الجهاز "$target" — اختره يدوياً' : 'Target device "$target" not found — select manually';
+
+  // Phase 5: Voice Notes, Screenshot, Clipboard Sync, Ping, Updates, Quarantine
+  static String get recordVoiceNote => _isAr ? 'تسجيل رسالة صوتية' : 'Record voice note';
+  static String get stopRecording => _isAr ? 'إيقاف التسجيل' : 'Stop recording';
+  static String get voiceNote => _isAr ? 'رسالة صوتية' : 'Voice note';
+  static String get voiceNoteUnavailable =>
+      _isAr ? 'تسجيل الصوت غير متاح على هذا النظام حالياً' : 'Voice recording is not available on this platform yet';
+  static String get playVoiceNote => _isAr ? 'تشغيل' : 'Play';
+  static String get quickScreenshot => _isAr ? 'لقطة شاشة سريعة' : 'Quick screenshot';
+  static String get screenshotFailed => _isAr ? 'تعذر التقاط لقطة الشاشة' : 'Could not capture screenshot';
+  static String get liveClipboardSync => _isAr ? 'مزامنة الحافظة المباشرة' : 'Live clipboard sync';
+  static String get liveClipboardSyncDesc =>
+      _isAr ? 'مزامنة النصوص/الروابط تلقائياً مع جهاز مفضل واحد' : 'Auto-sync copied text/URLs with one trusted device';
+  static String get syncOff => _isAr ? 'متوقف' : 'Off';
+  static String get checkForUpdates => _isAr ? 'التحقق من التحديثات' : 'Check for updates';
+  static String get checkingUpdates => _isAr ? 'جاري التحقق من التحديثات...' : 'Checking for updates...';
+  static String updateAvailable(String version) => _isAr ? 'يتوفر تحديث جديد: $version' : 'Update available: $version';
+  static String get upToDate => _isAr ? 'أنت تستخدم أحدث إصدار' : 'You are up to date';
+  static String get updateCheckFailed => _isAr ? 'تعذر التحقق من التحديثات' : 'Could not check for updates';
+  static String get downloadUpdate => _isAr ? 'تنزيل التحديث' : 'Download update';
+  static String get openWith => _isAr ? 'فتح باستخدام' : 'Open with';
+  static String get quarantineWarningBadge => _isAr ? 'ملف غير موثوق' : 'Untrusted exec';
+  static String get quarantineWarningTitle => _isAr ? 'تحذير أمني' : 'Security Warning';
+  static String quarantineWarningBody(String name) => _isAr
+      ? 'الملف "$name" هو ملف تنفيذي قد يكون خطيراً. هل أنت متأكد أنك تريد فتحه؟'
+      : '"$name" is an executable file from an unknown source. Are you sure you want to open it?';
+  static String get openAnyway => _isAr ? 'فتح على أي حال' : 'Open anyway';
+  static String pingMs(int ms) => '${ms}ms';
+
+  // Phase 6: ZIP Preview, Pinned Files, Quiet Hours, Shared Folder, Tags, Notes, Captions
+  static String get zipPreviewTitle => _isAr ? 'محتويات الأرشيف' : 'ZIP Archive Preview';
+  static String get extractHere => _isAr ? 'استخراج هنا' : 'Extract here';
+  static String extractedTo(String path) => _isAr ? 'تم الاستخراج إلى: $path' : 'Extracted to: $path';
+  static String extractFailed(Object e) => _isAr ? 'فشل الاستخراج: $e' : 'Extraction failed: $e';
+  static String get pinnedQuickFiles => _isAr ? 'الملفات المثبتة السريعة' : 'Pinned quick files';
+  static String get pinFile => _isAr ? 'تثبيت ملف' : 'Pin file';
+  static String get quietHours => _isAr ? 'ساعات الهدوء المجدولة' : 'Scheduled quiet hours';
+  static String quietHoursRange(int start, int end) =>
+      _isAr ? 'من ${start.toString().padLeft(2, '0')}:00 إلى ${end.toString().padLeft(2, '0')}:00' : '${start.toString().padLeft(2, '0')}:00 – ${end.toString().padLeft(2, '0')}:00';
+  static String get sharedFolderOptIn => _isAr ? 'مشاركة مجلد للأجهزة الموثوقة' : 'Share folder with trusted devices';
+  static String get sharedFolderDesc =>
+      _isAr ? 'السماح للأجهزة المفضلة بتصفح وسحب ملفات هذا المجلد' : 'Allow paired favorites to browse and pull files';
+  static String get pickSharedFolder => _isAr ? 'اختيار مجلد' : 'Pick folder';
+  static String get addTransferNote => _isAr ? 'إضافة ملاحظة / وصف' : 'Add note / caption';
+  static String get transferNoteHint => _isAr ? 'اكتب ملاحظة اختيارية للمستقبل...' : 'Optional caption for the receiver...';
+  static String get deviceTagsAndNotes => _isAr ? 'الوسوم والملاحظات والمجلد' : 'Tags, note & save folder';
+  static String get customSaveFolder => _isAr ? 'مجلد حفظ مخصص لهذا الجهاز' : 'Custom save folder for this device';
+  static String get tagsLabel => _isAr ? 'الوسوم (مفصولة بفاصلة)' : 'Tags (comma separated)';
+  static String get noteLabel => _isAr ? 'ملاحظة خاصة' : 'Private note';
+  static String get resetDefault => _isAr ? 'إعادة للافتراضي' : 'Reset to default';
+
+  // Phase 7: Batch URLs, Thumbnail Blur, Cache Cleaner, Image Compression, Groups, Auto-Backup, Summary, Swipe
+  static String get batchUrlSender => _isAr ? 'إرسال روابط متعددة' : 'Batch URL sender';
+  static String get batchUrlHint => _isAr ? 'الصق رابطاً في كل سطر...' : 'Paste one URL per line...';
+  static String get openAllUrls => _isAr ? 'فتح الكل' : 'Open all';
+  static String urlsCount(int count) => _isAr ? '$count روابط' : '$count URLs';
+  static String get blurIncomingThumbnails => _isAr ? 'تمويه معاينة الصور الواردة للخصوصية' : 'Blur incoming image thumbnails';
+  static String get cacheCleaner => _isAr ? 'تنظيف الذاكرة المؤقتة' : 'One-tap cache cleaner';
+  static String cacheSizeLabel(String size) => _isAr ? 'الحجم المؤقت: $size (الملفات المستلمة محفوظة)' : 'Temp cache: $size (received files kept)';
+  static String get cleanCache => _isAr ? 'تنظيف' : 'Clean';
+  static String cacheCleaned(String size) => _isAr ? 'تم تنظيف $size من الملفات المؤقتة' : 'Cleaned $size of temporary cache';
+  static String get imageCompression => _isAr ? 'ضغط الصور قبل الإرسال' : 'Image compression before send';
+  static String get compressionOriginal => _isAr ? 'أصلي' : 'Original';
+  static String get compressionHigh => _isAr ? 'عالي (80%)' : 'High (80%)';
+  static String get compressionCompact => _isAr ? 'مضغوط (Compact)' : 'Compact';
+  static String get deviceGroups => _isAr ? 'مجموعات الأجهزة' : 'Device groups';
+  static String get createGroup => _isAr ? 'إنشاء مجموعة' : 'Create group';
+  static String get groupNameHint => _isAr ? 'اسم المجموعة (مثلاً: أجهزتي)' : 'Group name (e.g. My Devices)';
+  static String get noGroupsYet => _isAr ? 'لا توجد مجموعات أجهزة بعد' : 'No device groups yet';
+  static String get autoBackupDaily => _isAr ? 'نسخ احتياطي يومي للسجل والدردشة' : 'Daily auto-backup of history & chat';
+  static String get autoBackupDesc => _isAr ? 'يحفظ في Documents/LocalSend_Backup' : 'Saves to Documents/LocalSend_Backup';
+  static String get backupNow => _isAr ? 'نسخ الآن' : 'Backup now';
+  static String backupSaved(String path) => _isAr ? 'تم حفظ النسخة الاحتياطية: $path' : 'Backup saved: $path';
+  static String preSendSummary(int count, String size, String eta) => _isAr ? '$count ملف • $size • الوقت التقريبي: $eta' : '$count file(s) • $size • Est. ETA: $eta';
+  static String get sendAgain => _isAr ? 'إرسال مجدداً' : 'Send again';
+  static String get removeFromHistory => _isAr ? 'إزالة من السجل' : 'Remove from history';
 }
