@@ -7,7 +7,6 @@ import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/persistence/color_mode.dart';
 import 'package:localsend_app/pages/about/about_page.dart';
 import 'package:localsend_app/pages/changelog_page.dart';
-import 'package:localsend_app/pages/donation/donation_page.dart';
 import 'package:localsend_app/pages/settings/network_interfaces_page.dart';
 import 'package:localsend_app/pages/tabs/settings_tab_controller.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
@@ -24,6 +23,7 @@ import 'package:localsend_app/util/native/macos_channel.dart';
 import 'package:localsend_app/util/native/pick_directory_path.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/settings_backup_helper.dart';
+import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/widget/custom_dropdown_button.dart';
 import 'package:localsend_app/widget/dialogs/encryption_disabled_notice.dart';
 import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
@@ -834,7 +834,7 @@ class SettingsTab extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 0),
               children: [
                 _ButtonEntry(
-                  label: t.aboutPage.title,
+                  label: ModStrings.aboutVesec,
                   description: ModStrings.descAbout,
                   buttonLabel: t.general.open,
                   onTap: () async {
@@ -842,11 +842,14 @@ class SettingsTab extends StatelessWidget {
                   },
                 ),
                 _ButtonEntry(
-                  label: t.settingsTab.other.support,
+                  label: ModStrings.vesecRepoLabel,
                   description: ModStrings.descSupport,
-                  buttonLabel: t.settingsTab.other.donate,
+                  buttonLabel: t.general.open,
                   onTap: () async {
-                    await context.push(() => const DonationPage());
+                    await launchUrl(
+                      Uri.parse(ModStrings.vesecRepoUrl),
+                      mode: LaunchMode.externalApplication,
+                    );
                   },
                 ),
                 _ButtonEntry(
@@ -895,14 +898,17 @@ class SettingsTab extends StatelessWidget {
             ref
                 .watch(versionProvider)
                 .maybeWhen(
-                  data: (version) => Text(
-                    'Version: ${version.combinedString}',
-                    textAlign: TextAlign.center,
+                  data: (version) => Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      'Version: ${UpdateCheckerHelper.formatVersionDisplay(version.version, version.buildNumber)}',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                   orElse: () => Container(),
                 ),
             Text(
-              '© ${DateTime.now().year} Tien Nam Do',
+              'VeSec • Omar Hedaya ${DateTime.now().year} ©',
               textAlign: TextAlign.center,
             ),
             Center(

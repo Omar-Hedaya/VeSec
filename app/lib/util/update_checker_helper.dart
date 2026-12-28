@@ -60,12 +60,25 @@ class UpdateCheckerHelper {
   UpdateCheckerHelper._();
 
   static const compiledBuildSha = String.fromEnvironment('VESEC_BUILD_SHA');
+  static const compiledBuildNumber = String.fromEnvironment('VESEC_BUILD_NUMBER');
   static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases/latest';
   static const _releasesListUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases?per_page=10';
   static const _releasesPageUrl = 'https://github.com/Omar-Hedaya/localsend/releases';
   static final _sha256Regex = RegExp(r'\b([a-fA-F0-9]{64})\b');
   static final _buildShaRegex = RegExp(r'build[\s_-]*sha\s*[:=]\s*([a-fA-F0-9]{7,40})', caseSensitive: false);
   static final _hexShaRegex = RegExp(r'^[a-fA-F0-9]{7,40}$');
+
+  /// Formats the installed app version alongside dynamic build number and short Build SHA (e.g. `1.19.2 (#12 • abc1234)`).
+  static String formatVersionDisplay(String version, String packageBuildNumber) {
+    final buildNum = compiledBuildNumber.isNotEmpty ? compiledBuildNumber : packageBuildNumber.trim();
+    final rawSha = compiledBuildSha.trim();
+    final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : rawSha;
+    final parts = <String>[
+      if (buildNum.isNotEmpty) '#$buildNum',
+      if (shortSha.isNotEmpty) shortSha,
+    ];
+    return parts.isEmpty ? version : '$version (${parts.join(' • ')})';
+  }
 
   /// Returns a normalized `<os>-<arch>` tag for the current device (e.g., `android-arm64`, `windows-x64`).
   static String detectTargetPlatformTag() {

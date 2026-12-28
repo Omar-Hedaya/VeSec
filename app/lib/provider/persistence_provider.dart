@@ -32,6 +32,9 @@ part 'persistence_provider_migrations.dart';
 
 final _logger = Logger('PersistenceService');
 
+/// Incremented whenever chat style, background, gradient, density, or timestamp format changes.
+final ValueNotifier<int> vesecChatAppearanceVersion = ValueNotifier<int>(0);
+
 String get _windowsFile {
   final appData = Platform.environment['APPDATA'];
   return '$appData\\LocalSend\\settings.json';
@@ -1209,19 +1212,31 @@ class PersistenceService {
   // Phase 19-21 Preferences
   String getChatBubbleStyle() => _prefs.getString(_chatBubbleStyleKey) ?? 'rounded';
 
-  Future<void> setChatBubbleStyle(String style) async => _prefs.setString(_chatBubbleStyleKey, style);
+  Future<void> setChatBubbleStyle(String style) async {
+    await _prefs.setString(_chatBubbleStyleKey, style);
+    vesecChatAppearanceVersion.value++;
+  }
 
   bool isChatGradientSent() => _prefs.getBool(_chatGradientSentKey) ?? true;
 
-  Future<void> setChatGradientSent(bool value) async => _prefs.setBool(_chatGradientSentKey, value);
+  Future<void> setChatGradientSent(bool value) async {
+    await _prefs.setBool(_chatGradientSentKey, value);
+    vesecChatAppearanceVersion.value++;
+  }
 
   String getChatBackgroundStyle() => _prefs.getString(_chatBackgroundStyleKey) ?? 'plain';
 
-  Future<void> setChatBackgroundStyle(String style) async => _prefs.setString(_chatBackgroundStyleKey, style);
+  Future<void> setChatBackgroundStyle(String style) async {
+    await _prefs.setString(_chatBackgroundStyleKey, style);
+    vesecChatAppearanceVersion.value++;
+  }
 
   String getChatDensity() => _prefs.getString(_chatDensityKey) ?? 'cozy';
 
-  Future<void> setChatDensity(String density) async => _prefs.setString(_chatDensityKey, density);
+  Future<void> setChatDensity(String density) async {
+    await _prefs.setString(_chatDensityKey, density);
+    vesecChatAppearanceVersion.value++;
+  }
 
   String? getChatRoomsJson() => _prefs.getString(_chatRoomsJsonKey);
 
@@ -1263,7 +1278,10 @@ class PersistenceService {
 
   String getTimestampFormat() => _prefs.getString(_timestampFormatKey) ?? 'exact24';
 
-  Future<void> setTimestampFormat(String format) async => _prefs.setString(_timestampFormatKey, format);
+  Future<void> setTimestampFormat(String format) async {
+    await _prefs.setString(_timestampFormatKey, format);
+    vesecChatAppearanceVersion.value++;
+  }
 
   bool isSecureWipeEnabled() => _prefs.getBool(_secureWipeEnabledKey) ?? true;
 

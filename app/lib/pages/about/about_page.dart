@@ -32,7 +32,7 @@ class AboutPage extends StatelessWidget {
     final primaryColor = Theme.of(context).colorScheme.primary;
     return Scaffold(
       appBar: AppBar(
-        title: Text(t.aboutPage.title),
+        title: Text(ModStrings.aboutVesec),
       ),
       body: ResponsiveListView(
         padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -49,12 +49,14 @@ class AboutPage extends StatelessWidget {
             builder: (_) {
               final rawSha = UpdateCheckerHelper.compiledBuildSha.trim();
               final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : (rawSha.isNotEmpty ? rawSha : 'local');
+              final buildNum = UpdateCheckerHelper.compiledBuildNumber;
+              final label = buildNum.isNotEmpty ? 'Build #$buildNum ($shortSha)' : ModStrings.buildShaLabel(shortSha);
               return Padding(
                 padding: const EdgeInsets.only(top: 2, bottom: 2),
                 child: Directionality(
                   textDirection: TextDirection.ltr,
                   child: Text(
-                    ModStrings.buildShaLabel(shortSha),
+                    label,
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Colors.grey),
                   ),
@@ -82,7 +84,9 @@ class AboutPage extends StatelessWidget {
                 onPressed: () async {
                   final rawSha = UpdateCheckerHelper.compiledBuildSha.trim();
                   final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : (rawSha.isNotEmpty ? rawSha : 'local');
-                  final info = 'VeSec ${ModStrings.vesecVersion} ($shortSha) • ${Platform.operatingSystem} • Port 53317 • ${ModStrings.vesecRepoUrl}';
+                  final buildNum = UpdateCheckerHelper.compiledBuildNumber;
+                  final buildTag = buildNum.isNotEmpty ? '#$buildNum • $shortSha' : shortSha;
+                  final info = 'VeSec ${ModStrings.vesecVersion} ($buildTag) • ${Platform.operatingSystem} • Port 53317 • ${ModStrings.vesecRepoUrl}';
                   await Clipboard.setData(ClipboardData(text: info));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.buildInfoCopied)));
@@ -105,7 +109,7 @@ class AboutPage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Based on LocalSend • © ${DateTime.now().year} Tien Nam Do',
+            'VeSec • Omar Hedaya ${DateTime.now().year} ©',
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.grey, fontSize: 12),
           ),

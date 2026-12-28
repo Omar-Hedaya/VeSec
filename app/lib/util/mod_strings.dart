@@ -257,7 +257,7 @@ class ModStrings {
   static String get groupNameHint => _isAr ? 'اسم المجموعة (مثلاً: أجهزتي)' : 'Group name (e.g. My Devices)';
   static String get noGroupsYet => _isAr ? 'لا توجد مجموعات أجهزة بعد' : 'No device groups yet';
   static String get autoBackupDaily => _isAr ? 'نسخ احتياطي يومي للسجل والدردشة' : 'Daily auto-backup of history & chat';
-  static String get autoBackupDesc => _isAr ? 'يحفظ في Documents/LocalSend_Backup' : 'Saves to Documents/LocalSend_Backup';
+  static String get autoBackupDesc => _isAr ? 'يحفظ في Documents/VeSec_Backup' : 'Saves to Documents/VeSec_Backup';
   static String get backupNow => _isAr ? 'نسخ الآن' : 'Backup now';
   static String backupSaved(String path) => _isAr ? 'تم حفظ النسخة الاحتياطية: $path' : 'Backup saved: $path';
   static String preSendSummary(int count, String size, String eta) =>
@@ -680,7 +680,9 @@ class ModStrings {
   static String get descEncryption => _isAr ? 'تشفير النقل عبر HTTPS وبصمة شهادة' : 'Encrypt LAN transfers with TLS/HTTPS';
   static String get descMulticastGroup => _isAr ? 'عنوان UDP لاكتشاف الأجهزة تلقائياً' : 'UDP multicast address for peer discovery';
   static String get descAbout => _isAr ? 'الإصدار والرابط ومعلومات البناء' : 'Version, GitHub link, and build info';
-  static String get descSupport => _isAr ? 'دعم مشروع LocalSend الأصلي' : 'Support the upstream LocalSend project';
+  static String get aboutVesec => _isAr ? 'عن VeSec' : 'About VeSec';
+  static String get vesecRepoLabel => _isAr ? 'مستودع VeSec (GitHub)' : 'VeSec GitHub';
+  static String get descSupport => _isAr ? 'مستودع VeSec الرسمي على GitHub' : 'Official VeSec repository on GitHub';
   static String get descPrivacyPolicy => _isAr ? 'عرض سياسة الخصوصية على الويب' : 'View the privacy policy in your browser';
   static String get descTermsOfUse => _isAr ? 'عرض شروط الاستخدام' : 'View terms of use in your browser';
 

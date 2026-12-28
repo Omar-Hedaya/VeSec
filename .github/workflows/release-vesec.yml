@@ -113,7 +113,7 @@ jobs:
 
       - name: Build Android APK (arm64-v8a)
         working-directory: app
-        run: flutter build apk --release --target-platform android-arm64 --dart-define=VESEC_BUILD_SHA=${{ github.sha }}
+        run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }} --dart-define=VESEC_BUILD_SHA=${{ github.sha }} --dart-define=VESEC_BUILD_NUMBER=${{ github.run_number }}
 
       - name: Stage Android release asset
         run: |
@@ -170,7 +170,7 @@ jobs:
 
       - name: Build Windows x64 release binary
         working-directory: app
-        run: flutter build windows --release --dart-define=VESEC_BUILD_SHA=${{ github.sha }}
+        run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=VESEC_BUILD_SHA=${{ github.sha }} --dart-define=VESEC_BUILD_NUMBER=${{ github.run_number }}
 
       - name: Stage Windows release archive
         shell: pwsh
@@ -219,8 +219,8 @@ jobs:
 
       - name: Generate release notes
         run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
           {
+            echo "Build: #${{ github.run_number }}"
             echo "Build SHA: ${GITHUB_SHA}"
             echo ""
             echo "### What's changed"

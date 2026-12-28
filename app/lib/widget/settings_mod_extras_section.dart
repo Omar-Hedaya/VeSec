@@ -15,6 +15,8 @@ import 'package:localsend_app/util/conflict_suffix_helper.dart';
 import 'package:localsend_app/util/debug_log_export_helper.dart';
 import 'package:localsend_app/util/duplicate_detection_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
+import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/network_troubleshooter_helper.dart';
 import 'package:localsend_app/util/transfer_report_helper.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
@@ -1185,8 +1187,9 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   subtitle: Text(ModStrings.subDuplicateScanner),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
-                    final dest = ref.read(settingsProvider).destination;
-                    if (dest != null && dest.isNotEmpty) {
+                    final configured = ref.read(settingsProvider).destination;
+                    final dest = (configured != null && configured.isNotEmpty) ? configured : await getDefaultDestinationDirectory();
+                    if (context.mounted && dest.isNotEmpty) {
                       await DuplicateScannerDialog.open(context, dest);
                     }
                   },
@@ -1397,6 +1400,8 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   onTap: () async {
                     await persistence.setWatchFolderEnabled(false);
                     await persistence.setSnoozeUntilMs(0);
+                    await stopAudioFile();
+                    await cancelVoiceRecording();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.panicStoppedMsg)));
                     }
