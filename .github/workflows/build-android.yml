@@ -51,8 +51,8 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "Configuring release keystore from GitHub Secrets..."
-            mkdir -p app/android/keystore
-            echo "$KEYSTORE_BASE64" | base64 -d > app/android/keystore/release.jks
+            mkdir -p app/android/app/keystore
+            echo "$KEYSTORE_BASE64" | base64 -d > app/android/app/keystore/release.jks
             cat <<EOF > app/android/key.properties
           storePassword=$KEYSTORE_PASSWORD
           keyPassword=$KEY_PASSWORD
