@@ -368,12 +368,65 @@ class _HomePageState extends State<HomePage> with Refena {
               ),
             ),
             bottomNavigationBar: sizingInformation.isMobile
-                ? NavigationBar(
-                    selectedIndex: vm.currentTab.index,
-                    onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
-                    destinations: HomeTab.values.map((tab) {
-                      return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
-                    }).toList(),
+                ? SafeArea(
+                    top: false,
+                    child: Container(
+                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF0A0A0A)
+                            : Theme.of(context).colorScheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white.withValues(alpha: 0.10)
+                              : Colors.black.withValues(alpha: 0.08),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.55 : 0.12),
+                            blurRadius: 18,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: NavigationBarTheme(
+                          data: NavigationBarThemeData(
+                            height: 64,
+                            backgroundColor: Colors.transparent,
+                            surfaceTintColor: Colors.transparent,
+                            indicatorColor: const Color(0xFF00E5FF).withValues(alpha: 0.18),
+                            iconTheme: WidgetStateProperty.resolveWith((states) {
+                              if (states.contains(WidgetState.selected)) {
+                                return const IconThemeData(color: Color(0xFF00E5FF));
+                              }
+                              return IconThemeData(
+                                color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54,
+                              );
+                            }),
+                            labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                              final selected = states.contains(WidgetState.selected);
+                              return TextStyle(
+                                fontSize: 12,
+                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                color: selected
+                                    ? const Color(0xFF00E5FF)
+                                    : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                              );
+                            }),
+                          ),
+                          child: NavigationBar(
+                            selectedIndex: vm.currentTab.index,
+                            onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
+                            destinations: HomeTab.values.map((tab) {
+                              return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    ),
                   )
                 : null,
           );

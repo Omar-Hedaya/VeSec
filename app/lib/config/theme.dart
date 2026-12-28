@@ -87,7 +87,7 @@ ThemeData _getLocalSendTheme(
             color: isOled ? const Color(0xFF0A0A0A) : null,
             surfaceTintColor: isOled ? Colors.transparent : null,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
               side: hairlineBorder,
             ),
           )

@@ -97,44 +97,113 @@ class _ReceiveTabState extends State<ReceiveTab> {
                             },
                           ),
                         ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(serverState?.alias ?? alias, style: const TextStyle(fontSize: 48)),
-                        ),
-                        InitialFadeTransition(
-                          duration: const Duration(milliseconds: 300),
-                          delay: const Duration(milliseconds: 500),
-                          child: Consumer(
-                            builder: (context, ref) {
-                              final animations = ref.watch(animationProvider);
-                              final textWidget = Text(
-                                statusText,
-                                key: ValueKey(statusText),
-                                style: const TextStyle(fontSize: 24),
-                                textAlign: TextAlign.center,
-                              );
-                              if (!animations) {
-                                return textWidget;
-                              }
-                              return AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 220),
-                                transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: child),
-                                child: textWidget,
-                              );
-                            },
+                        const SizedBox(height: 18),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF0A0A0A)
+                                : Theme.of(context).colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : Colors.black.withValues(alpha: 0.06),
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  serverState?.alias ?? alias,
+                                  style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 0.4),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              InitialFadeTransition(
+                                duration: const Duration(milliseconds: 300),
+                                delay: const Duration(milliseconds: 350),
+                                child: Consumer(
+                                  builder: (context, ref) {
+                                    final animations = ref.watch(animationProvider);
+                                    final isOnline = serverState != null;
+                                    final pillColor = isOnline ? const Color(0xFF00E5FF) : Colors.grey;
+                                    final pillWidget = Container(
+                                      key: ValueKey(statusText),
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: pillColor.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(color: pillColor.withValues(alpha: 0.40)),
+                                        boxShadow: isOnline
+                                            ? [
+                                                BoxShadow(
+                                                  color: const Color(0xFF00E5FF).withValues(alpha: 0.22),
+                                                  blurRadius: 12,
+                                                ),
+                                              ]
+                                            : null,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 8,
+                                            height: 8,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: pillColor,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            statusText,
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              color: isOnline ? const Color(0xFF00E5FF) : Colors.grey,
+                                              letterSpacing: 0.6,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (!animations) {
+                                      return pillWidget;
+                                    }
+                                    return AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 220),
+                                      transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: child),
+                                      child: pillWidget,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.only(top: 12),
                     child: Center(
-                      child: OutlinedButton.icon(
+                      child: FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(color: const Color(0xFF00E5FF).withValues(alpha: 0.25)),
+                          ),
+                        ),
                         onPressed: () async {
                           await context.global.dispatchAsync(NavigateAction.push(const WebSharePage()));
                         },
-                        icon: Icon(Icons.language),
+                        icon: const Icon(Icons.language),
                         label: Text(t.receiveTab.link),
                       ),
                     ),
