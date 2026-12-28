@@ -365,4 +365,37 @@ class ModStrings {
   static String get snoozeActive => _isAr ? 'الوضع الصامت نشط' : 'Snooze active';
   static String get compareDiff => _isAr ? 'مقارنة (Diff)' : 'Compare (Diff)';
   static String get filterExcludeHint => _isAr ? 'اضغط على الامتداد لاستبعاده' : 'Tap extension to exclude';
+
+  // Phase 15: Profiles, Quota Guard, Last Screenshot, URL Preview, Auto-Split, HTML Export
+  static String get activeProfile => _isAr ? 'الملف الشخصي السريع' : 'Quick profile';
+  static String get profileHome => _isAr ? 'المنزل' : 'Home';
+  static String get profileUniversity => _isAr ? 'الجامعة' : 'University';
+  static String get profileWork => _isAr ? 'العمل' : 'Work';
+  static String get folderQuotaGuard => _isAr ? 'حماية مساحة مجلد الحفظ' : 'Folder quota guard';
+  static String quotaValueLabel(int gb) => gb <= 0 ? (_isAr ? 'غير محدود' : 'Unlimited') : '$gb GB';
+  static String get sendLastScreenshot => _isAr ? 'آخر لقطة شاشة' : 'Last screenshot';
+  static String get noScreenshotFound => _isAr ? 'لم يتم العثور على لقطات شاشة' : 'No screenshots found';
+  static String get urlPreviewTitle => _isAr ? 'تأكيد فتح الرابط' : 'Confirm external URL';
+  static String get openUrlAction => _isAr ? 'فتح الرابط' : 'Open URL';
+  static String get autoSplitLargeFiles => _isAr ? 'تقسيم الملفات الكبيرة تلقائياً' : 'Auto-split large files';
+  static String get exportChatHtml => _isAr ? 'تصدير الدردشة (HTML)' : 'Export as HTML';
+  static String chatHtmlExported(String path) => _isAr ? 'تم تصدير HTML إلى: $path' : 'HTML exported: $path';
+
+  // Phase 16: Anti-Burn-In, Send Presets, Long-Press Cancel, Debug Log Export
+  static String get amoledAntiBurnIn => _isAr ? 'حماية شاشة AMOLED من الاحتراق' : 'AMOLED anti-burn-in shift';
+  static String get sendPresets => _isAr ? 'قوالب الإرسال السريعة' : 'Send presets';
+  static String get noPresetsYet => _isAr ? 'لا توجد قوالب محفوظة بعد' : 'No presets saved yet';
+  static String get savePreset => _isAr ? 'حفظ قالب' : 'Save preset';
+  static String get presetNameHint => _isAr ? 'اسم القالب...' : 'Preset name...';
+  static String get holdToCancel => _isAr ? 'اضغط مطولاً للإلغاء' : 'Hold 1.5s to cancel';
+  static String get exportDebugLogs => _isAr ? 'تصدير سجل التشخيص (.log)' : 'Export logs (.log)';
+  static String logsExported(String path) => _isAr ? 'تم حفظ السجل في: $path' : 'Logs saved: $path';
+
+  // Phase 17: Anti-Spam, .gitignore, Font Preview, Watermark, USB Tethering
+  static String get antiSpamCooldown => _isAr ? 'حماية ضد الإزعاج (تهدئة 10 دقائق)' : 'Anti-spam cooldown (10 min)';
+  static String get respectGitignore => _isAr ? 'احترام ملف .gitignore عند إرسال المجلدات' : 'Respect .gitignore on folder send';
+  static String get fontPreviewTitle => _isAr ? 'معاينة الخط المباشرة' : 'Live font preview';
+  static String get usbTetheringFastPath => _isAr ? 'فحص مسار USB السريع' : 'Check USB tethering fast-path';
+  static String get usbInterfaceDetected => _isAr ? 'تم اكتشاف اتصال USB/سلكي سريع' : 'Fast USB/wired interface detected';
+  static String get usbInterfaceNotDetected => _isAr ? 'لا يوجد اتصال USB/سلكي نشط' : 'No active USB/wired interface';
 }

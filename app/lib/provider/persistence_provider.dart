@@ -167,6 +167,13 @@ const _pinnedChatPeerIdsKey = 'ls_pinned_chat_peer_ids_v1';
 const _wifiAllowlistSsidsKey = 'ls_wifi_allowlist_ssids_v1';
 const _largeTransferLimitMbKey = 'ls_large_transfer_limit_mb_v1';
 const _snoozeUntilMsKey = 'ls_snooze_until_ms_v1';
+const _activeProfileKey = 'ls_active_profile_v1';
+const _folderQuotaGbKey = 'ls_folder_quota_gb_v1';
+const _autoSplitLargeFilesKey = 'ls_auto_split_large_files_v1';
+const _amoledAntiBurnInKey = 'ls_amoled_anti_burn_in_v1';
+const _sendPresetsJsonKey = 'ls_send_presets_json_v1';
+const _antiSpamCooldownEnabledKey = 'ls_anti_spam_cooldown_v1';
+const _respectGitignoreKey = 'ls_respect_gitignore_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -1118,6 +1125,35 @@ class PersistenceService {
   Future<void> setSnoozeUntilMs(int ms) async => _prefs.setInt(_snoozeUntilMsKey, ms);
 
   bool isCurrentlySnoozed() => DateTime.now().millisecondsSinceEpoch < getSnoozeUntilMs();
+
+  // Phase 15-17 Preferences
+  String getActiveProfile() => _prefs.getString(_activeProfileKey) ?? 'home';
+
+  Future<void> setActiveProfile(String profile) async => _prefs.setString(_activeProfileKey, profile);
+
+  int getFolderQuotaGb() => _prefs.getInt(_folderQuotaGbKey) ?? 0;
+
+  Future<void> setFolderQuotaGb(int gb) async => _prefs.setInt(_folderQuotaGbKey, gb);
+
+  bool isAutoSplitLargeFiles() => _prefs.getBool(_autoSplitLargeFilesKey) ?? false;
+
+  Future<void> setAutoSplitLargeFiles(bool value) async => _prefs.setBool(_autoSplitLargeFilesKey, value);
+
+  bool isAmoledAntiBurnIn() => _prefs.getBool(_amoledAntiBurnInKey) ?? false;
+
+  Future<void> setAmoledAntiBurnIn(bool value) async => _prefs.setBool(_amoledAntiBurnInKey, value);
+
+  String? getSendPresetsJson() => _prefs.getString(_sendPresetsJsonKey);
+
+  Future<void> setSendPresetsJson(String value) async => _prefs.setString(_sendPresetsJsonKey, value);
+
+  bool isAntiSpamCooldownEnabled() => _prefs.getBool(_antiSpamCooldownEnabledKey) ?? true;
+
+  Future<void> setAntiSpamCooldownEnabled(bool value) async => _prefs.setBool(_antiSpamCooldownEnabledKey, value);
+
+  bool isRespectGitignore() => _prefs.getBool(_respectGitignoreKey) ?? true;
+
+  Future<void> setRespectGitignore(bool value) async => _prefs.setBool(_respectGitignoreKey, value);
 
   Future<void> clear() async {
     await _prefs.clear();

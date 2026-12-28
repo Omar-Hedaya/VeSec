@@ -12,11 +12,13 @@ import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/chat_export_helper.dart';
+import 'package:localsend_app/util/chat_html_export_helper.dart';
 import 'package:localsend_app/util/haptics_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
+import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/model/file_type.dart' as ls;
@@ -460,6 +462,23 @@ class _ChatTabState extends State<ChatTab> with Refena {
                         },
                 ),
                 IconButton(
+                  tooltip: ModStrings.exportChatHtml,
+                  icon: const Icon(Icons.html),
+                  onPressed: messages.isEmpty
+                      ? null
+                      : () async {
+                          final savedPath = await ChatHtmlExportHelper.exportToHtml(
+                            peerAlias: peer.alias,
+                            messages: messages,
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(ModStrings.chatHtmlExported(savedPath))),
+                            );
+                          }
+                        },
+                ),
+                IconButton(
                   tooltip: ModStrings.clearChat,
                   icon: const Icon(Icons.delete_outline),
                   onPressed: messages.isEmpty ? null : () async => _confirmClearChat(peer),
@@ -487,7 +506,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                       borderRadius: BorderRadius.circular(12),
                       onTap: () async {
                         if (isUrl) {
-                          await launchUrl(Uri.parse(msg.text.trim()), mode: LaunchMode.externalApplication);
+                          await UrlPreviewDialog.confirmAndOpen(context, msg.text.trim());
                         } else if (msg.text.isNotEmpty) {
                           await Clipboard.setData(ClipboardData(text: msg.text));
                           ModHaptics.selection(ref);

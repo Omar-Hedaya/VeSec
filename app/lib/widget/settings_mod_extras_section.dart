@@ -6,10 +6,13 @@ import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/auto_backup_helper.dart';
 import 'package:localsend_app/util/cache_cleaner_helper.dart';
+import 'package:localsend_app/util/debug_log_export_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/network_troubleshooter_helper.dart';
 import 'package:localsend_app/util/transfer_report_helper.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
+import 'package:localsend_app/util/usb_tethering_helper.dart';
+import 'package:localsend_app/widget/arabic_font_preview_card.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
 import 'package:localsend_app/widget/dialogs/session_inspector_dialog.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
@@ -481,6 +484,114 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
               title: Text(ModStrings.wifiAllowlistTitle),
               subtitle: Text(ModStrings.wifiAllowlistLimit(persistence.getLargeTransferLimitMb())),
             ),
+            const Divider(height: 1),
+            // Phase 15: Quick Profiles (Home, University, Work)
+            ListTile(
+              leading: const Icon(Icons.switch_account_outlined),
+              title: Text(ModStrings.activeProfile),
+              trailing: DropdownButton<String>(
+                value: persistence.getActiveProfile(),
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: 'home', child: Text(ModStrings.profileHome)),
+                  DropdownMenuItem(value: 'university', child: Text(ModStrings.profileUniversity)),
+                  DropdownMenuItem(value: 'work', child: Text(ModStrings.profileWork)),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setActiveProfile(val);
+                  if (val == 'university' || val == 'work') {
+                    await persistence.setIncognitoAliasMode(true);
+                  } else {
+                    await persistence.setIncognitoAliasMode(false);
+                  }
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 15: Folder Quota Guard
+            ListTile(
+              leading: const Icon(Icons.data_usage),
+              title: Text(ModStrings.folderQuotaGuard),
+              trailing: DropdownButton<int>(
+                value: const [0, 5, 10, 20, 50].contains(persistence.getFolderQuotaGb()) ? persistence.getFolderQuotaGb() : 0,
+                underline: const SizedBox.shrink(),
+                items: [0, 5, 10, 20, 50]
+                    .map((gb) => DropdownMenuItem(value: gb, child: Text(ModStrings.quotaValueLabel(gb))))
+                    .toList(),
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setFolderQuotaGb(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 15: Auto-Split Large Files
+            SwitchListTile(
+              secondary: const Icon(Icons.call_split),
+              title: Text(ModStrings.autoSplitLargeFiles),
+              value: persistence.isAutoSplitLargeFiles(),
+              onChanged: (val) async {
+                await persistence.setAutoSplitLargeFiles(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 16: AMOLED Anti-Burn-In Shift
+            SwitchListTile(
+              secondary: const Icon(Icons.display_settings_outlined),
+              title: Text(ModStrings.amoledAntiBurnIn),
+              value: persistence.isAmoledAntiBurnIn(),
+              onChanged: (val) async {
+                await persistence.setAmoledAntiBurnIn(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 16: Export Debug Logs (.log)
+            ListTile(
+              leading: const Icon(Icons.bug_report_outlined),
+              title: Text(ModStrings.exportDebugLogs),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final saved = await DebugLogExportHelper.exportLogs(persistence);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.logsExported(saved))));
+                }
+              },
+            ),
+            // Phase 17: Anti-Spam Cooldown
+            SwitchListTile(
+              secondary: const Icon(Icons.block),
+              title: Text(ModStrings.antiSpamCooldown),
+              value: persistence.isAntiSpamCooldownEnabled(),
+              onChanged: (val) async {
+                await persistence.setAntiSpamCooldownEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 17: Respect .gitignore on Folder Send
+            SwitchListTile(
+              secondary: const Icon(Icons.filter_alt_outlined),
+              title: Text(ModStrings.respectGitignore),
+              value: persistence.isRespectGitignore(),
+              onChanged: (val) async {
+                await persistence.setRespectGitignore(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 17: USB Tethering Fast-Path Check
+            ListTile(
+              leading: const Icon(Icons.usb),
+              title: Text(ModStrings.usbTetheringFastPath),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final found = await UsbTetheringHelper.detectFastInterfaces();
+                if (!context.mounted) return;
+                final msg = found.isEmpty ? ModStrings.usbInterfaceNotDetected : '${ModStrings.usbInterfaceDetected}: ${found.join(', ')}';
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+              },
+            ),
+            // Phase 17: Live Arabic Font Preview Card
+            ArabicFontPreviewCard(fontFamily: persistence.getArabicFontFamily()),
           ],
         ),
       ),

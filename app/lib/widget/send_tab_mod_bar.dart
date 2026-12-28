@@ -9,6 +9,7 @@ import 'package:localsend_app/provider/selection/selected_sending_files_provider
 import 'package:localsend_app/util/images_to_pdf_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/screenshot_helper.dart';
 import 'package:localsend_app/util/vpn_detector_helper.dart';
 import 'package:localsend_app/widget/dialogs/batch_rename_dialog.dart';
 import 'package:localsend_app/widget/dialogs/batch_url_dialog.dart';
@@ -19,6 +20,7 @@ import 'package:localsend_app/widget/dialogs/hotspot_qr_dialog.dart';
 import 'package:localsend_app/widget/dialogs/quick_connect_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scratchpad_dialog.dart';
+import 'package:localsend_app/widget/dialogs/send_presets_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
@@ -26,8 +28,8 @@ import 'package:refena_flutter/refena_flutter.dart';
 
 /// Compact LocalSend Mod quick-action bar mounted inside the Send tab:
 /// - VPN warning banner, Images-to-PDF merge, Extension count chips
-/// - Batch URL Sender, Quick Connect, Batch Rename, Schedule Send, Hotspot QR, Scratchpad,
-///   Camera Snap, vCard Share, Saved Links, Favorites QR
+/// - Last screenshot, Send presets, Batch URL Sender, Quick Connect, Batch Rename,
+///   Schedule Send, Hotspot QR, Scratchpad, Camera Snap, vCard Share, Saved Links, Favorites QR
 /// - Pinned Quick Files (up to 4), Device Groups manager, Pre-send Summary & ETA
 class SendTabModBar extends StatefulWidget {
   const SendTabModBar({super.key});
@@ -49,6 +51,17 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
   }
 
   static const _imageExts = {'.jpg', '.jpeg', '.png', '.webp'};
+
+  Future<void> _sendLastScreenshot() async {
+    final shot = await ScreenshotHelper.findLastScreenshot();
+    if (!mounted) return;
+    if (shot == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.noScreenshotFound)));
+      return;
+    }
+    final cross = await CrossFileConverters.convertFile(shot);
+    ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+  }
 
   Future<void> _mergeSelectedImagesToPdf(List files) async {
     setState(() => _mergingPdf = true);
@@ -172,6 +185,16 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
             spacing: 8,
             runSpacing: 6,
             children: [
+              ActionChip(
+                avatar: const Icon(Icons.screenshot_outlined, size: 16),
+                label: Text(ModStrings.sendLastScreenshot),
+                onPressed: _sendLastScreenshot,
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.tune, size: 16),
+                label: Text(ModStrings.sendPresets),
+                onPressed: () async => SendPresetsDialog.open(context, persistence),
+              ),
               if (selectedImageCount >= 2)
                 ActionChip(
                   avatar: _mergingPdf
