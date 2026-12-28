@@ -11,6 +11,7 @@ import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
+import 'package:localsend_app/util/chat_export_helper.dart';
 import 'package:localsend_app/util/haptics_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
@@ -23,6 +24,7 @@ import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class _ChatPeer {
   final String id;
@@ -105,7 +107,14 @@ class _ChatTabState extends State<ChatTab> with Refena {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WakelockPlus.enable().catchError((_) {});
+  }
+
+  @override
   void dispose() {
+    WakelockPlus.disable().catchError((_) {});
     _composerController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -432,6 +441,23 @@ class _ChatTabState extends State<ChatTab> with Refena {
                       ),
                     ],
                   ),
+                ),
+                IconButton(
+                  tooltip: ModStrings.exportChatToFile,
+                  icon: const Icon(Icons.save_alt),
+                  onPressed: messages.isEmpty
+                      ? null
+                      : () async {
+                          final savedPath = await ChatExportHelper.saveMessagesToFile(
+                            peerAlias: peer.alias,
+                            messages: messages,
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(ModStrings.chatExported(savedPath))),
+                            );
+                          }
+                        },
                 ),
                 IconButton(
                   tooltip: ModStrings.clearChat,

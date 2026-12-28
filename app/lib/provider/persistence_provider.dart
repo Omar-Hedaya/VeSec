@@ -144,6 +144,14 @@ const _appLockEnabledKey = 'ls_app_lock_enabled_v1';
 const _appLockPinKey = 'ls_app_lock_pin_v1';
 const _defaultStartupTabKey = 'ls_default_startup_tab_v1';
 const _lastUsedTabIndexKey = 'ls_last_used_tab_index_v1';
+const _hotspotSsidKey = 'ls_hotspot_ssid_v1';
+const _hotspotPasswordKey = 'ls_hotspot_password_v1';
+const _watchFolderEnabledKey = 'ls_watch_folder_enabled_v1';
+const _watchFolderPathKey = 'ls_watch_folder_path_v1';
+const _watchFolderTargetIdKey = 'ls_watch_folder_target_id_v1';
+const _deviceBandwidthJsonKey = 'ls_device_bandwidth_json_v1';
+const _safeSsidGuardEnabledKey = 'ls_safe_ssid_guard_enabled_v1';
+const _readOnlySafeModeKey = 'ls_read_only_safe_mode_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -986,6 +994,51 @@ class PersistenceService {
   int getLastUsedTabIndex() => _prefs.getInt(_lastUsedTabIndexKey) ?? 0;
 
   Future<void> setLastUsedTabIndex(int index) async => _prefs.setInt(_lastUsedTabIndexKey, index);
+
+  // Phase 10 Preferences
+  String getHotspotSsid() => _prefs.getString(_hotspotSsidKey) ?? '';
+
+  Future<void> setHotspotSsid(String value) async => _prefs.setString(_hotspotSsidKey, value.trim());
+
+  String getHotspotPassword() => _prefs.getString(_hotspotPasswordKey) ?? '';
+
+  Future<void> setHotspotPassword(String value) async => _prefs.setString(_hotspotPasswordKey, value);
+
+  bool isWatchFolderEnabled() => _prefs.getBool(_watchFolderEnabledKey) ?? false;
+
+  Future<void> setWatchFolderEnabled(bool value) async => _prefs.setBool(_watchFolderEnabledKey, value);
+
+  String? getWatchFolderPath() => _prefs.getString(_watchFolderPathKey);
+
+  Future<void> setWatchFolderPath(String? path) async {
+    if (path == null || path.isEmpty) {
+      await _prefs.remove(_watchFolderPathKey);
+    } else {
+      await _prefs.setString(_watchFolderPathKey, path);
+    }
+  }
+
+  String? getWatchFolderTargetId() => _prefs.getString(_watchFolderTargetIdKey);
+
+  Future<void> setWatchFolderTargetId(String? id) async {
+    if (id == null || id.isEmpty) {
+      await _prefs.remove(_watchFolderTargetIdKey);
+    } else {
+      await _prefs.setString(_watchFolderTargetIdKey, id);
+    }
+  }
+
+  String? getDeviceBandwidthJson() => _prefs.getString(_deviceBandwidthJsonKey);
+
+  Future<void> setDeviceBandwidthJson(String value) async => _prefs.setString(_deviceBandwidthJsonKey, value);
+
+  bool isSafeSsidGuardEnabled() => _prefs.getBool(_safeSsidGuardEnabledKey) ?? false;
+
+  Future<void> setSafeSsidGuardEnabled(bool value) async => _prefs.setBool(_safeSsidGuardEnabledKey, value);
+
+  bool isReadOnlySafeMode() => _prefs.getBool(_readOnlySafeModeKey) ?? false;
+
+  Future<void> setReadOnlySafeMode(bool value) async => _prefs.setBool(_readOnlySafeModeKey, value);
 
   Future<void> clear() async {
     await _prefs.clear();

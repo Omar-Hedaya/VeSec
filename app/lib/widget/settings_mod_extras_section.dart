@@ -309,6 +309,45 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                 if (mounted) setState(() {});
               },
             ),
+            const Divider(height: 1),
+            // Phase 10: Watch Folder (Auto-Send)
+            SwitchListTile(
+              secondary: const Icon(Icons.drive_folder_upload_outlined),
+              title: Text(ModStrings.watchFolder),
+              subtitle: Text(persistence.getWatchFolderPath() ?? ModStrings.watchFolderDesc, maxLines: 1, overflow: TextOverflow.ellipsis),
+              value: persistence.isWatchFolderEnabled(),
+              onChanged: (val) async {
+                if (val && persistence.getWatchFolderPath() == null) {
+                  final picked = await FilePicker.getDirectoryPath();
+                  if (picked == null) return;
+                  await persistence.setWatchFolderPath(picked);
+                }
+                await persistence.setWatchFolderEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 10: Safe SSID Guard
+            SwitchListTile(
+              secondary: const Icon(Icons.wifi_lock_outlined),
+              title: Text(ModStrings.safeSsidGuard),
+              subtitle: Text(ModStrings.safeSsidGuardDesc),
+              value: persistence.isSafeSsidGuardEnabled(),
+              onChanged: (val) async {
+                await persistence.setSafeSsidGuardEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 10: Read-Only Safe Mode
+            SwitchListTile(
+              secondary: const Icon(Icons.shield_outlined),
+              title: Text(ModStrings.readOnlySafeMode),
+              subtitle: Text(ModStrings.readOnlySafeModeDesc),
+              value: persistence.isReadOnlySafeMode(),
+              onChanged: (val) async {
+                await persistence.setReadOnlySafeMode(val);
+                if (mounted) setState(() {});
+              },
+            ),
           ],
         ),
       ),

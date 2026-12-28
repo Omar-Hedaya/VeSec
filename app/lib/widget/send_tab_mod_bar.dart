@@ -10,14 +10,16 @@ import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/widget/dialogs/batch_rename_dialog.dart';
 import 'package:localsend_app/widget/dialogs/batch_url_dialog.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
+import 'package:localsend_app/widget/dialogs/hotspot_qr_dialog.dart';
 import 'package:localsend_app/widget/dialogs/quick_connect_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
+import 'package:localsend_app/widget/dialogs/scratchpad_dialog.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 
 /// Compact LocalSend Mod quick-action bar mounted inside the Send tab:
-/// - Batch URL Sender, Quick Connect, Batch Rename, Schedule Send
+/// - Batch URL Sender, Quick Connect, Batch Rename, Schedule Send, Hotspot QR, Scratchpad
 /// - Pinned Quick Files (up to 4)
 /// - Device Groups manager
 /// - Pre-send file count / total size / estimated ETA summary
@@ -42,6 +44,13 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     final bundle = await BatchUrlDialog.open(context);
     if (bundle == null || !mounted) return;
     ref.redux(selectedSendingFilesProvider).dispatch(AddMessageAction(message: bundle));
+  }
+
+  Future<void> _openScratchpad() async {
+    final file = await ScratchpadDialog.open(context);
+    if (file == null || !mounted) return;
+    final cross = await CrossFileConverters.convertFile(file);
+    ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
   }
 
   Future<void> _pinNewFile() async {
@@ -76,6 +85,16 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
             spacing: 8,
             runSpacing: 6,
             children: [
+              ActionChip(
+                avatar: const Icon(Icons.wifi_tethering, size: 16),
+                label: Text(ModStrings.createLocalNetwork),
+                onPressed: () async => HotspotQrDialog.open(context, persistence),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.edit_note, size: 16),
+                label: Text(ModStrings.scratchpadTitle),
+                onPressed: _openScratchpad,
+              ),
               ActionChip(
                 avatar: const Icon(Icons.link, size: 16),
                 label: Text(ModStrings.batchUrlSender),

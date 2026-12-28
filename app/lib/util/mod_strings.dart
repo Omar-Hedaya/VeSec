@@ -269,4 +269,32 @@ class ModStrings {
   static String get toggleServerAction => _isAr ? 'تشغيل/إيقاف الخادم' : 'Toggle server';
   static String get openHistoryAction => _isAr ? 'فتح السجل' : 'Open history';
   static String get openScheduledAction => _isAr ? 'المهام المجدولة' : 'Open scheduled';
+
+  // Phase 10: Hotspot QR, Watch Folder, Bandwidth, Encrypted Notes, Scratchpad, Safe SSID, Safe Mode, Merge Chat
+  static String get createLocalNetwork => _isAr ? 'إنشاء شبكة محلية' : 'Create local network';
+  static String get hotspotQrTitle => _isAr ? 'نقطة الاتصال ورمز Wi-Fi' : 'Local Hotspot & Wi-Fi QR';
+  static String get hotspotSsidLabel => _isAr ? 'اسم الشبكة (SSID)' : 'Network name (SSID)';
+  static String get hotspotPasswordLabel => _isAr ? 'كلمة مرور الشبكة' : 'Network password';
+  static String get openHotspotSettings => _isAr ? 'فتح إعدادات نقطة الاتصال' : 'Open hotspot settings';
+  static String get hotspotScanHint => _isAr ? 'امسح الرمز من الجهاز الآخر للاتصال مباشرة' : 'Scan from the peer device to join directly';
+  static String get watchFolder => _isAr ? 'مجلد المراقبة (إرسال تلقائي)' : 'Watch folder (auto-send)';
+  static String get watchFolderDesc => _isAr ? 'مراقبة مجلد وإرسال الملفات الجديدة تلقائياً' : 'Monitor a folder and auto-send new files';
+  static String get bandwidthUsage => _isAr ? 'استهلاك البيانات' : 'Bandwidth usage';
+  static String sentReceivedSummary(String sent, String recv) => _isAr ? 'مُرسل: $sent • مُستلم: $recv' : 'Sent: $sent • Received: $recv';
+  static String get encryptedMessageLabel => _isAr ? 'رسالة مشفرة بكلمة مرور' : 'Password-protected message';
+  static String get enterPasswordToDecrypt => _isAr ? 'أدخل كلمة المرور لفك التشفير' : 'Enter password to decrypt';
+  static String get wrongPassword => _isAr ? 'كلمة المرور غير صحيحة' : 'Wrong password';
+  static String get scratchpadTitle => _isAr ? 'مفكرة سريعة للإرسال' : 'Quick scratchpad';
+  static String get scratchpadHint => _isAr ? 'اكتب أو الصق ملاحظة أو كوداً لإرساله كملف...' : 'Type or paste notes/code to send as a file...';
+  static String get sendAsTxt => _isAr ? 'إرسال كـ .txt' : 'Send as .txt';
+  static String get sendAsMd => _isAr ? 'إرسال كـ .md' : 'Send as .md';
+  static String get safeSsidGuard => _isAr ? 'حماية شبكة Wi-Fi المنزلية' : 'Safe SSID guard';
+  static String get safeSsidGuardDesc =>
+      _isAr ? 'إيقاف المهام التلقائية عند مغادرة الشبكة المنزلية' : 'Pause auto tasks when leaving trusted Wi-Fi';
+  static String get readOnlySafeMode => _isAr ? 'وضع القراءة فقط (قفل الإعدادات)' : 'Read-only safe mode';
+  static String get readOnlySafeModeDesc =>
+      _isAr ? 'قفل الاسم والمجلد والمنفذ لمنع التعديل بالخطأ' : 'Lock alias, folder, port & PIN against accidental edits';
+  static String get exportChatToFile => _isAr ? 'حفظ المحادثة كملف' : 'Save as .txt / .md';
+  static String chatExported(String path) => _isAr ? 'تم حفظ المحادثة في: $path' : 'Chat saved to: $path';
+  static String get noMessagesToExport => _isAr ? 'لا توجد رسائل للحفظ' : 'No messages to save';
 }
