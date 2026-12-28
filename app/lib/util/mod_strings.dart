@@ -495,4 +495,19 @@ class ModStrings {
   static String get ramOnlyModeDesc => _isAr ? 'عدم الحفظ الدائم للملفات المؤقتة ومسحها عند الإغلاق' : 'No permanent disk write; cleared on exit';
   static String get lowBatterySafetyStop => _isAr ? 'إيقاف الأمان عند انخفاض البطارية (< 10%)' : 'Low battery safety stop (< 10%)';
   static String get offlineFaqTitle => _isAr ? 'الدليل السريع والأسئلة الشائعة' : 'Offline FAQ & guide';
+
+  // Phase 26: Conflict Suffix, Thermal Guard, Firewall Helper, Timestamp Format, Secure Wipe, Shortcuts Sheet
+  static String get conflictSuffixLabel => _isAr ? 'نمط إعادة التسمية التلقائي' : 'Conflict suffix style';
+  static String get suffixNumber => _isAr ? 'رقم (file (2).pdf)' : 'Number (file (2).pdf)';
+  static String get suffixDate => _isAr ? 'تاريخ (file_YYYY-MM-DD.pdf)' : 'Date (file_YYYY-MM-DD.pdf)';
+  static String get thermalGuardLabel => _isAr ? 'حماية الحرارة (Android)' : 'Thermal guard (Android)';
+  static String get fixFirewall => _isAr ? 'إصلاح جدار الحماية (منفذ 53317)' : 'Fix firewall (port 53317)';
+  static String get firewallApplied => _isAr ? 'تم إرسال طلب إضافة قواعد جدار الحماية' : 'Firewall rule command completed';
+  static String get firewallFailed => _isAr ? 'تعذر تعديل جدار الحماية — شغّل التطبيق كمسؤول' : 'Could not update firewall (run as Admin)';
+  static String get timestampFormatLabel => _isAr ? 'تنسيق الوقت' : 'Timestamp format';
+  static String get tsExact24 => '24h';
+  static String get tsExact12 => '12h';
+  static String get tsRelative => _isAr ? 'نسبي (منذ 5 د)' : 'Relative';
+  static String get secureWipeLabel => _isAr ? 'مسح آمن للملفات المؤقتة المشفرة' : 'Secure wipe temp files';
+  static String get shortcutsCheatSheet => _isAr ? 'اختصارات لوحة المفاتيح' : 'Keyboard shortcuts';
 }

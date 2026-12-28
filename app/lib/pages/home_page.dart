@@ -25,6 +25,7 @@ import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/schema_health_check_helper.dart';
 import 'package:localsend_app/widget/dialogs/command_palette_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
+import 'package:localsend_app/widget/dialogs/shortcuts_cheat_sheet_dialog.dart';
 import 'package:localsend_app/widget/responsive_builder.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
 import 'package:localsend_app/widget/tv_side_menu_focus.dart';
@@ -213,6 +214,10 @@ class _HomePageState extends State<HomePage> with Refena {
               onRun: () => ScheduledSendDialog.open(context),
             ),
           ]);
+        },
+        const SingleActivator(LogicalKeyboardKey.slash, control: true): () {
+          // ignore: discarded_futures
+          ShortcutsCheatSheetDialog.open(context);
         },
       },
       child: DropTarget(

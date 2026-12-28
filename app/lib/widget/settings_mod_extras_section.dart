@@ -15,12 +15,14 @@ import 'package:localsend_app/util/network_troubleshooter_helper.dart';
 import 'package:localsend_app/util/transfer_report_helper.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/util/usb_tethering_helper.dart';
+import 'package:localsend_app/util/windows_firewall_helper.dart';
 import 'package:localsend_app/widget/arabic_font_preview_card.dart';
 import 'package:localsend_app/widget/dialogs/activity_center_dialog.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
 import 'package:localsend_app/widget/dialogs/group_chat_rooms_dialog.dart';
 import 'package:localsend_app/widget/dialogs/offline_faq_dialog.dart';
 import 'package:localsend_app/widget/dialogs/session_inspector_dialog.dart';
+import 'package:localsend_app/widget/dialogs/shortcuts_cheat_sheet_dialog.dart';
 import 'package:localsend_app/widget/dialogs/storage_breakdown_dialog.dart';
 import 'package:localsend_app/widget/dialogs/transfer_dashboard_dialog.dart';
 import 'package:localsend_app/widget/mesh_topology_view.dart';
@@ -832,6 +834,87 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
               title: Text(ModStrings.offlineFaqTitle),
               trailing: const Icon(Icons.chevron_right),
               onTap: () async => OfflineFaqDialog.open(context),
+            ),
+            const Divider(height: 1),
+            // Phase 26: Conflict Suffix Style
+            ListTile(
+              leading: const Icon(Icons.copy_all_outlined),
+              title: Text(ModStrings.conflictSuffixLabel),
+              trailing: DropdownButton<String>(
+                value: persistence.getConflictSuffixStyle(),
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: 'number', child: Text(ModStrings.suffixNumber)),
+                  DropdownMenuItem(value: 'date', child: Text(ModStrings.suffixDate)),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setConflictSuffixStyle(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 26: Timestamp Format
+            ListTile(
+              leading: const Icon(Icons.schedule),
+              title: Text(ModStrings.timestampFormatLabel),
+              trailing: DropdownButton<String>(
+                value: persistence.getTimestampFormat(),
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: 'exact24', child: Text(ModStrings.tsExact24)),
+                  DropdownMenuItem(value: 'exact12', child: Text(ModStrings.tsExact12)),
+                  DropdownMenuItem(value: 'relative', child: Text(ModStrings.tsRelative)),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setTimestampFormat(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 26: Thermal Guard (Android)
+            if (Platform.isAndroid)
+              SwitchListTile(
+                secondary: const Icon(Icons.thermostat_outlined),
+                title: Text(ModStrings.thermalGuardLabel),
+                value: persistence.isThermalGuardEnabled(),
+                onChanged: (val) async {
+                  await persistence.setThermalGuardEnabled(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            // Phase 26: Secure Wipe Temp Files
+            SwitchListTile(
+              secondary: const Icon(Icons.cleaning_services),
+              title: Text(ModStrings.secureWipeLabel),
+              value: persistence.isSecureWipeEnabled(),
+              onChanged: (val) async {
+                await persistence.setSecureWipeEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 26: Windows Firewall Helper
+            if (Platform.isWindows)
+              ListTile(
+                leading: const Icon(Icons.security_outlined),
+                title: Text(ModStrings.fixFirewall),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  final ok = await WindowsFirewallHelper.addPortRules(port: ref.read(settingsProvider).port);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(ok ? ModStrings.firewallApplied : ModStrings.firewallFailed)),
+                    );
+                  }
+                },
+              ),
+            // Phase 26: Keyboard Shortcuts Cheat Sheet
+            ListTile(
+              leading: const Icon(Icons.keyboard_outlined),
+              title: Text(ModStrings.shortcutsCheatSheet),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async => ShortcutsCheatSheetDialog.open(context),
             ),
             // Phase 24: Panic / Stop All
             ListTile(

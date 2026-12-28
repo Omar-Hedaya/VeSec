@@ -190,6 +190,10 @@ const _selectedAppIconKey = 'ls_selected_app_icon_v1';
 const _scheduledAmoledEnabledKey = 'ls_scheduled_amoled_v1';
 const _ramOnlyTempModeKey = 'ls_ram_only_temp_mode_v1';
 const _lowBatteryStopPercentKey = 'ls_low_battery_stop_pct_v1';
+const _conflictSuffixStyleKey = 'ls_conflict_suffix_style_v1';
+const _timestampFormatKey = 'ls_timestamp_format_v1';
+const _secureWipeEnabledKey = 'ls_secure_wipe_enabled_v1';
+const _thermalGuardEnabledKey = 'ls_thermal_guard_enabled_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -1240,6 +1244,23 @@ class PersistenceService {
   int getLowBatteryStopPercent() => _prefs.getInt(_lowBatteryStopPercentKey) ?? 10;
 
   Future<void> setLowBatteryStopPercent(int pct) async => _prefs.setInt(_lowBatteryStopPercentKey, pct.clamp(5, 30));
+
+  // Phase 26 Preferences
+  String getConflictSuffixStyle() => _prefs.getString(_conflictSuffixStyleKey) ?? 'number';
+
+  Future<void> setConflictSuffixStyle(String style) async => _prefs.setString(_conflictSuffixStyleKey, style);
+
+  String getTimestampFormat() => _prefs.getString(_timestampFormatKey) ?? 'exact24';
+
+  Future<void> setTimestampFormat(String format) async => _prefs.setString(_timestampFormatKey, format);
+
+  bool isSecureWipeEnabled() => _prefs.getBool(_secureWipeEnabledKey) ?? true;
+
+  Future<void> setSecureWipeEnabled(bool value) async => _prefs.setBool(_secureWipeEnabledKey, value);
+
+  bool isThermalGuardEnabled() => _prefs.getBool(_thermalGuardEnabledKey) ?? true;
+
+  Future<void> setThermalGuardEnabled(bool value) async => _prefs.setBool(_thermalGuardEnabledKey, value);
 
   Future<void> clear() async {
     await _prefs.clear();
