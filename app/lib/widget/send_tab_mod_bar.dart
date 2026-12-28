@@ -7,14 +7,17 @@ import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/widget/dialogs/batch_rename_dialog.dart';
 import 'package:localsend_app/widget/dialogs/batch_url_dialog.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
+import 'package:localsend_app/widget/dialogs/quick_connect_dialog.dart';
+import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 
 /// Compact LocalSend Mod quick-action bar mounted inside the Send tab:
-/// - Batch URL Sender
+/// - Batch URL Sender, Quick Connect, Batch Rename, Schedule Send
 /// - Pinned Quick Files (up to 4)
 /// - Device Groups manager
 /// - Pre-send file count / total size / estimated ETA summary
@@ -78,6 +81,29 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                 label: Text(ModStrings.batchUrlSender),
                 onPressed: _openBatchUrls,
               ),
+              ActionChip(
+                avatar: const Icon(Icons.lan_outlined, size: 16),
+                label: Text(ModStrings.quickConnect),
+                onPressed: () async {
+                  await QuickConnectDialog.open(context, persistence);
+                },
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.schedule_send_outlined, size: 16),
+                label: Text(ModStrings.scheduleSend),
+                onPressed: () async => ScheduledSendDialog.open(context),
+              ),
+              if (selectedFiles.length > 1)
+                ActionChip(
+                  avatar: const Icon(Icons.drive_file_rename_outline, size: 16),
+                  label: Text(ModStrings.batchRename),
+                  onPressed: () async {
+                    final prefix = await BatchRenameDialog.open(context, selectedFiles);
+                    if (prefix != null && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.renameApplied)));
+                    }
+                  },
+                ),
               ActionChip(
                 avatar: const Icon(Icons.group_outlined, size: 16),
                 label: Text(ModStrings.deviceGroups),

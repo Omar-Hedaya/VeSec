@@ -131,6 +131,19 @@ const _deviceGroupsJsonKey = 'ls_device_groups_json_v1';
 const _autoBackupEnabledKey = 'ls_auto_backup_enabled_v1';
 const _lastAutoBackupMsKey = 'ls_last_auto_backup_ms_v1';
 const _recentAvgSpeedBpsKey = 'ls_recent_avg_speed_bps_v1';
+const _recentEndpointsKey = 'ls_recent_endpoints_v1';
+const _incognitoAliasModeKey = 'ls_incognito_alias_mode_v1';
+const _windowsPostTransferActionKey = 'ls_win_post_transfer_action_v1';
+const _preserveFileTimestampsKey = 'ls_preserve_file_timestamps_v1';
+const _autoStartOnBootKey = 'ls_auto_start_on_boot_v1';
+const _homeWifiSsidKey = 'ls_home_wifi_ssid_v1';
+const _scheduledSendsJsonKey = 'ls_scheduled_sends_json_v1';
+const _autoExtractIncomingZipKey = 'ls_auto_extract_incoming_zip_v1';
+const _deleteZipAfterExtractKey = 'ls_delete_zip_after_extract_v1';
+const _appLockEnabledKey = 'ls_app_lock_enabled_v1';
+const _appLockPinKey = 'ls_app_lock_pin_v1';
+const _defaultStartupTabKey = 'ls_default_startup_tab_v1';
+const _lastUsedTabIndexKey = 'ls_last_used_tab_index_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -903,6 +916,76 @@ class PersistenceService {
   int getRecentAvgSpeedBps() => _prefs.getInt(_recentAvgSpeedBpsKey) ?? (15 * 1024 * 1024);
 
   Future<void> setRecentAvgSpeedBps(int bps) async => _prefs.setInt(_recentAvgSpeedBpsKey, bps);
+
+  // Phase 8-9 Preferences
+  List<String> getRecentEndpoints() => _prefs.getStringList(_recentEndpointsKey) ?? const [];
+
+  Future<void> addRecentEndpoint(String endpoint) async {
+    final clean = endpoint.trim();
+    if (clean.isEmpty) return;
+    final list = [clean, ...getRecentEndpoints().where((e) => e != clean)].take(6).toList();
+    await _prefs.setStringList(_recentEndpointsKey, list);
+  }
+
+  bool isIncognitoAliasMode() => _prefs.getBool(_incognitoAliasModeKey) ?? false;
+
+  Future<void> setIncognitoAliasMode(bool value) async => _prefs.setBool(_incognitoAliasModeKey, value);
+
+  String getWindowsPostTransferAction() => _prefs.getString(_windowsPostTransferActionKey) ?? 'none';
+
+  Future<void> setWindowsPostTransferAction(String action) async => _prefs.setString(_windowsPostTransferActionKey, action);
+
+  bool isPreserveFileTimestamps() => _prefs.getBool(_preserveFileTimestampsKey) ?? true;
+
+  Future<void> setPreserveFileTimestamps(bool value) async => _prefs.setBool(_preserveFileTimestampsKey, value);
+
+  bool isAutoStartOnBoot() => _prefs.getBool(_autoStartOnBootKey) ?? false;
+
+  Future<void> setAutoStartOnBoot(bool value) async => _prefs.setBool(_autoStartOnBootKey, value);
+
+  String? getHomeWifiSsid() => _prefs.getString(_homeWifiSsidKey);
+
+  Future<void> setHomeWifiSsid(String? ssid) async {
+    if (ssid == null || ssid.trim().isEmpty) {
+      await _prefs.remove(_homeWifiSsidKey);
+    } else {
+      await _prefs.setString(_homeWifiSsidKey, ssid.trim());
+    }
+  }
+
+  String? getScheduledSendsJson() => _prefs.getString(_scheduledSendsJsonKey);
+
+  Future<void> setScheduledSendsJson(String value) async => _prefs.setString(_scheduledSendsJsonKey, value);
+
+  bool isAutoExtractIncomingZip() => _prefs.getBool(_autoExtractIncomingZipKey) ?? false;
+
+  Future<void> setAutoExtractIncomingZip(bool value) async => _prefs.setBool(_autoExtractIncomingZipKey, value);
+
+  bool isDeleteZipAfterExtract() => _prefs.getBool(_deleteZipAfterExtractKey) ?? false;
+
+  Future<void> setDeleteZipAfterExtract(bool value) async => _prefs.setBool(_deleteZipAfterExtractKey, value);
+
+  bool isAppLockEnabled() => _prefs.getBool(_appLockEnabledKey) ?? false;
+
+  Future<void> setAppLockEnabled(bool value) async => _prefs.setBool(_appLockEnabledKey, value);
+
+  String? getAppLockPin() => _prefs.getString(_appLockPinKey);
+
+  Future<void> setAppLockPin(String? pin) async {
+    if (pin == null || pin.isEmpty) {
+      await _prefs.remove(_appLockPinKey);
+    } else {
+      await _prefs.setString(_appLockPinKey, pin);
+    }
+  }
+
+  String getDefaultStartupTab() => _prefs.getString(_defaultStartupTabKey) ?? 'receive';
+
+  Future<void> setDefaultStartupTab(String tab) async => _prefs.setString(_defaultStartupTabKey, tab);
+
+  int getLastUsedTabIndex() => _prefs.getInt(_lastUsedTabIndexKey) ?? 0;
+
+  Future<void> setLastUsedTabIndex(int index) async => _prefs.setInt(_lastUsedTabIndexKey, index);
 
   Future<void> clear() async {
     await _prefs.clear();

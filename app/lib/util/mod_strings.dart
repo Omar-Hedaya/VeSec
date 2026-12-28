@@ -220,4 +220,53 @@ class ModStrings {
   static String preSendSummary(int count, String size, String eta) => _isAr ? '$count ملف • $size • الوقت التقريبي: $eta' : '$count file(s) • $size • Est. ETA: $eta';
   static String get sendAgain => _isAr ? 'إرسال مجدداً' : 'Send again';
   static String get removeFromHistory => _isAr ? 'إزالة من السجل' : 'Remove from history';
+
+  // Phase 8: Batch Rename, Quick Connect, Long Text, Sparkline, Timestamps, Incognito, Power Action, Boot/SSID
+  static String get batchRename => _isAr ? 'إعادة تسمية مجمعة' : 'Batch rename';
+  static String get renamePrefixHint => _isAr ? 'بادئة الاسم (مثال: photo_)' : 'Prefix (e.g. photo_)';
+  static String get renameApplied => _isAr ? 'تم تطبيق الأسماء الجديدة للإرسال فقط' : 'Updated transfer names (originals untouched)';
+  static String get quickConnect => _isAr ? 'اتصال سريع (IP:Port)' : 'Quick connect (IP:Port)';
+  static String get quickConnectHint => '192.168.1.10:53317';
+  static String get recentConnections => _isAr ? 'الاتصالات الأخيرة' : 'Recent connections';
+  static String get invalidEndpoint => _isAr ? 'صيغة عنوان غير صالحة' : 'Invalid IP:Port format';
+  static String get preserveTimestamps => _isAr ? 'الحفاظ على تاريخ تعديل الملف' : 'Preserve file modified date';
+  static String get incognitoMode => _isAr ? 'وضع التخفي (اسم عشوائي)' : 'Incognito alias mode';
+  static String get incognitoModeDesc =>
+      _isAr ? 'إخفاء نوع الجهاز واستخدام اسم مؤقت على الشبكات العامة' : 'Mask alias and hide device model on public Wi-Fi';
+  static String get windowsPostAction => _isAr ? 'إجراء بعد النقل (Windows)' : 'Post-transfer action (Windows)';
+  static String get actionNone => _isAr ? 'بدون إجراء' : 'None';
+  static String get actionSound => _isAr ? 'تشغيل صوت' : 'Play sound';
+  static String get actionSleep => _isAr ? 'وضع السكون' : 'Sleep';
+  static String get actionShutdown => _isAr ? 'إيقاف التشغيل (60 ثانية)' : 'Shutdown (60s)';
+  static String get autoStartOnBoot => _isAr ? 'التشغيل التلقائي عند بدء النظام' : 'Auto-start on boot';
+  static String get homeWifiSsid => _isAr ? 'شبكة Wi-Fi المنزلية (اختياري)' : 'Home Wi-Fi SSID (optional)';
+  static String get scanQrQuick => _isAr ? 'مسح رمز QR' : 'Scan QR';
+
+  // Phase 9: Scheduled Send, Auto-Extract ZIP, Free Space, Command Palette, App Lock, Duplicates, Startup Tab
+  static String get scheduleSend => _isAr ? 'جدولة الإرسال' : 'Schedule send';
+  static String get scheduledTasks => _isAr ? 'المهام المجدولة' : 'Scheduled';
+  static String get noScheduledTasks => _isAr ? 'لا توجد مهام مجدولة حالياً' : 'No scheduled sends yet';
+  static String get pickDateAndTime => _isAr ? 'اختر التاريخ والوقت' : 'Pick date & time';
+  static String get repeatOnce => _isAr ? 'مرة واحدة' : 'Once';
+  static String get repeatDaily => _isAr ? 'يومياً' : 'Daily';
+  static String get repeatWeekly => _isAr ? 'أسبوعياً' : 'Weekly';
+  static String get runNow => _isAr ? 'تشغيل الآن' : 'Run now';
+  static String get waitingForDevice => _isAr ? 'بانتظار اتصال الجهاز...' : 'Waiting for device...';
+  static String scheduledSaved(String when) => _isAr ? 'تمت جدولة الإرسال في: $when' : 'Scheduled for: $when';
+  static String get autoExtractZip => _isAr ? 'فك ضغط ملفات ZIP تلقائياً' : 'Auto-extract incoming ZIP';
+  static String get deleteZipAfterExtract => _isAr ? 'حذف ملف ZIP بعد الفك' : 'Delete ZIP after extraction';
+  static String availableSpace(String size) => _isAr ? 'المساحة المتاحة: $size' : 'Available: $size';
+  static String get commandPaletteHint => _isAr ? 'ابحث عن أمر أو تبويب...' : 'Type a command or tab...';
+  static String get appLock => _isAr ? 'قفل التطبيق برمز PIN' : 'App lock (PIN)';
+  static String get appLockDesc => _isAr ? 'طلب رمز PIN عند فتح التطبيق أو الإعدادات' : 'Require PIN to open app or settings';
+  static String get enterPinTitle => _isAr ? 'تعيين رمز PIN (4 أرقام)' : 'Set 4-digit PIN';
+  static String get duplicateDetectedTitle => _isAr ? 'ملف مكرر' : 'Duplicate file detected';
+  static String duplicateDetectedBody(String name) =>
+      _isAr ? 'تم نقل "$name" مسبقاً خلال 24 ساعة. ماذا تريد أن تفعل؟' : '"$name" was already transferred within 24 hours. Choose an action:';
+  static String get startupTabLabel => _isAr ? 'تبويب بدء التشغيل' : 'Startup tab';
+  static String get tabChat => _isAr ? 'الدردشة' : 'Chat';
+  static String get tabLastUsed => _isAr ? 'آخر تبويب' : 'Last used';
+  static String get toggleServerAction => _isAr ? 'تشغيل/إيقاف الخادم' : 'Toggle server';
+  static String get openHistoryAction => _isAr ? 'فتح السجل' : 'Open history';
+  static String get openScheduledAction => _isAr ? 'المهام المجدولة' : 'Open scheduled';
 }

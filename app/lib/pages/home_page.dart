@@ -21,6 +21,8 @@ import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/widget/dialogs/command_palette_dialog.dart';
+import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_app/widget/responsive_builder.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
 import 'package:localsend_app/widget/tv_side_menu_focus.dart';
@@ -189,6 +191,25 @@ class _HomePageState extends State<HomePage> with Refena {
           if (text == null || text.isEmpty) return;
           ref.redux(selectedSendingFilesProvider).dispatch(AddMessageAction(message: text));
           vm.changeTab(HomeTab.send);
+        },
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
+          // ignore: discarded_futures
+          CommandPaletteDialog.open(context, [
+            PaletteCommand(icon: Icons.wifi, label: t.receiveTab.title, onRun: () => vm.changeTab(HomeTab.receive)),
+            PaletteCommand(icon: Icons.send, label: t.sendTab.title, onRun: () => vm.changeTab(HomeTab.send)),
+            PaletteCommand(icon: Icons.chat_bubble_outline, label: ModStrings.chatTab, onRun: () => vm.changeTab(HomeTab.chat)),
+            PaletteCommand(icon: Icons.settings, label: t.settingsTab.title, onRun: () => vm.changeTab(HomeTab.settings)),
+            PaletteCommand(
+              icon: Icons.history,
+              label: ModStrings.openHistoryAction,
+              onRun: () => context.push(() => const ReceiveHistoryPage()),
+            ),
+            PaletteCommand(
+              icon: Icons.schedule_send_outlined,
+              label: ModStrings.openScheduledAction,
+              onRun: () => ScheduledSendDialog.open(context),
+            ),
+          ]);
         },
       },
       child: DropTarget(

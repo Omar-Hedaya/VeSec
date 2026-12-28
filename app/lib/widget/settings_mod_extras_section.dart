@@ -226,6 +226,89 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                 if (mounted) setState(() {});
               },
             ),
+            const Divider(height: 1),
+            // Phase 8: Incognito Alias Mode
+            SwitchListTile(
+              secondary: const Icon(Icons.visibility_off_outlined),
+              title: Text(ModStrings.incognitoMode),
+              subtitle: Text(ModStrings.incognitoModeDesc),
+              value: persistence.isIncognitoAliasMode(),
+              onChanged: (val) async {
+                await persistence.setIncognitoAliasMode(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 8: Preserve File Timestamps
+            SwitchListTile(
+              secondary: const Icon(Icons.history_toggle_off),
+              title: Text(ModStrings.preserveTimestamps),
+              value: persistence.isPreserveFileTimestamps(),
+              onChanged: (val) async {
+                await persistence.setPreserveFileTimestamps(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 8: Auto-Start on Boot
+            SwitchListTile(
+              secondary: const Icon(Icons.power_settings_new),
+              title: Text(ModStrings.autoStartOnBoot),
+              value: persistence.isAutoStartOnBoot(),
+              onChanged: (val) async {
+                await persistence.setAutoStartOnBoot(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 9: Auto-Extract Incoming ZIP
+            SwitchListTile(
+              secondary: const Icon(Icons.folder_zip_outlined),
+              title: Text(ModStrings.autoExtractZip),
+              value: persistence.isAutoExtractIncomingZip(),
+              onChanged: (val) async {
+                await persistence.setAutoExtractIncomingZip(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            if (persistence.isAutoExtractIncomingZip())
+              SwitchListTile(
+                secondary: const Icon(Icons.delete_sweep_outlined),
+                title: Text(ModStrings.deleteZipAfterExtract),
+                value: persistence.isDeleteZipAfterExtract(),
+                onChanged: (val) async {
+                  await persistence.setDeleteZipAfterExtract(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            // Phase 9: Default Startup Tab
+            ListTile(
+              leading: const Icon(Icons.tab_outlined),
+              title: Text(ModStrings.startupTabLabel),
+              trailing: DropdownButton<String>(
+                value: persistence.getDefaultStartupTab(),
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: 'receive', child: Text(ModStrings.tabReceive)),
+                  DropdownMenuItem(value: 'send', child: Text(ModStrings.tabSend)),
+                  DropdownMenuItem(value: 'chat', child: Text(ModStrings.tabChat)),
+                  DropdownMenuItem(value: 'lastUsed', child: Text(ModStrings.tabLastUsed)),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setDefaultStartupTab(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 9: App Lock (PIN)
+            SwitchListTile(
+              secondary: const Icon(Icons.lock_outline),
+              title: Text(ModStrings.appLock),
+              subtitle: Text(ModStrings.appLockDesc),
+              value: persistence.isAppLockEnabled(),
+              onChanged: (val) async {
+                await persistence.setAppLockEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
           ],
         ),
       ),
