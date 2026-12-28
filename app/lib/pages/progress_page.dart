@@ -68,6 +68,7 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
   Timer? _batteryThermalTimer;
   String? _deviceGuardWarning;
   bool _dismissedDeviceGuard = false;
+  bool _touchLocked = false;
 
   bool _advanced = false;
 
@@ -598,6 +599,13 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
                             alignment: WrapAlignment.end,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
+                              if (status == SessionStatus.sending)
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
+                                  onPressed: () => setState(() => _touchLocked = true),
+                                  icon: const Icon(Icons.lock_outline),
+                                  label: Text(ModStrings.touchLock),
+                                ),
                               if (receiveSession != null &&
                                   status != SessionStatus.sending &&
                                   checkPlatformWithFileSystem() &&
@@ -639,6 +647,33 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
                 ),
               ),
             ),
+            if (_touchLocked)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onLongPress: () => setState(() => _touchLocked = false),
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.lock, size: 48, color: Colors.white),
+                          const SizedBox(height: 16),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 32),
+                            child: Text(
+                              ModStrings.touchLockedHint,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white, fontSize: 16),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

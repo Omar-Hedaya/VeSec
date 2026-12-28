@@ -52,6 +52,13 @@ class SettingsState with SettingsStateMappable {
   final bool skipChecksumForLargeFiles; // skip SHA-256 hashing for files > 1 GB
   final bool forceIpv4; // bind/use IPv4 addresses only
   final int maxTransferSpeedMbps; // 0 = unlimited, or 20, 10, 5, 2 MB/s
+  final bool autoCopyTextFromFavorites;
+  final bool autoOpenUrlsFromFavorites;
+  final String duplicateConflictStrategy; // 'autoRename', 'overwrite', 'skip', 'ask'
+  final bool enableHaptics;
+  final bool notificationPrivacyMode;
+  final int autoStopServerMinutes; // 0 = off, 10, 30
+  final bool receiveOnceMode;
   final int discoveryTimeout;
   final bool advancedSettings;
 
@@ -99,6 +106,13 @@ class SettingsState with SettingsStateMappable {
     required this.skipChecksumForLargeFiles,
     required this.forceIpv4,
     required this.maxTransferSpeedMbps,
+    required this.autoCopyTextFromFavorites,
+    required this.autoOpenUrlsFromFavorites,
+    required this.duplicateConflictStrategy,
+    required this.enableHaptics,
+    required this.notificationPrivacyMode,
+    required this.autoStopServerMinutes,
+    required this.receiveOnceMode,
     required this.discoveryTimeout,
     required this.advancedSettings,
   });

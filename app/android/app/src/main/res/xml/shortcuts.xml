@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="send_clipboard"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_send_clipboard"
+        android:shortcutLongLabel="@string/shortcut_send_clipboard">
+        <intent
+            android:action="org.localsend.omar_mod.DIRECT_SEND"
+            android:targetPackage="org.localsend.omar_mod"
+            android:targetClass="org.localsend.localsend_app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_history"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_history"
+        android:shortcutLongLabel="@string/shortcut_history">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.localsend.omar_mod"
+            android:targetClass="org.localsend.localsend_app.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -170,6 +170,13 @@ class SettingsTab extends StatelessWidget {
                     await ref.notifier(settingsProvider).setEnableAnimations(b);
                   },
                 ),
+                _BooleanEntry(
+                  label: ModStrings.enableHaptics,
+                  value: vm.settings.enableHaptics,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setEnableHaptics(b);
+                  },
+                ),
                 _SettingsEntry(
                   label: ModStrings.fontFamily,
                   child: CustomDropdownButton<String>(
@@ -318,6 +325,63 @@ class SettingsTab extends StatelessWidget {
                       await ref.notifier(settingsProvider).setTransferCompleteSound(value);
                     },
                   ),
+                ),
+                _BooleanEntry(
+                  label: ModStrings.autoCopyTextFavorites,
+                  value: vm.settings.autoCopyTextFromFavorites,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setAutoCopyTextFromFavorites(b);
+                  },
+                ),
+                _BooleanEntry(
+                  label: ModStrings.autoOpenUrlsFavorites,
+                  value: vm.settings.autoOpenUrlsFromFavorites,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setAutoOpenUrlsFromFavorites(b);
+                  },
+                ),
+                _BooleanEntry(
+                  label: ModStrings.notificationPrivacyMode,
+                  value: vm.settings.notificationPrivacyMode,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setNotificationPrivacyMode(b);
+                  },
+                ),
+                _SettingsEntry(
+                  label: ModStrings.duplicateFilesStrategy,
+                  child: CustomDropdownButton<String>(
+                    value: vm.settings.duplicateConflictStrategy,
+                    items: [
+                      DropdownMenuItem(value: 'autoRename', alignment: Alignment.center, child: Text(ModStrings.conflictAutoRename)),
+                      DropdownMenuItem(value: 'overwrite', alignment: Alignment.center, child: Text(ModStrings.conflictOverwrite)),
+                      DropdownMenuItem(value: 'skip', alignment: Alignment.center, child: Text(ModStrings.conflictSkip)),
+                      DropdownMenuItem(value: 'ask', alignment: Alignment.center, child: Text(ModStrings.conflictAsk)),
+                    ],
+                    onChanged: (value) async {
+                      await ref.notifier(settingsProvider).setDuplicateConflictStrategy(value);
+                    },
+                  ),
+                ),
+                _SettingsEntry(
+                  label: ModStrings.autoStopServer,
+                  child: CustomDropdownButton<int>(
+                    value: vm.settings.autoStopServerMinutes,
+                    items: [
+                      DropdownMenuItem(value: 0, alignment: Alignment.center, child: Text(ModStrings.autoStopOff)),
+                      DropdownMenuItem(value: 10, alignment: Alignment.center, child: Text(ModStrings.autoStopMinutes(10))),
+                      DropdownMenuItem(value: 30, alignment: Alignment.center, child: Text(ModStrings.autoStopMinutes(30))),
+                    ],
+                    onChanged: (value) async {
+                      await ref.notifier(settingsProvider).setAutoStopServerMinutes(value);
+                    },
+                  ),
+                ),
+                _BooleanEntry(
+                  label: ModStrings.receiveOnceMode,
+                  value: vm.settings.receiveOnceMode,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setReceiveOnceMode(b);
+                  },
                 ),
                 if (checkPlatformWithFileSystem())
                   _SettingsEntry(

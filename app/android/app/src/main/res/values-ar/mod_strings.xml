@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_send_clipboard">إرسال الحافظة فوراً</string>
+    <string name="shortcut_history">السجل</string>
+</resources>

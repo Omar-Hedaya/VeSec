@@ -15,6 +15,7 @@ import 'package:localsend_app/pages/troubleshoot_page.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
 import 'package:localsend_app/provider/deferred_send_provider.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
+import 'package:localsend_app/provider/last_devices.provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/scan_facade.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
@@ -245,20 +246,33 @@ class SendTab extends StatelessWidget {
                 child: Builder(
                   builder: (context) {
                     final favoritesOnly = ref.watch(settingsProvider.select((s) => s.favoritesOnlyMode));
-                    return FilterChip(
-                      avatar: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
-                        child: Icon(
-                          favoritesOnly ? Icons.favorite : Icons.favorite_border,
-                          key: ValueKey(favoritesOnly),
-                          size: 16,
+                    final lastDevice = ref.watch(lastDevicesProvider).firstOrNull;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        FilterChip(
+                          avatar: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            child: Icon(
+                              favoritesOnly ? Icons.favorite : Icons.favorite_border,
+                              key: ValueKey(favoritesOnly),
+                              size: 16,
+                            ),
+                          ),
+                          label: Text(ModStrings.favoritesOnly),
+                          selected: favoritesOnly,
+                          onSelected: (value) async {
+                            await ref.notifier(settingsProvider).setFavoritesOnlyMode(value);
+                          },
                         ),
-                      ),
-                      label: Text(ModStrings.favoritesOnly),
-                      selected: favoritesOnly,
-                      onSelected: (value) async {
-                        await ref.notifier(settingsProvider).setFavoritesOnlyMode(value);
-                      },
+                        if (lastDevice != null)
+                          ActionChip(
+                            avatar: const Icon(Icons.history, size: 16),
+                            label: Text('${ModStrings.sendToLastDevice}: ${lastDevice.alias}'),
+                            onPressed: () async => await vm.onTapDevice(context, lastDevice),
+                          ),
+                      ],
                     );
                   },
                 ),

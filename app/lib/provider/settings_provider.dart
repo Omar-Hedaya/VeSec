@@ -91,6 +91,13 @@ class SettingsService extends PureNotifier<SettingsState> {
     skipChecksumForLargeFiles: _persistence.isSkipChecksumForLargeFiles(),
     forceIpv4: _persistence.isForceIpv4(),
     maxTransferSpeedMbps: _persistence.getMaxTransferSpeedMbps(),
+    autoCopyTextFromFavorites: _persistence.isAutoCopyTextFromFavorites(),
+    autoOpenUrlsFromFavorites: _persistence.isAutoOpenUrlsFromFavorites(),
+    duplicateConflictStrategy: _persistence.getDuplicateConflictStrategy(),
+    enableHaptics: _persistence.isEnableHaptics(),
+    notificationPrivacyMode: _persistence.isNotificationPrivacyMode(),
+    autoStopServerMinutes: _persistence.getAutoStopServerMinutes(),
+    receiveOnceMode: _persistence.isReceiveOnceMode(),
     discoveryTimeout: _persistence.getDiscoveryTimeout(),
     advancedSettings: _persistence.getAdvancedSettingsEnabled(),
   );
@@ -422,5 +429,40 @@ class SettingsService extends PureNotifier<SettingsState> {
     state = state.copyWith(
       maxTransferSpeedMbps: maxTransferSpeedMbps,
     );
+  }
+
+  Future<void> setAutoCopyTextFromFavorites(bool value) async {
+    await _persistence.setAutoCopyTextFromFavorites(value);
+    state = state.copyWith(autoCopyTextFromFavorites: value);
+  }
+
+  Future<void> setAutoOpenUrlsFromFavorites(bool value) async {
+    await _persistence.setAutoOpenUrlsFromFavorites(value);
+    state = state.copyWith(autoOpenUrlsFromFavorites: value);
+  }
+
+  Future<void> setDuplicateConflictStrategy(String value) async {
+    await _persistence.setDuplicateConflictStrategy(value);
+    state = state.copyWith(duplicateConflictStrategy: value);
+  }
+
+  Future<void> setEnableHaptics(bool value) async {
+    await _persistence.setEnableHaptics(value);
+    state = state.copyWith(enableHaptics: value);
+  }
+
+  Future<void> setNotificationPrivacyMode(bool value) async {
+    await _persistence.setNotificationPrivacyMode(value);
+    state = state.copyWith(notificationPrivacyMode: value);
+  }
+
+  Future<void> setAutoStopServerMinutes(int value) async {
+    await _persistence.setAutoStopServerMinutes(value);
+    state = state.copyWith(autoStopServerMinutes: value);
+  }
+
+  Future<void> setReceiveOnceMode(bool value) async {
+    await _persistence.setReceiveOnceMode(value);
+    state = state.copyWith(receiveOnceMode: value);
   }
 }

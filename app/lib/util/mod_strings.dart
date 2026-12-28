@@ -73,6 +73,29 @@ class ModStrings {
       _isAr ? 'درجة حرارة الجهاز مرتفعة أثناء النقل' : 'Device temperature is high during transfer';
   static String get keepGoing => _isAr ? 'متابعة' : 'Keep going';
   static String get pauseTransfer => _isAr ? 'إيقاف' : 'Stop';
+  static String get autoCopyTextFavorites => _isAr ? 'نسخ النصوص من المفضلة تلقائياً' : 'Auto-copy text from favorites';
+  static String get autoOpenUrlsFavorites => _isAr ? 'فتح الروابط من المفضلة تلقائياً' : 'Auto-open URLs from favorites';
+  static String get sendToLastDevice => _isAr ? 'إرسال لآخر جهاز' : 'Send to last device';
+  static String get duplicateFilesStrategy => _isAr ? 'عند تكرار اسم الملف' : 'Duplicate filename strategy';
+  static String get conflictAutoRename => _isAr ? 'إعادة تسمية تلقائية' : 'Auto-rename';
+  static String get conflictOverwrite => _isAr ? 'استبدال' : 'Overwrite';
+  static String get conflictSkip => _isAr ? 'تخطي' : 'Skip';
+  static String get conflictAsk => _isAr ? 'سؤال' : 'Ask';
+  static String get enableHaptics => _isAr ? 'اهتزاز لمسي خفيف' : 'Haptic feedback';
+  static String get notificationPrivacyMode => _isAr ? 'وضع الخصوصية في الإشعارات' : 'Hide filenames in notifications';
+  static String get autoStopServer => _isAr ? 'إيقاف خادم الاستلام تلقائياً' : 'Auto-stop server timer';
+  static String get autoStopOff => _isAr ? 'إيقاف' : 'Off';
+  static String autoStopMinutes(int min) => _isAr ? 'بعد $min دقيقة' : 'After $min min';
+  static String get receiveOnceMode => _isAr ? 'استلام مرة واحدة فقط' : 'Receive once mode';
+  static String get touchLock => _isAr ? 'قفل اللمس' : 'Touch lock';
+  static String get touchLockedHint => _isAr ? 'الشاشة مقفلة أثناء النقل — اضغط لفترة طويلة لإلغاء القفل' : 'Touch locked — press & hold to unlock';
+  static String get transferStats => _isAr ? 'إحصائيات النقل' : 'Transfer stats';
+  static String get totalFiles => _isAr ? 'إجمالي الملفات' : 'Total files';
+  static String get totalData => _isAr ? 'إجمالي البيانات' : 'Total data';
+  static String get largestFile => _isAr ? 'أكبر ملف' : 'Largest file';
+  static String get exportCsv => _isAr ? 'تصدير CSV' : 'Export CSV';
+  static String get csvExported => _isAr ? 'تم تصدير السجل بصيغة CSV' : 'History exported to CSV';
+  static String get privateIncomingBody => _isAr ? 'طلب استقبال ملف جديد' : 'New incoming transfer request';
 
   // History
   static String get searchHistoryHint => _isAr ? 'ابحث في الملفات أو المرسلين...' : 'Search files or senders...';

@@ -23,9 +23,11 @@ import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/file_sort_helper.dart';
+import 'package:localsend_app/util/haptics_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cache_helper.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
@@ -183,6 +185,7 @@ class ReceiveController {
     if (settings.incomingRequestSound) {
       unawaited(SystemSound.play(SystemSoundType.alert));
     }
+    ModHaptics.light(server.ref);
 
     if (quickSave) {
       // Push before accepting: the permission request in [acceptFileRequest] may block for a while.
@@ -205,6 +208,7 @@ class ReceiveController {
     // Show high-priority heads-up notification with quick Accept / Decline buttons on Android.
     final senderName = senderFavorite?.alias ?? event.info.alias;
     final totalSize = totalIncomingBytes.asReadableFileSize;
+    final isPrivate = settings.notificationPrivacyMode;
     setIncomingRequestActionHandler((action) {
       if (action == 'accept') {
         unawaited(
@@ -218,8 +222,8 @@ class ReceiveController {
     });
     unawaited(
       showIncomingRequestNotification(
-        title: ModStrings.incomingRequestTitle(senderName),
-        body: ModStrings.incomingRequestBody(files.length, totalSize),
+        title: isPrivate ? 'LocalSend Mod' : ModStrings.incomingRequestTitle(senderName),
+        body: isPrivate ? ModStrings.privateIncomingBody : ModStrings.incomingRequestBody(files.length, totalSize),
         acceptLabel: ModStrings.accept,
         declineLabel: ModStrings.decline,
       ),
@@ -247,6 +251,20 @@ class ReceiveController {
               timestamp: DateTime.now().toUtc(),
             ),
           );
+
+      // Trusted/Favorite devices only: optionally auto-copy text or open URLs.
+      if (senderFavorite != null) {
+        if (settings.autoCopyTextFromFavorites) {
+          unawaited(Clipboard.setData(ClipboardData(text: message)));
+        }
+        if (settings.autoOpenUrlsFromFavorites) {
+          final trimmed = message.trim();
+          final uri = Uri.tryParse(trimmed);
+          if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty) {
+            unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+          }
+        }
+      }
     }
 
     final receiveProvider = ViewProvider((ref) {
@@ -488,6 +506,12 @@ class ReceiveController {
       final settings = server.ref.read(settingsProvider);
       if (settings.transferCompleteSound) {
         unawaited(SystemSound.play(SystemSoundType.alert));
+      }
+      ModHaptics.medium(server.ref);
+      if (settings.receiveOnceMode && !hasError) {
+        Future.delayed(const Duration(seconds: 2), () {
+          unawaited(server.stopServer());
+        });
       }
       // Only auto-close fully successful sessions: a failed file may still be
       // retried by the sender (e.g. after a checksum mismatch), which requires

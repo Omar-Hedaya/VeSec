@@ -109,6 +109,13 @@ const _skipChecksumForLargeFiles = 'ls_skip_checksum_for_large_files';
 const _forceIpv4 = 'ls_force_ipv4';
 const _maxTransferSpeedMbps = 'ls_max_transfer_speed_mbps';
 const _deferredSendQueue = 'ls_deferred_send_queue';
+const _autoCopyTextFromFavorites = 'ls_auto_copy_text_favorites';
+const _autoOpenUrlsFromFavorites = 'ls_auto_open_urls_favorites';
+const _duplicateConflictStrategy = 'ls_duplicate_conflict_strategy';
+const _enableHaptics = 'ls_enable_haptics';
+const _notificationPrivacyMode = 'ls_notification_privacy_mode';
+const _autoStopServerMinutes = 'ls_auto_stop_server_minutes';
+const _receiveOnceMode = 'ls_receive_once_mode';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -545,6 +552,62 @@ class PersistenceService {
 
   Future<void> setDeferredSendQueueJson(String json) async {
     await _prefs.setString(_deferredSendQueue, json);
+  }
+
+  bool isAutoCopyTextFromFavorites() {
+    return _prefs.getBool(_autoCopyTextFromFavorites) ?? false;
+  }
+
+  Future<void> setAutoCopyTextFromFavorites(bool value) async {
+    await _prefs.setBool(_autoCopyTextFromFavorites, value);
+  }
+
+  bool isAutoOpenUrlsFromFavorites() {
+    return _prefs.getBool(_autoOpenUrlsFromFavorites) ?? false;
+  }
+
+  Future<void> setAutoOpenUrlsFromFavorites(bool value) async {
+    await _prefs.setBool(_autoOpenUrlsFromFavorites, value);
+  }
+
+  String getDuplicateConflictStrategy() {
+    return _prefs.getString(_duplicateConflictStrategy) ?? 'autoRename';
+  }
+
+  Future<void> setDuplicateConflictStrategy(String value) async {
+    await _prefs.setString(_duplicateConflictStrategy, value);
+  }
+
+  bool isEnableHaptics() {
+    return _prefs.getBool(_enableHaptics) ?? true;
+  }
+
+  Future<void> setEnableHaptics(bool value) async {
+    await _prefs.setBool(_enableHaptics, value);
+  }
+
+  bool isNotificationPrivacyMode() {
+    return _prefs.getBool(_notificationPrivacyMode) ?? false;
+  }
+
+  Future<void> setNotificationPrivacyMode(bool value) async {
+    await _prefs.setBool(_notificationPrivacyMode, value);
+  }
+
+  int getAutoStopServerMinutes() {
+    return _prefs.getInt(_autoStopServerMinutes) ?? 0;
+  }
+
+  Future<void> setAutoStopServerMinutes(int value) async {
+    await _prefs.setInt(_autoStopServerMinutes, value);
+  }
+
+  bool isReceiveOnceMode() {
+    return _prefs.getBool(_receiveOnceMode) ?? false;
+  }
+
+  Future<void> setReceiveOnceMode(bool value) async {
+    await _prefs.setBool(_receiveOnceMode, value);
   }
 
   String getMulticastGroup() {

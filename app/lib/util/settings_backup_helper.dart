@@ -53,6 +53,13 @@ Future<void> exportSettingsBackup(BuildContext context, Ref ref) async {
         'skipChecksumForLargeFiles': settings.skipChecksumForLargeFiles,
         'forceIpv4': settings.forceIpv4,
         'maxTransferSpeedMbps': settings.maxTransferSpeedMbps,
+        'autoCopyTextFromFavorites': settings.autoCopyTextFromFavorites,
+        'autoOpenUrlsFromFavorites': settings.autoOpenUrlsFromFavorites,
+        'duplicateConflictStrategy': settings.duplicateConflictStrategy,
+        'enableHaptics': settings.enableHaptics,
+        'notificationPrivacyMode': settings.notificationPrivacyMode,
+        'autoStopServerMinutes': settings.autoStopServerMinutes,
+        'receiveOnceMode': settings.receiveOnceMode,
       },
       'favorites': favorites.map((f) => f.toJson()).toList(),
     };
@@ -182,6 +189,27 @@ Future<void> importSettingsBackup(BuildContext context, Ref ref) async {
       }
       if (s['maxTransferSpeedMbps'] is int) {
         await notifier.setMaxTransferSpeedMbps(s['maxTransferSpeedMbps'] as int);
+      }
+      if (s['autoCopyTextFromFavorites'] is bool) {
+        await notifier.setAutoCopyTextFromFavorites(s['autoCopyTextFromFavorites'] as bool);
+      }
+      if (s['autoOpenUrlsFromFavorites'] is bool) {
+        await notifier.setAutoOpenUrlsFromFavorites(s['autoOpenUrlsFromFavorites'] as bool);
+      }
+      if (s['duplicateConflictStrategy'] is String) {
+        await notifier.setDuplicateConflictStrategy(s['duplicateConflictStrategy'] as String);
+      }
+      if (s['enableHaptics'] is bool) {
+        await notifier.setEnableHaptics(s['enableHaptics'] as bool);
+      }
+      if (s['notificationPrivacyMode'] is bool) {
+        await notifier.setNotificationPrivacyMode(s['notificationPrivacyMode'] as bool);
+      }
+      if (s['autoStopServerMinutes'] is int) {
+        await notifier.setAutoStopServerMinutes(s['autoStopServerMinutes'] as int);
+      }
+      if (s['receiveOnceMode'] is bool) {
+        await notifier.setReceiveOnceMode(s['receiveOnceMode'] as bool);
       }
     }
 

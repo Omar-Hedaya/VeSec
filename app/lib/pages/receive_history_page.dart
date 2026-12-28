@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/config/theme.dart';
@@ -233,9 +235,31 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
     }
   }
 
+  Future<void> _exportHistoryCsv(BuildContext context, List<ReceiveHistoryEntry> entries) async {
+    final buffer = StringBuffer('File Name,Size (Bytes),Sender,Type,Timestamp,Path\n');
+    for (final e in entries) {
+      final safeName = e.fileName.replaceAll('"', '""');
+      final safeSender = e.senderAlias.replaceAll('"', '""');
+      final safePath = (e.path ?? '').replaceAll('"', '""');
+      buffer.writeln('"$safeName",${e.fileSize},"$safeSender",${e.fileType.name},${e.timestamp.toIso8601String()},"$safePath"');
+    }
+    try {
+      final saved = await FilePicker.saveFile(
+        dialogTitle: ModStrings.exportCsv,
+        fileName: 'localsend_mod_history.csv',
+        bytes: utf8.encode(buffer.toString()),
+      );
+      if (context.mounted && saved != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.csvExported)));
+      }
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     final entries = context.watch(receiveHistoryProvider);
+    final totalBytes = entries.fold<int>(0, (sum, e) => sum + e.fileSize);
+    final largestBytes = entries.isEmpty ? 0 : entries.map((e) => e.fileSize).reduce((a, b) => a > b ? a : b);
     final query = _searchController.text.trim().toLowerCase();
     final filteredEntries = entries.where((entry) {
       if (!_selectedFilter.matches(entry)) return false;
@@ -270,7 +294,17 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                   icon: const Icon(Icons.folder),
                   label: Text(t.receiveHistoryPage.openFolder),
                 ),
-                const SizedBox(width: 20),
+                const SizedBox(width: 12),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.secondaryContainerIfDark,
+                    foregroundColor: Theme.of(context).colorScheme.onSecondaryContainerIfDark,
+                  ),
+                  onPressed: entries.isEmpty ? null : () async => _exportHistoryCsv(context, entries),
+                  icon: const Icon(Icons.download),
+                  label: Text(ModStrings.exportCsv),
+                ),
+                const SizedBox(width: 12),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Theme.of(context).colorScheme.secondaryContainerIfDark,
@@ -291,11 +325,47 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                   icon: const Icon(Icons.delete),
                   label: Text(t.receiveHistoryPage.deleteHistory),
                 ),
+                const SizedBox(width: 15),
               ],
             ),
           ),
           if (entries.isNotEmpty) ...[
-            const SizedBox(height: 15),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('${entries.length}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text(ModStrings.totalFiles, style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(totalBytes.asReadableFileSize, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text(ModStrings.totalData, style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(largestBytes.asReadableFileSize, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          Text(ModStrings.largestFile, style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 15),
               child: TextField(

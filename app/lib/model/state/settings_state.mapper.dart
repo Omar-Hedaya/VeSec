@@ -239,6 +239,44 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     'maxTransferSpeedMbps',
     _$maxTransferSpeedMbps,
   );
+  static bool _$autoCopyTextFromFavorites(SettingsState v) =>
+      v.autoCopyTextFromFavorites;
+  static const Field<SettingsState, bool> _f$autoCopyTextFromFavorites = Field(
+    'autoCopyTextFromFavorites',
+    _$autoCopyTextFromFavorites,
+  );
+  static bool _$autoOpenUrlsFromFavorites(SettingsState v) =>
+      v.autoOpenUrlsFromFavorites;
+  static const Field<SettingsState, bool> _f$autoOpenUrlsFromFavorites = Field(
+    'autoOpenUrlsFromFavorites',
+    _$autoOpenUrlsFromFavorites,
+  );
+  static String _$duplicateConflictStrategy(SettingsState v) =>
+      v.duplicateConflictStrategy;
+  static const Field<SettingsState, String> _f$duplicateConflictStrategy =
+      Field('duplicateConflictStrategy', _$duplicateConflictStrategy);
+  static bool _$enableHaptics(SettingsState v) => v.enableHaptics;
+  static const Field<SettingsState, bool> _f$enableHaptics = Field(
+    'enableHaptics',
+    _$enableHaptics,
+  );
+  static bool _$notificationPrivacyMode(SettingsState v) =>
+      v.notificationPrivacyMode;
+  static const Field<SettingsState, bool> _f$notificationPrivacyMode = Field(
+    'notificationPrivacyMode',
+    _$notificationPrivacyMode,
+  );
+  static int _$autoStopServerMinutes(SettingsState v) =>
+      v.autoStopServerMinutes;
+  static const Field<SettingsState, int> _f$autoStopServerMinutes = Field(
+    'autoStopServerMinutes',
+    _$autoStopServerMinutes,
+  );
+  static bool _$receiveOnceMode(SettingsState v) => v.receiveOnceMode;
+  static const Field<SettingsState, bool> _f$receiveOnceMode = Field(
+    'receiveOnceMode',
+    _$receiveOnceMode,
+  );
   static int _$discoveryTimeout(SettingsState v) => v.discoveryTimeout;
   static const Field<SettingsState, int> _f$discoveryTimeout = Field(
     'discoveryTimeout',
@@ -295,6 +333,13 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     #skipChecksumForLargeFiles: _f$skipChecksumForLargeFiles,
     #forceIpv4: _f$forceIpv4,
     #maxTransferSpeedMbps: _f$maxTransferSpeedMbps,
+    #autoCopyTextFromFavorites: _f$autoCopyTextFromFavorites,
+    #autoOpenUrlsFromFavorites: _f$autoOpenUrlsFromFavorites,
+    #duplicateConflictStrategy: _f$duplicateConflictStrategy,
+    #enableHaptics: _f$enableHaptics,
+    #notificationPrivacyMode: _f$notificationPrivacyMode,
+    #autoStopServerMinutes: _f$autoStopServerMinutes,
+    #receiveOnceMode: _f$receiveOnceMode,
     #discoveryTimeout: _f$discoveryTimeout,
     #advancedSettings: _f$advancedSettings,
   };
@@ -344,6 +389,13 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
       skipChecksumForLargeFiles: data.dec(_f$skipChecksumForLargeFiles),
       forceIpv4: data.dec(_f$forceIpv4),
       maxTransferSpeedMbps: data.dec(_f$maxTransferSpeedMbps),
+      autoCopyTextFromFavorites: data.dec(_f$autoCopyTextFromFavorites),
+      autoOpenUrlsFromFavorites: data.dec(_f$autoOpenUrlsFromFavorites),
+      duplicateConflictStrategy: data.dec(_f$duplicateConflictStrategy),
+      enableHaptics: data.dec(_f$enableHaptics),
+      notificationPrivacyMode: data.dec(_f$notificationPrivacyMode),
+      autoStopServerMinutes: data.dec(_f$autoStopServerMinutes),
+      receiveOnceMode: data.dec(_f$receiveOnceMode),
       discoveryTimeout: data.dec(_f$discoveryTimeout),
       advancedSettings: data.dec(_f$advancedSettings),
     );
@@ -459,6 +511,13 @@ abstract class SettingsStateCopyWith<$R, $In extends SettingsState, $Out>
     bool? skipChecksumForLargeFiles,
     bool? forceIpv4,
     int? maxTransferSpeedMbps,
+    bool? autoCopyTextFromFavorites,
+    bool? autoOpenUrlsFromFavorites,
+    String? duplicateConflictStrategy,
+    bool? enableHaptics,
+    bool? notificationPrivacyMode,
+    int? autoStopServerMinutes,
+    bool? receiveOnceMode,
     int? discoveryTimeout,
     bool? advancedSettings,
   });
@@ -536,6 +595,13 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     bool? skipChecksumForLargeFiles,
     bool? forceIpv4,
     int? maxTransferSpeedMbps,
+    bool? autoCopyTextFromFavorites,
+    bool? autoOpenUrlsFromFavorites,
+    String? duplicateConflictStrategy,
+    bool? enableHaptics,
+    bool? notificationPrivacyMode,
+    int? autoStopServerMinutes,
+    bool? receiveOnceMode,
     int? discoveryTimeout,
     bool? advancedSettings,
   }) => $apply(
@@ -594,6 +660,18 @@ class _SettingsStateCopyWithImpl<$R, $Out>
       if (forceIpv4 != null) #forceIpv4: forceIpv4,
       if (maxTransferSpeedMbps != null)
         #maxTransferSpeedMbps: maxTransferSpeedMbps,
+      if (autoCopyTextFromFavorites != null)
+        #autoCopyTextFromFavorites: autoCopyTextFromFavorites,
+      if (autoOpenUrlsFromFavorites != null)
+        #autoOpenUrlsFromFavorites: autoOpenUrlsFromFavorites,
+      if (duplicateConflictStrategy != null)
+        #duplicateConflictStrategy: duplicateConflictStrategy,
+      if (enableHaptics != null) #enableHaptics: enableHaptics,
+      if (notificationPrivacyMode != null)
+        #notificationPrivacyMode: notificationPrivacyMode,
+      if (autoStopServerMinutes != null)
+        #autoStopServerMinutes: autoStopServerMinutes,
+      if (receiveOnceMode != null) #receiveOnceMode: receiveOnceMode,
       if (discoveryTimeout != null) #discoveryTimeout: discoveryTimeout,
       if (advancedSettings != null) #advancedSettings: advancedSettings,
     }),
@@ -682,6 +760,28 @@ class _SettingsStateCopyWithImpl<$R, $Out>
       #maxTransferSpeedMbps,
       or: $value.maxTransferSpeedMbps,
     ),
+    autoCopyTextFromFavorites: data.get(
+      #autoCopyTextFromFavorites,
+      or: $value.autoCopyTextFromFavorites,
+    ),
+    autoOpenUrlsFromFavorites: data.get(
+      #autoOpenUrlsFromFavorites,
+      or: $value.autoOpenUrlsFromFavorites,
+    ),
+    duplicateConflictStrategy: data.get(
+      #duplicateConflictStrategy,
+      or: $value.duplicateConflictStrategy,
+    ),
+    enableHaptics: data.get(#enableHaptics, or: $value.enableHaptics),
+    notificationPrivacyMode: data.get(
+      #notificationPrivacyMode,
+      or: $value.notificationPrivacyMode,
+    ),
+    autoStopServerMinutes: data.get(
+      #autoStopServerMinutes,
+      or: $value.autoStopServerMinutes,
+    ),
+    receiveOnceMode: data.get(#receiveOnceMode, or: $value.receiveOnceMode),
     discoveryTimeout: data.get(#discoveryTimeout, or: $value.discoveryTimeout),
     advancedSettings: data.get(#advancedSettings, or: $value.advancedSettings),
   );
