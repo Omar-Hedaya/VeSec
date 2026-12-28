@@ -3,12 +3,29 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:localsend_app/model/state/settings_state.dart';
 import 'package:localsend_app/pages/home_page.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
 import 'package:localsend_app/provider/app_arguments_provider.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/widget/dialogs/loading_dialog.dart';
 import 'package:refena_flutter/addons.dart';
 import 'package:refena_flutter/refena_flutter.dart';
+
+class _Persistence extends Fake implements PersistenceService {}
+
+class _Settings extends Fake implements SettingsState {
+  @override
+  bool get autoZipFolders => false;
+}
+
+class _TestSettingsService extends SettingsService {
+  _TestSettingsService(super.persistence);
+
+  @override
+  SettingsState init() => _Settings();
+}
 
 class _SlowDirectory extends Fake implements Directory {
   final entries = StreamController<FileSystemEntity>();
@@ -24,7 +41,11 @@ void main() {
   late RefenaContainer ref;
 
   Future<void> mount(WidgetTester tester) async {
-    ref = RefenaContainer();
+    ref = RefenaContainer(
+      overrides: [
+        settingsProvider.overrideWithNotifier((_) => _TestSettingsService(_Persistence())),
+      ],
+    );
     await tester.pumpWidget(
       MaterialApp(
         navigatorKey: ref.read(navigationProvider).key,
