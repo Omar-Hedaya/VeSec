@@ -191,6 +191,12 @@ class ModStrings {
   static String get relaunchingApp => _isAr ? 'جاري إعادة تشغيل التطبيق...' : 'Relaunching...';
   static String get cancel => _isAr ? 'إلغاء' : 'Cancel';
   static String get dismiss => _isAr ? 'إغلاق' : 'Dismiss';
+  static String get viewDetails => _isAr ? 'عرض التفاصيل' : 'View Details';
+  static String get noReleaseNotes => _isAr ? 'لا توجد تفاصيل إضافية لهذا الإصدار.' : 'No additional details for this release.';
+  static String buildShaLabel(String sha) => _isAr ? 'رقم البناء: $sha' : 'Build: $sha';
+  static String get copyMessage => _isAr ? 'نسخ' : 'Copy';
+  static String get deleteMessage => _isAr ? 'حذف محلياً' : 'Delete locally';
+  static String get messageDeleted => _isAr ? 'تم حذف الرسالة محلياً' : 'Message deleted locally';
   static String get updaterLaunchFailed => _isAr ? 'تعذر تشغيل أداة التحديث' : 'Could not launch updater';
   static String get alwaysTrustDevice => _isAr ? 'الوثوق بهذا الجهاز دائماً' : 'Always trust this device';
   static String get alwaysTrustEnabled => _isAr ? 'تم تفعيل الثقة الدائمة بهذا الجهاز' : 'Device marked as always trusted';

@@ -197,6 +197,11 @@ jobs:
       - build-windows-x64
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 25
+
       - name: Download staged release artifacts
         uses: actions/download-artifact@v4
         with:
@@ -212,17 +217,30 @@ jobs:
           echo "=== SHA256SUMS.txt ==="
           cat SHA256SUMS.txt
 
+      - name: Generate release notes
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          {
+            echo "Build SHA: ${GITHUB_SHA}"
+            echo ""
+            echo "### What's changed"
+            echo ""
+            git log -n 10 --no-merges --pretty=format:"- %s (%h)"
+            echo ""
+          } > release-notes.md
+          echo "=== release-notes.md ==="
+          cat release-notes.md
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-tag.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: VeSec ${{ needs.prepare-tag.outputs.tag }}
-          body: |
-            Build SHA: ${{ github.sha }}
+          body_path: release-notes.md
           prerelease: ${{ needs.prepare-tag.outputs.prerelease == 'true' }}
           make_latest: ${{ needs.prepare-tag.outputs.prerelease != 'true' && 'true' || 'false' }}
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             release-assets/*.apk
             release-assets/*.zip

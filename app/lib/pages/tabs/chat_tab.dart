@@ -26,6 +26,7 @@ import 'package:localsend_app/widget/chat_phase22_widgets.dart';
 import 'package:localsend_app/widget/chat_rich_widgets.dart';
 import 'package:localsend_app/widget/dialogs/chat_checklist_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
+import 'package:localsend_app/widget/dialogs/immersive_image_viewer.dart';
 import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/waveform_audio_bubble.dart';
@@ -168,15 +169,51 @@ class _ChatTabState extends State<ChatTab> with Refena {
                 ],
               ),
               const SizedBox(height: 6),
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.of(sheetCtx).pop();
-                  if (mounted) {
-                    setState(() => _replyingTo = msg);
-                  }
-                },
-                icon: const Icon(Icons.reply),
-                label: Text(ModStrings.chatReplyTo),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      if (mounted) {
+                        setState(() => _replyingTo = msg);
+                      }
+                    },
+                    icon: const Icon(Icons.reply),
+                    label: Text(ModStrings.chatReplyTo),
+                  ),
+                  if (msg.text.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () async {
+                        Navigator.of(sheetCtx).pop();
+                        await Clipboard.setData(ClipboardData(text: msg.text));
+                        ModHaptics.selection(ref);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(ModStrings.messageCopied), duration: const Duration(seconds: 1)),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.copy_outlined),
+                      label: Text(ModStrings.copyMessage),
+                    ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                    onPressed: () async {
+                      Navigator.of(sheetCtx).pop();
+                      await ref.notifier(chatProvider).deleteMessage(peer.id, msg.id);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(ModStrings.messageDeleted), duration: const Duration(seconds: 1)),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline),
+                    label: Text(ModStrings.deleteMessage),
+                  ),
+                ],
               ),
             ],
           ),
@@ -854,7 +891,11 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                             File(msg.attachmentPath!).existsSync())
                                       ? InkWell(
                                           borderRadius: BorderRadius.circular(10),
-                                          onTap: () async => openFile(context, ls.FileType.image, msg.attachmentPath!),
+                                          onTap: () async => ImmersiveImageViewer.open(
+                                            context,
+                                            filePath: msg.attachmentPath!,
+                                            title: msg.attachmentName!,
+                                          ),
                                           child: Padding(
                                             padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
                                             child: Column(

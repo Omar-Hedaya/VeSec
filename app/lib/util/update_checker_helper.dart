@@ -19,6 +19,8 @@ class UpdateCheckResult {
   final String? expectedSha256;
   final String? sha256AssetUrl;
   final String? buildSha;
+  final String? releaseName;
+  final String releaseNotes;
   final int? statusCode;
 
   const UpdateCheckResult({
@@ -32,8 +34,25 @@ class UpdateCheckResult {
     this.expectedSha256,
     this.sha256AssetUrl,
     this.buildSha,
+    this.releaseName,
+    this.releaseNotes = '',
     this.statusCode,
   });
+
+  /// Returns a clear user-facing identifier for the new release (e.g. `v1.20.0` or `rolling-main (abc1234)`).
+  String get displayVersionLabel {
+    final shortSha = (buildSha != null && buildSha!.length >= 7) ? buildSha!.substring(0, 7) : buildSha;
+    if (latestVersion.toLowerCase().startsWith('rolling')) {
+      return shortSha != null && shortSha.isNotEmpty ? '$latestVersion ($shortSha)' : latestVersion;
+    }
+    if (latestVersion.isNotEmpty) {
+      return 'v$latestVersion';
+    }
+    if (releaseName != null && releaseName!.trim().isNotEmpty) {
+      return releaseName!.trim();
+    }
+    return shortSha != null && shortSha.isNotEmpty ? shortSha : 'latest';
+  }
 }
 
 /// Checks GitHub Releases API for newer versions of Omar-Hedaya/localsend.
@@ -188,6 +207,8 @@ class UpdateCheckerHelper {
       expectedSha256: expectedSha256,
       sha256AssetUrl: sha256AssetUrl,
       buildSha: remoteBuildSha,
+      releaseName: (json['name'] as String?)?.trim(),
+      releaseNotes: releaseNotes.trim(),
       statusCode: 200,
     );
   }

@@ -8,6 +8,7 @@ import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/pages/debug/debug_page.dart';
 import 'package:localsend_app/util/i18n.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/widget/dialogs/share_vesec_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vesec_onboarding_dialog.dart';
 import 'package:localsend_app/widget/local_send_logo.dart';
@@ -44,6 +45,23 @@ class AboutPage extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 1.5),
           ),
+          Builder(
+            builder: (_) {
+              final rawSha = UpdateCheckerHelper.compiledBuildSha.trim();
+              final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : (rawSha.isNotEmpty ? rawSha : 'local');
+              return Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 2),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    ModStrings.buildShaLabel(shortSha),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Colors.grey),
+                  ),
+                ),
+              );
+            },
+          ),
           Text(
             ModStrings.vesecSubtitle,
             textAlign: TextAlign.center,
@@ -62,7 +80,9 @@ class AboutPage extends StatelessWidget {
               ),
               OutlinedButton.icon(
                 onPressed: () async {
-                  final info = 'VeSec ${ModStrings.vesecVersion} • ${Platform.operatingSystem} • Port 53317 • ${ModStrings.vesecRepoUrl}';
+                  final rawSha = UpdateCheckerHelper.compiledBuildSha.trim();
+                  final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : (rawSha.isNotEmpty ? rawSha : 'local');
+                  final info = 'VeSec ${ModStrings.vesecVersion} ($shortSha) • ${Platform.operatingSystem} • Port 53317 • ${ModStrings.vesecRepoUrl}';
                   await Clipboard.setData(ClipboardData(text: info));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.buildInfoCopied)));

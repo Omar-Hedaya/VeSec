@@ -162,8 +162,8 @@ class _HomePageState extends State<HomePage> with Refena {
       setState(() => _availableUpdate = result);
       if (Platform.isAndroid) {
         await showUpdateNotification(
-          title: ModStrings.updateAvailable('v${result.latestVersion}'),
-          body: '${result.currentVersion} → ${result.latestVersion}',
+          title: ModStrings.updateAvailable(result.displayVersionLabel),
+          body: '${result.currentVersion} → ${result.displayVersionLabel}',
           version: result.latestVersion,
           updateLabel: ModStrings.updateNow,
           dismissLabel: '× ${ModStrings.dismiss}',
