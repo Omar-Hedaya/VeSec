@@ -194,6 +194,17 @@ const _conflictSuffixStyleKey = 'ls_conflict_suffix_style_v1';
 const _timestampFormatKey = 'ls_timestamp_format_v1';
 const _secureWipeEnabledKey = 'ls_secure_wipe_enabled_v1';
 const _thermalGuardEnabledKey = 'ls_thermal_guard_enabled_v1';
+const _dailySentBytesKey = 'ls_daily_sent_bytes_v1';
+const _dailyReceivedBytesKey = 'ls_daily_received_bytes_v1';
+const _dailyCounterDateKey = 'ls_daily_counter_date_v1';
+const _alertToneKey = 'ls_alert_tone_v1';
+const _startMinimizedToTrayKey = 'ls_start_minimized_tray_v1';
+const _autoHideStalePeersMinKey = 'ls_auto_hide_stale_min_v1';
+const _historyNotesJsonKey = 'ls_history_notes_json_v1';
+const _windowsPostReceiveHookKey = 'ls_win_post_recv_hook_v1';
+const _hideFileExtensionsKey = 'ls_hide_file_extensions_v1';
+const _ephemeralTransferModeKey = 'ls_ephemeral_transfer_mode_v1';
+const _starredHistoryIdsKey = 'ls_starred_history_ids_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -1261,6 +1272,59 @@ class PersistenceService {
   bool isThermalGuardEnabled() => _prefs.getBool(_thermalGuardEnabledKey) ?? true;
 
   Future<void> setThermalGuardEnabled(bool value) async => _prefs.setBool(_thermalGuardEnabledKey, value);
+
+  // Phase 27-29 Preferences
+  int getDailySentBytes() => _prefs.getInt(_dailySentBytesKey) ?? 0;
+
+  Future<void> setDailySentBytes(int bytes) async => _prefs.setInt(_dailySentBytesKey, bytes);
+
+  int getDailyReceivedBytes() => _prefs.getInt(_dailyReceivedBytesKey) ?? 0;
+
+  Future<void> setDailyReceivedBytes(int bytes) async => _prefs.setInt(_dailyReceivedBytesKey, bytes);
+
+  String getDailyCounterDate() => _prefs.getString(_dailyCounterDateKey) ?? '';
+
+  Future<void> setDailyCounterDate(String date) async => _prefs.setString(_dailyCounterDateKey, date);
+
+  String getAlertTone() => _prefs.getString(_alertToneKey) ?? 'default';
+
+  Future<void> setAlertTone(String tone) async => _prefs.setString(_alertToneKey, tone);
+
+  bool isStartMinimizedToTray() => _prefs.getBool(_startMinimizedToTrayKey) ?? false;
+
+  Future<void> setStartMinimizedToTray(bool value) async => _prefs.setBool(_startMinimizedToTrayKey, value);
+
+  int getAutoHideStalePeersMinutes() => _prefs.getInt(_autoHideStalePeersMinKey) ?? 5;
+
+  Future<void> setAutoHideStalePeersMinutes(int min) async => _prefs.setInt(_autoHideStalePeersMinKey, min);
+
+  String? getHistoryNotesJson() => _prefs.getString(_historyNotesJsonKey);
+
+  Future<void> setHistoryNotesJson(String value) async => _prefs.setString(_historyNotesJsonKey, value);
+
+  String getWindowsPostReceiveHook() => _prefs.getString(_windowsPostReceiveHookKey) ?? '';
+
+  Future<void> setWindowsPostReceiveHook(String cmd) async => _prefs.setString(_windowsPostReceiveHookKey, cmd);
+
+  bool isHideFileExtensions() => _prefs.getBool(_hideFileExtensionsKey) ?? false;
+
+  Future<void> setHideFileExtensions(bool value) async => _prefs.setBool(_hideFileExtensionsKey, value);
+
+  bool isEphemeralTransferMode() => _prefs.getBool(_ephemeralTransferModeKey) ?? false;
+
+  Future<void> setEphemeralTransferMode(bool value) async => _prefs.setBool(_ephemeralTransferModeKey, value);
+
+  List<String> getStarredHistoryIds() => _prefs.getStringList(_starredHistoryIdsKey) ?? const [];
+
+  Future<void> toggleStarredHistoryId(String id) async {
+    final list = List<String>.from(getStarredHistoryIds());
+    if (list.contains(id)) {
+      list.remove(id);
+    } else {
+      list.add(id);
+    }
+    await _prefs.setStringList(_starredHistoryIdsKey, list);
+  }
 
   Future<void> clear() async {
     await _prefs.clear();

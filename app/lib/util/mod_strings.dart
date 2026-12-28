@@ -510,4 +510,29 @@ class ModStrings {
   static String get tsRelative => _isAr ? 'نسبي (منذ 5 د)' : 'Relative';
   static String get secureWipeLabel => _isAr ? 'مسح آمن للملفات المؤقتة المشفرة' : 'Secure wipe temp files';
   static String get shortcutsCheatSheet => _isAr ? 'اختصارات لوحة المفاتيح' : 'Keyboard shortcuts';
+
+  // Phase 27: Daily Data Counter, Duplicate Scanner, Alert Tone, Start Minimized
+  static String get dailyDataCounter => _isAr ? 'عداد بيانات اليوم' : 'Today LAN data';
+  static String dailyDataSummary(String sent, String recv) => _isAr ? 'اليوم: مُرسل $sent — مُستلم $recv' : 'Today: Sent $sent — Received $recv';
+  static String get duplicateScanner => _isAr ? 'فاحص الملفات المكررة' : 'Duplicate file scanner';
+  static String get noDuplicatesFound => _isAr ? 'لا توجد ملفات مكررة' : 'No duplicate files found';
+  static String get cleanDuplicates => _isAr ? 'حذف المكررات' : 'Clean duplicates';
+  static String duplicatesCleaned(int count) => _isAr ? 'تم حذف $count ملف مكرر' : 'Removed $count duplicate file(s)';
+  static String get alertToneLabel => _isAr ? 'نغمة اكتمال النقل' : 'Completion alert tone';
+  static String get startMinimizedTray => _isAr ? 'بدء التشغيل مصغراً في شريط النظام (Windows)' : 'Start minimized to tray (Windows)';
+
+  // Phase 28: Stale Peers, Encrypted QR, Save .url Shortcut, Post-Receive Hook
+  static String get autoHideStalePeers => _isAr ? 'إخفاء الأجهزة الخاملة تلقائياً' : 'Auto-hide stale peers';
+  static String get encryptedQrTitle => _isAr ? 'رمز QR لنص مشفر' : 'Encrypted text QR';
+  static String get textToEncryptHint => _isAr ? 'اكتب النص أو الملاحظة...' : 'Text or note to encrypt...';
+  static String get passphraseHint => _isAr ? 'كلمة المرور...' : 'Passphrase...';
+  static String get generateQrAction => _isAr ? 'توليد QR' : 'Generate QR';
+  static String get saveUrlShortcut => _isAr ? 'حفظ كاختصار (.url)' : 'Save as .url shortcut';
+
+  // Phase 29: Arrival Clock, Hide Extensions, Archive Check, Starred, Ephemeral Transfer
+  static String finishesAt(String clock) => _isAr ? 'ينتهي الساعة $clock' : 'Finishes at $clock';
+  static String get hideFileExtensions => _isAr ? 'إخفاء امتدادات الملفات في العرض' : 'Hide file extensions in lists';
+  static String get ephemeralTransfer => _isAr ? 'نقل مؤقت (دون تسجيل في السجل)' : 'Ephemeral transfer (no history)';
+  static String get saveACopy => _isAr ? 'حفظ نسخة في مجلد...' : 'Save a copy...';
+  static String get starredFilter => _isAr ? 'المميزة بنجمة' : 'Starred';
 }

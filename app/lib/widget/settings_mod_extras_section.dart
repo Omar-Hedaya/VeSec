@@ -19,6 +19,8 @@ import 'package:localsend_app/util/windows_firewall_helper.dart';
 import 'package:localsend_app/widget/arabic_font_preview_card.dart';
 import 'package:localsend_app/widget/dialogs/activity_center_dialog.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
+import 'package:localsend_app/widget/dialogs/duplicate_scanner_dialog.dart';
+import 'package:localsend_app/widget/dialogs/encrypted_qr_dialog.dart';
 import 'package:localsend_app/widget/dialogs/group_chat_rooms_dialog.dart';
 import 'package:localsend_app/widget/dialogs/offline_faq_dialog.dart';
 import 'package:localsend_app/widget/dialogs/session_inspector_dialog.dart';
@@ -915,6 +917,107 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
               title: Text(ModStrings.shortcutsCheatSheet),
               trailing: const Icon(Icons.chevron_right),
               onTap: () async => ShortcutsCheatSheetDialog.open(context),
+            ),
+            const Divider(height: 1),
+            // Phase 27: Daily LAN Data Counter
+            ListTile(
+              leading: const Icon(Icons.today_outlined),
+              title: Text(ModStrings.dailyDataCounter),
+              subtitle: Text(
+                ModStrings.dailyDataSummary(
+                  persistence.getDailySentBytes().asReadableFileSize,
+                  persistence.getDailyReceivedBytes().asReadableFileSize,
+                ),
+              ),
+            ),
+            // Phase 27: Duplicate File Scanner
+            ListTile(
+              leading: const Icon(Icons.find_in_page_outlined),
+              title: Text(ModStrings.duplicateScanner),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final dest = ref.read(settingsProvider).destination;
+                if (dest != null && dest.isNotEmpty) {
+                  await DuplicateScannerDialog.open(context, dest);
+                }
+              },
+            ),
+            // Phase 27: Alert Tone Selector
+            ListTile(
+              leading: const Icon(Icons.music_note_outlined),
+              title: Text(ModStrings.alertToneLabel),
+              trailing: DropdownButton<String>(
+                value: persistence.getAlertTone(),
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 'default', child: Text('Default')),
+                  DropdownMenuItem(value: 'chime', child: Text('Chime')),
+                  DropdownMenuItem(value: 'soft', child: Text('Soft')),
+                  DropdownMenuItem(value: 'ping', child: Text('Ping')),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setAlertTone(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 27: Start Minimized to Tray (Windows)
+            if (Platform.isWindows)
+              SwitchListTile(
+                secondary: const Icon(Icons.minimize),
+                title: Text(ModStrings.startMinimizedTray),
+                value: persistence.isStartMinimizedToTray(),
+                onChanged: (val) async {
+                  await persistence.setStartMinimizedToTray(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            // Phase 28: Encrypted Text QR
+            ListTile(
+              leading: const Icon(Icons.qr_code_outlined),
+              title: Text(ModStrings.encryptedQrTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async => EncryptedQrDialog.open(context),
+            ),
+            // Phase 28: Auto-Hide Stale Peers
+            ListTile(
+              leading: const Icon(Icons.visibility_outlined),
+              title: Text(ModStrings.autoHideStalePeers),
+              trailing: DropdownButton<int>(
+                value: const [0, 5, 15].contains(persistence.getAutoHideStalePeersMinutes()) ? persistence.getAutoHideStalePeersMinutes() : 5,
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 0, child: Text('Off')),
+                  DropdownMenuItem(value: 5, child: Text('5 min')),
+                  DropdownMenuItem(value: 15, child: Text('15 min')),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setAutoHideStalePeersMinutes(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 29: Hide File Extensions
+            SwitchListTile(
+              secondary: const Icon(Icons.label_off_outlined),
+              title: Text(ModStrings.hideFileExtensions),
+              value: persistence.isHideFileExtensions(),
+              onChanged: (val) async {
+                await persistence.setHideFileExtensions(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 29: Ephemeral Transfer Mode
+            SwitchListTile(
+              secondary: const Icon(Icons.auto_delete_outlined),
+              title: Text(ModStrings.ephemeralTransfer),
+              value: persistence.isEphemeralTransferMode(),
+              onChanged: (val) async {
+                await persistence.setEphemeralTransferMode(val);
+                if (mounted) setState(() {});
+              },
             ),
             // Phase 24: Panic / Stop All
             ListTile(
