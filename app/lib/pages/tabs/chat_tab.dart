@@ -1064,6 +1064,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                         final msg = filteredMessages[index];
                         final parsedUri = Uri.tryParse(msg.text.trim());
                         final isUrl = parsedUri != null && (parsedUri.scheme == 'http' || parsedUri.scheme == 'https') && parsedUri.host.isNotEmpty;
+                        final attachmentMetaStyle = Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11, color: Colors.grey);
 
                         BoxDecoration bubbleDecoration;
                         if (bubbleStyle == 'glass') {
@@ -1244,8 +1245,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                     : msg.attachmentName!,
                                                                 maxLines: 1,
                                                                 overflow: TextOverflow.ellipsis,
-                                                                style: Theme.of(context).textTheme.bodySmall
-                                                                    ?.copyWith(fontSize: 11, color: Colors.grey),
+                                                                style: attachmentMetaStyle,
                                                               ),
                                                             ),
                                                           ],
@@ -1304,8 +1304,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                         msg.attachmentSize!.asReadableFileSize,
                                                                         maxLines: 1,
                                                                         overflow: TextOverflow.ellipsis,
-                                                                        style: Theme.of(context).textTheme.bodySmall
-                                                                            ?.copyWith(fontSize: 11, color: Colors.grey),
+                                                                        style: attachmentMetaStyle,
                                                                       ),
                                                                     ),
                                                                 ],
