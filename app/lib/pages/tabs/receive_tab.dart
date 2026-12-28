@@ -14,6 +14,7 @@ import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/whats_new_provider.dart';
 import 'package:localsend_app/util/ip_helper.dart';
 import 'package:localsend_app/widget/animations/initial_fade_transition.dart';
+import 'package:localsend_app/widget/animations/pulse_radar.dart';
 import 'package:localsend_app/widget/column_list_view.dart';
 import 'package:localsend_app/widget/custom_icon_button.dart';
 import 'package:localsend_app/widget/dialogs/whats_new_dialog.dart';
@@ -60,6 +61,7 @@ class _ReceiveTabState extends State<ReceiveTab> {
     final alias = context.watch(settingsProvider.select((s) => s.alias));
     final serverState = context.watch(serverProvider);
     final localIps = context.watch(localIpProvider.select((s) => s.localIps));
+    final statusText = serverState == null ? t.general.offline : localIps.map((ip) => '#${ip.visualId}').toSet().join(' ');
 
     return Stack(
       children: [
@@ -82,10 +84,15 @@ class _ReceiveTabState extends State<ReceiveTab> {
                             builder: (context, ref) {
                               final animations = ref.watch(animationProvider);
                               final activeTab = ref.watch(homePageControllerProvider.select((state) => state.currentTab));
-                              return RotatingWidget(
-                                duration: const Duration(seconds: 15),
-                                spinning: serverState != null && animations && activeTab == HomeTab.receive,
-                                child: const LocalSendLogo(withText: false),
+                              final isActive = serverState != null && animations && activeTab == HomeTab.receive;
+                              return PulseRadar(
+                                active: isActive,
+                                color: Theme.of(context).colorScheme.primary,
+                                child: RotatingWidget(
+                                  duration: const Duration(seconds: 15),
+                                  spinning: isActive,
+                                  child: const LocalSendLogo(withText: false),
+                                ),
                               );
                             },
                           ),
@@ -97,10 +104,24 @@ class _ReceiveTabState extends State<ReceiveTab> {
                         InitialFadeTransition(
                           duration: const Duration(milliseconds: 300),
                           delay: const Duration(milliseconds: 500),
-                          child: Text(
-                            serverState == null ? t.general.offline : localIps.map((ip) => '#${ip.visualId}').toSet().join(' '),
-                            style: const TextStyle(fontSize: 24),
-                            textAlign: TextAlign.center,
+                          child: Consumer(
+                            builder: (context, ref) {
+                              final animations = ref.watch(animationProvider);
+                              final textWidget = Text(
+                                statusText,
+                                key: ValueKey(statusText),
+                                style: const TextStyle(fontSize: 24),
+                                textAlign: TextAlign.center,
+                              );
+                              if (!animations) {
+                                return textWidget;
+                              }
+                              return AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 220),
+                                transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: child),
+                                child: textWidget,
+                              );
+                            },
                           ),
                         ),
                       ],

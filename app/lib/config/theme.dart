@@ -68,6 +68,8 @@ ThemeData _getLocalSendTheme(
   }
 
   final isOled = colorMode == ColorMode.oled && brightness == Brightness.dark;
+  final isDark = brightness == Brightness.dark;
+  final hairlineBorder = BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1);
 
   return ThemeData(
     colorScheme: colorScheme,
@@ -80,10 +82,24 @@ ThemeData _getLocalSendTheme(
             surfaceTintColor: Colors.transparent,
           )
         : null,
-    cardTheme: isOled
-        ? const CardThemeData(
-            color: Color(0xFF0A0A0A),
+    cardTheme: isDark
+        ? CardThemeData(
+            color: isOled ? const Color(0xFF0A0A0A) : null,
+            surfaceTintColor: isOled ? Colors.transparent : null,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: hairlineBorder,
+            ),
+          )
+        : null,
+    dialogTheme: isOled
+        ? DialogThemeData(
+            backgroundColor: const Color(0xFF0A0A0A),
             surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: hairlineBorder,
+            ),
           )
         : null,
     // same density on all platforms so desktop matches mobile (defaults to compact on desktop)

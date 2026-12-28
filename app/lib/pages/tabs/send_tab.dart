@@ -19,6 +19,7 @@ import 'package:localsend_app/util/favorites.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/file_picker.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/widget/animations/staggered_entry.dart';
 import 'package:localsend_app/widget/big_button.dart';
 import 'package:localsend_app/widget/custom_icon_button.dart';
 import 'package:localsend_app/widget/dialogs/add_file_dialog.dart';
@@ -238,7 +239,14 @@ class SendTab extends StatelessWidget {
                   builder: (context) {
                     final favoritesOnly = ref.watch(settingsProvider.select((s) => s.favoritesOnlyMode));
                     return FilterChip(
-                      avatar: Icon(favoritesOnly ? Icons.favorite : Icons.favorite_border, size: 16),
+                      avatar: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: Icon(
+                          favoritesOnly ? Icons.favorite : Icons.favorite_border,
+                          key: ValueKey(favoritesOnly),
+                          size: 16,
+                        ),
+                      ),
                       label: Text(ModStrings.favoritesOnly),
                       selected: favoritesOnly,
                       onSelected: (value) async {
@@ -265,26 +273,32 @@ class SendTab extends StatelessWidget {
                           child: DevicePlaceholderListTile(),
                         ),
                       ),
-                    ...visibleDevices.map((device) {
+                    ...visibleDevices.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final device = entry.value;
                       final favoriteEntry = vm.favoriteDevices.findDevice(device);
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
-                        child: Hero(
-                          tag: 'device-${device.ip}',
-                          child: vm.sendMode == SendMode.multiple
-                              ? _MultiSendDeviceListTile(
-                                  device: device,
-                                  isFavorite: favoriteEntry != null,
-                                  nameOverride: favoriteEntry?.alias,
-                                  vm: vm,
-                                )
-                              : DeviceListTile(
-                                  device: device,
-                                  isFavorite: favoriteEntry != null,
-                                  nameOverride: favoriteEntry?.alias,
-                                  onDetailsTap: () async => await context.push(() => DeviceDetailsPage(device: device)),
-                                  onTap: () async => await vm.onTapDevice(context, device),
-                                ),
+                      return StaggeredEntry(
+                        key: ValueKey('stagger-${device.fingerprint}'),
+                        index: index,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
+                          child: Hero(
+                            tag: 'device-${device.ip}',
+                            child: vm.sendMode == SendMode.multiple
+                                ? _MultiSendDeviceListTile(
+                                    device: device,
+                                    isFavorite: favoriteEntry != null,
+                                    nameOverride: favoriteEntry?.alias,
+                                    vm: vm,
+                                  )
+                                : DeviceListTile(
+                                    device: device,
+                                    isFavorite: favoriteEntry != null,
+                                    nameOverride: favoriteEntry?.alias,
+                                    onDetailsTap: () async => await context.push(() => DeviceDetailsPage(device: device)),
+                                    onTap: () async => await vm.onTapDevice(context, device),
+                                  ),
+                          ),
                         ),
                       );
                     }),

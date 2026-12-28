@@ -11,6 +11,7 @@ import 'package:localsend_app/pages/receive_history_page.dart';
 import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab.dart';
 import 'package:localsend_app/pages/tabs/settings_tab.dart';
+import 'package:localsend_app/provider/animation_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
@@ -237,14 +238,39 @@ class _HomePageState extends State<HomePage> with Refena {
                 left: sizingInformation.isMobile,
                 child: Stack(
                   children: [
-                    PageView(
-                      controller: vm.controller,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: const [
-                        ReceiveTab(),
-                        SendTab(),
-                        SettingsTab(),
-                      ],
+                    Consumer(
+                      builder: (context, ref) {
+                        final animations = ref.watch(animationProvider);
+                        final tabWidget = KeyedSubtree(
+                          key: ValueKey(vm.currentTab),
+                          child: switch (vm.currentTab) {
+                            HomeTab.receive => const ReceiveTab(),
+                            HomeTab.send => const SendTab(),
+                            HomeTab.settings => const SettingsTab(),
+                          },
+                        );
+                        if (!animations) {
+                          return tabWidget;
+                        }
+                        return AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) {
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 0.025),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: tabWidget,
+                        );
+                      },
                     ),
                     if (_dragAndDropIndicator)
                       Container(

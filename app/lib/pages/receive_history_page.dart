@@ -15,6 +15,7 @@ import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/util/native/open_folder.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/widget/animations/staggered_entry.dart';
 import 'package:localsend_app/widget/dialogs/file_info_dialog.dart';
 import 'package:localsend_app/widget/dialogs/history_clear_dialog.dart';
 import 'package:localsend_app/widget/dialogs/text_code_viewer_dialog.dart';
@@ -349,13 +350,18 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
               ),
             )
           else
-            ...filteredEntries.map((entry) {
+            ...filteredEntries.asMap().entries.map((mapEntry) {
+              final index = mapEntry.key;
+              final entry = mapEntry.value;
               // The same corners as the thumbnail, which the focus highlight and ring hug.
               const borderRadius = BorderRadius.all(Radius.circular(10));
               final historyDispatcher = context.redux(receiveHistoryProvider);
               final canViewAsText = entry.path != null && isTextOrCodeFile(entry.fileName);
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+              return StaggeredEntry(
+                key: ValueKey('history-${entry.id}'),
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
                 child: InkWell(
                   borderRadius: borderRadius,
                   splashColor: Colors.transparent,
@@ -533,6 +539,7 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                       ],
                     ),
                   ),
+                ),
                 ),
               );
             }),
