@@ -185,6 +185,12 @@ class ModStrings {
   static String get cancel => _isAr ? 'إلغاء' : 'Cancel';
   static String get dismiss => _isAr ? 'إغلاق' : 'Dismiss';
   static String get updaterLaunchFailed => _isAr ? 'تعذر تشغيل أداة التحديث' : 'Could not launch updater';
+  static String get alwaysTrustDevice => _isAr ? 'الوثوق بهذا الجهاز دائماً' : 'Always trust this device';
+  static String get alwaysTrustEnabled => _isAr ? 'تم تفعيل الثقة الدائمة بهذا الجهاز' : 'Device marked as always trusted';
+  static String get alwaysTrustDisabled => _isAr ? 'تم إلغاء الثقة الدائمة بهذا الجهاز' : 'Removed from always trusted devices';
+  static String get recordingVoiceNote => _isAr ? 'جاري تسجيل رسالة صوتية...' : 'Recording voice note...';
+  static String get cancelRecording => _isAr ? 'إلغاء التسجيل' : 'Cancel recording';
+  static String get voiceRecordingCancelled => _isAr ? 'تم إلغاء التسجيل وحذف الملف' : 'Recording cancelled';
   static String get openWith => _isAr ? 'فتح باستخدام' : 'Open with';
   static String get quarantineWarningBadge => _isAr ? 'ملف غير موثوق' : 'Untrusted exec';
   static String get quarantineWarningTitle => _isAr ? 'تحذير أمني' : 'Security Warning';

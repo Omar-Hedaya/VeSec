@@ -1344,6 +1344,26 @@ class PersistenceService {
     }
   }
 
+  List<String> getAlwaysTrustedPeerIds() => _prefs.getStringList('ls_always_trusted_peer_ids') ?? const [];
+
+  bool isPeerAlwaysTrusted(String fingerprint) {
+    if (fingerprint.isEmpty) return false;
+    return getAlwaysTrustedPeerIds().contains(fingerprint);
+  }
+
+  Future<void> setPeerAlwaysTrusted(String fingerprint, bool trusted) async {
+    if (fingerprint.isEmpty) return;
+    final list = List<String>.from(getAlwaysTrustedPeerIds());
+    if (trusted) {
+      if (!list.contains(fingerprint)) {
+        list.add(fingerprint);
+      }
+    } else {
+      list.remove(fingerprint);
+    }
+    await _prefs.setStringList('ls_always_trusted_peer_ids', list);
+  }
+
   Future<void> clear() async {
     await _prefs.clear();
   }

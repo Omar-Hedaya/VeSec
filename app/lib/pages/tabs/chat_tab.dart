@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,14 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/cross_file.dart';
+import 'package:localsend_app/model/persistence/favorite_device.dart';
 import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/chat_export_helper.dart';
 import 'package:localsend_app/util/chat_html_export_helper.dart';
 import 'package:localsend_app/util/haptics_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
@@ -54,7 +59,6 @@ class ChatTab extends StatefulWidget {
 }
 
 class _ChatTabState extends State<ChatTab> with Refena {
-  static const _voiceChannel = MethodChannel('org.localsend.localsend_app/localsend');
   String? _activePeerId;
   String? _activePeerAlias;
   bool _isRecording = false;
@@ -96,7 +100,60 @@ class _ChatTabState extends State<ChatTab> with Refena {
     return exts.contains(p.extension(name).toLowerCase());
   }
 
+  bool _isImageAttachment(String? name) {
+    if (name == null) return false;
+    const exts = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.heic'};
+    return exts.contains(p.extension(name).toLowerCase());
+  }
+
+  Future<void> _toggleAlwaysTrust(_ChatPeer peer) async {
+    final persistence = ref.read(persistenceProvider);
+    final next = !persistence.isPeerAlwaysTrusted(peer.id);
+    await persistence.setPeerAlwaysTrusted(peer.id, next);
+    if (next) {
+      final target = peer.onlineDevice;
+      final alreadyFav = ref.read(favoritesProvider).any((f) => f.fingerprint == peer.id);
+      if (target != null && !alreadyFav) {
+        await ref
+            .redux(favoritesProvider)
+            .dispatchAsync(
+              AddFavoriteAction(
+                FavoriteDevice.fromValues(
+                  fingerprint: target.fingerprint,
+                  ip: target.ip,
+                  port: target.port,
+                  alias: target.alias,
+                ),
+              ),
+            );
+      }
+    }
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(next ? ModStrings.alwaysTrustEnabled : ModStrings.alwaysTrustDisabled), duration: const Duration(seconds: 2)),
+      );
+    }
+  }
+
+  Future<void> _cancelVoiceNote() async {
+    if (!_isRecording) return;
+    await cancelVoiceRecordingAndroid();
+    if (mounted) {
+      setState(() => _isRecording = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ModStrings.voiceRecordingCancelled), duration: const Duration(seconds: 1)),
+      );
+    }
+  }
+
   Future<void> _toggleVoiceNote(_ChatPeer peer) async {
+    if (!Platform.isAndroid) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteUnavailable)));
+      }
+      return;
+    }
     final target = peer.onlineDevice;
     if (target == null) {
       if (mounted) {
@@ -106,14 +163,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
     }
     try {
       if (!_isRecording) {
-        final started = await _voiceChannel.invokeMethod<bool>('startVoiceRecording') ?? false;
+        final started = await startVoiceRecordingAndroid();
         if (started && mounted) {
+          ModHaptics.selection(ref);
           setState(() => _isRecording = true);
         } else if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteUnavailable)));
         }
       } else {
-        final recordedPath = await _voiceChannel.invokeMethod<String>('stopVoiceRecording');
+        final recordedPath = await stopVoiceRecordingAndroid();
         if (mounted) setState(() => _isRecording = false);
         if (recordedPath != null && await File(recordedPath).exists()) {
           final crossFile = await CrossFileConverters.convertFile(File(recordedPath));
@@ -403,9 +461,8 @@ class _ChatTabState extends State<ChatTab> with Refena {
             final peer = entry.value;
             final isOnline = peer.onlineDevice != null;
             final last = peer.lastMessage;
-            final preview = last == null
-                ? (isOnline ? ModStrings.onlineLabel : ModStrings.offlineLabel)
-                : (last.attachmentName != null && last.text.isEmpty ? '📎 ${last.attachmentName}' : last.text);
+            final hasAttachmentOnly = last != null && last.attachmentName != null && last.text.isEmpty;
+            final preview = last == null ? (isOnline ? ModStrings.onlineLabel : ModStrings.offlineLabel) : last.text;
             return StaggeredEntry(
               key: ValueKey('chat-peer-${peer.id}'),
               index: index,
@@ -431,8 +488,29 @@ class _ChatTabState extends State<ChatTab> with Refena {
                     ],
                   ),
                   title: Text(peer.alias, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: last == null ? null : Text(_formatTime(last.timestampMs), style: Theme.of(context).textTheme.bodySmall),
+                  subtitle: hasAttachmentOnly
+                      ? Row(
+                          children: [
+                            const Icon(Icons.attach_file, size: 14),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(last.attachmentName!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Directionality(
+                          textDirection: detectLineDirection(preview),
+                          child: Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                  trailing: last == null
+                      ? null
+                      : Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(_formatTime(last.timestampMs), style: Theme.of(context).textTheme.bodySmall),
+                        ),
                   onTap: () {
                     ModHaptics.selection(ref);
                     setState(() {
@@ -451,6 +529,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
 
   Widget _buildConversationView(BuildContext context, _ChatPeer peer, List<ChatMessage> messages, {bool showBackButton = true}) {
     final isOnline = peer.onlineDevice != null;
+    final isAlwaysTrusted = ref.read(persistenceProvider).isPeerAlwaysTrusted(peer.id);
     final colors = Theme.of(context).colorScheme;
 
     return Column(
@@ -483,6 +562,14 @@ class _ChatTabState extends State<ChatTab> with Refena {
                       ),
                     ],
                   ),
+                ),
+                IconButton(
+                  tooltip: ModStrings.alwaysTrustDevice,
+                  icon: Icon(
+                    isAlwaysTrusted ? Icons.verified_user : Icons.shield_outlined,
+                    color: isAlwaysTrusted ? const Color(0xFF00E5FF) : null,
+                  ),
+                  onPressed: () async => _toggleAlwaysTrust(peer),
                 ),
                 if (Platform.isWindows)
                   IconButton(
@@ -602,6 +689,61 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                               : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
                                         ),
                                       )
+                                    : (_isImageAttachment(msg.attachmentName) && msg.attachmentPath != null && File(msg.attachmentPath!).existsSync())
+                                    ? InkWell(
+                                        borderRadius: BorderRadius.circular(10),
+                                        onTap: () async => openFile(context, ls.FileType.image, msg.attachmentPath!),
+                                        child: Padding(
+                                          padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              ClipRRect(
+                                                borderRadius: BorderRadius.circular(10),
+                                                child: ConstrainedBox(
+                                                  constraints: const BoxConstraints(maxHeight: 220, maxWidth: 260),
+                                                  child: Image.file(
+                                                    File(msg.attachmentPath!),
+                                                    fit: BoxFit.cover,
+                                                    cacheWidth: 520,
+                                                    errorBuilder: (_, _, _) => Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        const Icon(Icons.broken_image_outlined, size: 16),
+                                                        const SizedBox(width: 6),
+                                                        Flexible(
+                                                          child: Directionality(
+                                                            textDirection: TextDirection.ltr,
+                                                            child: Text(
+                                                              msg.attachmentName!,
+                                                              maxLines: 1,
+                                                              overflow: TextOverflow.ellipsis,
+                                                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Directionality(
+                                                textDirection: TextDirection.ltr,
+                                                child: Text(
+                                                  msg.attachmentSize != null
+                                                      ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
+                                                      : msg.attachmentName!,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11, color: Colors.grey),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      )
                                     : InkWell(
                                         onTap: msg.attachmentPath == null
                                             ? null
@@ -614,11 +756,16 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                               const Icon(Icons.attach_file, size: 16),
                                               const SizedBox(width: 6),
                                               Flexible(
-                                                child: Text(
-                                                  msg.attachmentSize != null
-                                                      ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
-                                                      : msg.attachmentName!,
-                                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                child: Directionality(
+                                                  textDirection: TextDirection.ltr,
+                                                  child: Text(
+                                                    msg.attachmentSize != null
+                                                        ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
+                                                        : msg.attachmentName!,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -626,52 +773,58 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                         ),
                                       ),
                               if (msg.text.isNotEmpty)
-                                msg.isSpoiler
-                                    ? SpoilerBlurText(
-                                        child: LightweightMarkdownText(
+                                Directionality(
+                                  textDirection: isUrl ? TextDirection.ltr : detectLineDirection(msg.text),
+                                  child: msg.isSpoiler
+                                      ? SpoilerBlurText(
+                                          child: LightweightMarkdownText(
+                                            msg.text,
+                                            style: TextStyle(
+                                              decoration: isUrl ? TextDecoration.underline : null,
+                                              color: isUrl ? colors.primary : null,
+                                            ),
+                                          ),
+                                        )
+                                      : LightweightMarkdownText(
                                           msg.text,
                                           style: TextStyle(
                                             decoration: isUrl ? TextDecoration.underline : null,
                                             color: isUrl ? colors.primary : null,
                                           ),
                                         ),
-                                      )
-                                    : LightweightMarkdownText(
-                                        msg.text,
-                                        style: TextStyle(
-                                          decoration: isUrl ? TextDecoration.underline : null,
-                                          color: isUrl ? colors.primary : null,
-                                        ),
-                                      ),
+                                ),
                               if (msg.reactions.isNotEmpty)
                                 EmojiReactionPills(
                                   reactions: msg.reactions,
                                   onTapEmoji: (emoji) async => ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji),
                                 ),
                               const SizedBox(height: 3),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (msg.isEdited) ...[
-                                    Text(
-                                      ModStrings.editedLabel,
-                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                        fontSize: 10,
-                                        color: Colors.grey,
-                                        fontStyle: FontStyle.italic,
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (msg.isEdited) ...[
+                                      Text(
+                                        ModStrings.editedLabel,
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                          fontSize: 10,
+                                          color: Colors.grey,
+                                          fontStyle: FontStyle.italic,
+                                        ),
                                       ),
+                                      const SizedBox(width: 4),
+                                    ],
+                                    Text(
+                                      _formatTime(msg.timestampMs),
+                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
                                     ),
-                                    const SizedBox(width: 4),
+                                    if (msg.isMe) ...[
+                                      const SizedBox(width: 4),
+                                      isOnline ? MessageStatusTicks(isDelivered: true, isRead: true) : const OfflineQueueIndicator(),
+                                    ],
                                   ],
-                                  Text(
-                                    _formatTime(msg.timestampMs),
-                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
-                                  ),
-                                  if (msg.isMe) ...[
-                                    const SizedBox(width: 4),
-                                    isOnline ? MessageStatusTicks(isDelivered: true, isRead: true) : const OfflineQueueIndicator(),
-                                  ],
-                                ],
+                                ),
                               ),
                             ],
                           ),
@@ -708,6 +861,38 @@ class _ChatTabState extends State<ChatTab> with Refena {
             );
           },
         ),
+        if (_isRecording)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.red.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.fiber_manual_record, color: Colors.redAccent, size: 14),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      ModStrings.recordingVoiceNote,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _cancelVoiceNote,
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
+                    label: Text(ModStrings.cancelRecording, style: const TextStyle(color: Colors.redAccent)),
+                  ),
+                ],
+              ),
+            ),
+          ),
         SafeArea(
           top: false,
           child: Padding(

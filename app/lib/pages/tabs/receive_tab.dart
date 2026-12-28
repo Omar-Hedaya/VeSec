@@ -13,6 +13,8 @@ import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/whats_new_provider.dart';
 import 'package:localsend_app/util/ip_helper.dart';
+import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/widget/animations/initial_fade_transition.dart';
 import 'package:localsend_app/widget/animations/pulse_radar.dart';
 import 'package:localsend_app/widget/column_list_view.dart';
@@ -21,6 +23,7 @@ import 'package:localsend_app/widget/dialogs/whats_new_dialog.dart';
 import 'package:localsend_app/widget/local_send_logo.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/rotating_widget.dart';
+import 'package:localsend_app/widget/vesec_update_banner.dart';
 import 'package:localsend_isolates/util/sleep.dart';
 import 'package:refena_flutter/addons.dart';
 import 'package:refena_flutter/refena_flutter.dart';
@@ -40,6 +43,32 @@ class _ReceiveTabState extends State<ReceiveTab> {
   /// Whether the history button is shown
   /// This extra boolean is needed to delay the animation
   bool _showHistoryButton = true;
+  bool _checkingUpdates = false;
+  UpdateCheckResult? _manualUpdateResult;
+
+  Future<void> _checkUpdates() async {
+    if (_checkingUpdates) return;
+    setState(() => _checkingUpdates = true);
+    try {
+      final result = await UpdateCheckerHelper.checkLatest();
+      if (!mounted) return;
+      setState(() => _checkingUpdates = false);
+      if (result == null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateCheckFailed)));
+        return;
+      }
+      if (!result.hasUpdate) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${ModStrings.upToDate} (${result.currentVersion})')));
+        return;
+      }
+      setState(() => _manualUpdateResult = result);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _checkingUpdates = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateCheckFailed)));
+      }
+    }
+  }
 
   Future<void> _toggleAdvanced() async {
     if (_showAdvanced) {
@@ -219,9 +248,23 @@ class _ReceiveTabState extends State<ReceiveTab> {
           localIps: localIps,
           showAdvanced: _showAdvanced,
         ),
+        if (_manualUpdateResult != null)
+          Positioned(
+            top: 68,
+            left: 0,
+            right: 0,
+            child: VesecUpdateBanner(
+              update: _manualUpdateResult!,
+              onDismiss: () {
+                if (mounted) setState(() => _manualUpdateResult = null);
+              },
+            ),
+          ),
         _CornerButtons(
           showAdvanced: _showAdvanced,
           showHistoryButton: _showHistoryButton,
+          checkingUpdates: _checkingUpdates,
+          onCheckUpdates: _checkUpdates,
           toggleAdvanced: _toggleAdvanced,
         ),
       ],
@@ -290,11 +333,15 @@ class _WhatsNewBanner extends StatelessWidget {
 class _CornerButtons extends StatelessWidget {
   final bool showAdvanced;
   final bool showHistoryButton;
+  final bool checkingUpdates;
+  final Future<void> Function() onCheckUpdates;
   final Future<void> Function() toggleAdvanced;
 
   const _CornerButtons({
     required this.showAdvanced,
     required this.showHistoryButton,
+    required this.checkingUpdates,
+    required this.onCheckUpdates,
     required this.toggleAdvanced,
   });
 
@@ -314,6 +361,20 @@ class _CornerButtons extends StatelessWidget {
                   opacity: showHistoryButton ? 1 : 0,
                   duration: const Duration(milliseconds: 200),
                   child: const _WhatsNewBanner(),
+                ),
+              ),
+            if (!showAdvanced)
+              AnimatedOpacity(
+                opacity: showHistoryButton ? 1 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: Tooltip(
+                  message: ModStrings.checkForUpdates,
+                  child: CustomIconButton(
+                    onPressed: checkingUpdates ? null : onCheckUpdates,
+                    child: checkingUpdates
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.system_update_outlined),
+                  ),
                 ),
               ),
             if (!showAdvanced)

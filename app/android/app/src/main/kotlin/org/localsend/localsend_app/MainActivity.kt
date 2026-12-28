@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.media.MediaRecorder
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -50,6 +51,7 @@ private const val REQUEST_CODE_PICK_DIRECTORY = 1
 private const val REQUEST_CODE_PICK_DIRECTORY_PATH = 2
 private const val REQUEST_CODE_PICK_FILE = 3
 private const val REQUEST_CODE_LOCAL_NETWORK = 4
+private const val REQUEST_CODE_RECORD_AUDIO = 5
 
 // Not available as a constant in compileSdk 36.
 private const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -64,6 +66,9 @@ class MainActivity : FlutterActivity() {
     private var modMethodChannel: MethodChannel? = null
     private var incomingActionReceiver: BroadcastReceiver? = null
     private var pendingUpdateVersion: String? = null
+    private var pendingAudioPermissionResult: MethodChannel.Result? = null
+    private var voiceRecorder: MediaRecorder? = null
+    private var voiceOutputPath: String? = null
 
     /// share_handler drops share intents arriving via onNewIntent while the Dart side
     /// is not subscribed to its media stream yet, which happens when this singleTask
@@ -255,6 +260,15 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "installApk" -> handleInstallApk(call, result)
+
+                "startVoiceRecording" -> handleStartVoiceRecording(result)
+
+                "stopVoiceRecording" -> handleStopVoiceRecording(result)
+
+                "cancelVoiceRecording" -> {
+                    cancelVoiceRecording()
+                    result.success(null)
+                }
 
                 "requestLocalNetworkPermission" -> {
                     if (hasLocalNetworkPermission()) {
@@ -518,6 +532,7 @@ class MainActivity : FlutterActivity() {
             if (wifiLock?.isHeld == true) {
                 wifiLock?.release()
             }
+            cancelVoiceRecording()
         } catch (_: Exception) {
         }
         super.onDestroy()
@@ -596,11 +611,117 @@ class MainActivity : FlutterActivity() {
         return checkSelfPermission(PERMISSION_ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun handleStartVoiceRecording(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingAudioPermissionResult?.success(false)
+            pendingAudioPermissionResult = result
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_CODE_RECORD_AUDIO)
+            return
+        }
+        result.success(startVoiceRecordingInternal())
+    }
+
+    private fun startVoiceRecordingInternal(): Boolean {
+        cancelVoiceRecording()
+        return try {
+            val outFile = File(cacheDir, "vesec_voice_${System.currentTimeMillis()}.m4a")
+            voiceOutputPath = outFile.absolutePath
+            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(this)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            recorder.apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioEncodingBitRate(96000)
+                setAudioSamplingRate(44100)
+                setOutputFile(outFile.absolutePath)
+                prepare()
+                start()
+            }
+            voiceRecorder = recorder
+            true
+        } catch (_: Exception) {
+            cancelVoiceRecording()
+            false
+        }
+    }
+
+    private fun handleStopVoiceRecording(result: MethodChannel.Result) {
+        val recorder = voiceRecorder
+        val outPath = voiceOutputPath
+        voiceRecorder = null
+        voiceOutputPath = null
+        if (recorder == null || outPath == null) {
+            result.success(null)
+            return
+        }
+        try {
+            recorder.stop()
+            recorder.release()
+            val file = File(outPath)
+            if (file.exists() && file.length() > 0) {
+                result.success(outPath)
+            } else {
+                file.delete()
+                result.success(null)
+            }
+        } catch (_: Exception) {
+            try {
+                recorder.release()
+            } catch (_: Exception) {
+            }
+            try {
+                File(outPath).delete()
+            } catch (_: Exception) {
+            }
+            result.success(null)
+        }
+    }
+
+    private fun cancelVoiceRecording() {
+        val recorder = voiceRecorder
+        val outPath = voiceOutputPath
+        voiceRecorder = null
+        voiceOutputPath = null
+        if (recorder != null) {
+            try {
+                recorder.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                recorder.release()
+            } catch (_: Exception) {
+            }
+        }
+        if (outPath != null) {
+            try {
+                val f = File(outPath)
+                if (f.exists()) f.delete()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_CODE_LOCAL_NETWORK) {
             pendingPermissionResult?.success(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
             pendingPermissionResult = null
+        } else if (requestCode == REQUEST_CODE_RECORD_AUDIO) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val cb = pendingAudioPermissionResult
+            pendingAudioPermissionResult = null
+            if (granted) {
+                cb?.success(startVoiceRecordingInternal())
+            } else {
+                cb?.success(false)
+            }
         }
     }
 

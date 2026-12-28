@@ -8,6 +8,7 @@ import 'package:localsend_app/model/persistence/color_mode.dart';
 import 'package:localsend_app/pages/home_page.dart';
 import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
@@ -95,7 +96,14 @@ class LocalSendApp extends StatelessWidget {
               theme: getTheme(colorMode, customColor, Brightness.light, dynamicColors, isTv: isTv, arabicFontFamily: arabicFontFamily),
               darkTheme: getTheme(colorMode, customColor, Brightness.dark, dynamicColors, isTv: isTv, arabicFontFamily: arabicFontFamily),
               themeMode: colorMode == ColorMode.oled ? ThemeMode.dark : themeMode,
-              builder: (context, child) => WindowBrightnessWatcher(child: TvTextFieldShortcuts(child: child!)),
+              builder: (context, child) {
+                final scale = ref.read(persistenceProvider).getGlobalUiScale().clamp(0.8, 1.3);
+                final media = MediaQuery.of(context);
+                return MediaQuery(
+                  data: media.copyWith(textScaler: TextScaler.linear(scale)),
+                  child: WindowBrightnessWatcher(child: TvTextFieldShortcuts(child: child!)),
+                );
+              },
               navigatorKey: context.read(navigationProvider).key,
               home: RouterinoHome(
                 builder: () {

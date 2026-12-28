@@ -19,6 +19,7 @@ import 'package:localsend_app/provider/logging/discovery_logs_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/network/server/server_utils.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
@@ -140,7 +141,8 @@ class ReceiveController {
 
     bool quickSave = settings.quickSave && server.getState().session?.isMessageRequest != true;
     final quickSaveFromFavorites = settings.quickSaveFromFavorites && server.getState().session?.isMessageRequest != true;
-    if (quickSaveFromFavorites && senderFavorite != null) {
+    final isAlwaysTrusted = senderFingerprint != null && server.ref.read(persistenceProvider).isPeerAlwaysTrusted(senderFingerprint);
+    if (isAlwaysTrusted || (quickSaveFromFavorites && senderFavorite != null)) {
       quickSave = true;
     }
     if (server.getState().webUpload && settings.receiveViaLinkAutoAccept && server.getState().session?.isMessageRequest != true) {
@@ -550,9 +552,10 @@ class ReceiveController {
       // the session to stay open.
       bool quickSave = settings.quickSave && !hasError && server.getState().session?.isMessageRequest != true;
       final quickSaveFromFavorites = settings.quickSaveFromFavorites && !hasError && server.getState().session?.isMessageRequest != true;
-      if (quickSaveFromFavorites && session.sender.fingerprint.isNotEmpty) {
+      if (session.sender.fingerprint.isNotEmpty) {
+        final bool isAlwaysTrusted = server.ref.read(persistenceProvider).isPeerAlwaysTrusted(session.sender.fingerprint);
         final bool isFavorite = server.ref.read(favoritesProvider).any((e) => e.fingerprint == session.sender.fingerprint);
-        if (isFavorite) {
+        if (isAlwaysTrusted || (quickSaveFromFavorites && isFavorite)) {
           quickSave = true;
         }
       }
