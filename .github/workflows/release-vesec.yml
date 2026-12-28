@@ -86,26 +86,30 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Configure Android signing (optional)
+      - name: Configure Android release signing (required)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "Configuring release keystore from GitHub Secrets..."
-            mkdir -p app/android/app/keystore
-            echo "$KEYSTORE_BASE64" | base64 -d > app/android/app/keystore/release.jks
-            cat <<EOF > app/android/key.properties
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required Android release signing secrets (KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD, KEY_PASSWORD). Refusing to fall back to debug signing because mismatched keys break in-place updates."
+            exit 1
+          fi
+          echo "Configuring release keystore from GitHub Secrets..."
+          mkdir -p app/android/app/keystore
+          echo "$KEYSTORE_BASE64" | base64 -d > app/android/app/keystore/release.jks
+          if [ ! -s app/android/app/keystore/release.jks ]; then
+            echo "::error::Decoded release keystore is empty."
+            exit 1
+          fi
+          cat <<EOF > app/android/key.properties
           storePassword=$KEYSTORE_PASSWORD
           keyPassword=$KEY_PASSWORD
           keyAlias=$KEY_ALIAS
           storeFile=keystore/release.jks
           EOF
-          else
-            echo "::warning::No release keystore secrets configured; falling back to debug signing."
-          fi
 
       - name: Install Dart/Flutter dependencies
         working-directory: app
@@ -113,7 +117,10 @@ jobs:
 
       - name: Build Android APK (arm64-v8a)
         working-directory: app
-        run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }} --dart-define=VESEC_BUILD_SHA=${{ github.sha }} --dart-define=VESEC_BUILD_NUMBER=${{ github.run_number }}
+        run: |
+          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          echo "Building Android release APK with monotonic build-number=${BUILD_NUMBER} (versionCode=$((BUILD_NUMBER * 10 + 3)))"
+          flutter build apk --release --target-platform android-arm64 --build-number="${BUILD_NUMBER}" --dart-define=VESEC_BUILD_SHA=${{ github.sha }} --dart-define=VESEC_BUILD_NUMBER="${BUILD_NUMBER}"
 
       - name: Stage Android release asset
         run: |
@@ -170,7 +177,11 @@ jobs:
 
       - name: Build Windows x64 release binary
         working-directory: app
-        run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=VESEC_BUILD_SHA=${{ github.sha }} --dart-define=VESEC_BUILD_NUMBER=${{ github.run_number }}
+        shell: bash
+        run: |
+          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          echo "Building Windows release with monotonic build-number=${BUILD_NUMBER}"
+          flutter build windows --release --build-number="${BUILD_NUMBER}" --dart-define=VESEC_BUILD_SHA=${{ github.sha }} --dart-define=VESEC_BUILD_NUMBER="${BUILD_NUMBER}"
 
       - name: Stage Windows release archive
         shell: pwsh
@@ -219,8 +230,9 @@ jobs:
 
       - name: Generate release notes
         run: |
+          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
           {
-            echo "Build: #${{ github.run_number }}"
+            echo "Build: #${BUILD_NUMBER}"
             echo "Build SHA: ${GITHUB_SHA}"
             echo ""
             echo "### What's changed"

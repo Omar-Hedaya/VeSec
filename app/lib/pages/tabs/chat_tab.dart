@@ -74,6 +74,35 @@ class _ChatTabState extends State<ChatTab> with Refena {
   final _searchController = TextEditingController();
   final _composerController = TextEditingController();
   final _scrollController = ScrollController();
+  final Map<String, bool> _attachmentExistsCache = {};
+  final Set<String> _attachmentCheckingPaths = {};
+
+  bool _isAttachmentExistsCached(String? rawPath) {
+    if (rawPath == null || rawPath.trim().isEmpty) return false;
+    final normalized = ChatMediaStorage.normalizePath(rawPath);
+    final cached = _attachmentExistsCache[normalized];
+    if (cached != null) return cached;
+    if (_attachmentCheckingPaths.add(normalized)) {
+      unawaited(
+        File(normalized)
+            .exists()
+            .then((exists) {
+              _attachmentCheckingPaths.remove(normalized);
+              if (_attachmentExistsCache[normalized] != exists) {
+                _attachmentExistsCache[normalized] = exists;
+                if (mounted) {
+                  setState(() {});
+                }
+              }
+            })
+            .catchError((_) {
+              _attachmentCheckingPaths.remove(normalized);
+              _attachmentExistsCache[normalized] = false;
+            }),
+      );
+    }
+    return false;
+  }
 
   Future<void> _openChatAttachment(
     BuildContext context,
@@ -312,6 +341,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
   Future<void> _cancelVoiceNote() async {
     if (!_isRecording) return;
     await cancelVoiceRecording();
+    unawaited(WakelockPlus.disable().catchError((_) {}));
     if (mounted) {
       setState(() => _isRecording = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -338,6 +368,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
       if (!_isRecording) {
         final started = await startVoiceRecording();
         if (started && mounted) {
+          unawaited(WakelockPlus.enable().catchError((_) {}));
           ModHaptics.selection(ref);
           setState(() => _isRecording = true);
         } else if (mounted) {
@@ -345,6 +376,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
         }
       } else {
         final recordedPath = await stopVoiceRecording();
+        unawaited(WakelockPlus.disable().catchError((_) {}));
         if (mounted) setState(() => _isRecording = false);
         if (recordedPath != null && await File(recordedPath).exists()) {
           final crossFile = await CrossFileConverters.convertFile(File(recordedPath));
@@ -365,6 +397,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
         }
       }
     } on PlatformException catch (e) {
+      unawaited(WakelockPlus.disable().catchError((_) {}));
       if (mounted) {
         setState(() => _isRecording = false);
         final msg = switch (e.code) {
@@ -375,6 +408,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (e) {
+      unawaited(WakelockPlus.disable().catchError((_) {}));
       if (mounted) {
         setState(() => _isRecording = false);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteRecordFailed(e.toString()))));
@@ -385,16 +419,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
   @override
   void initState() {
     super.initState();
-    // ignore: discarded_futures
-    WakelockPlus.enable().catchError((_) {});
-    // ignore: discarded_futures
-    _checkClipboardSuggestion();
+    unawaited(_checkClipboardSuggestion());
   }
 
   @override
   void dispose() {
-    // ignore: discarded_futures
-    WakelockPlus.disable().catchError((_) {});
+    if (_isRecording) {
+      unawaited(cancelVoiceRecording());
+      unawaited(WakelockPlus.disable().catchError((_) {}));
+    }
     _searchController.dispose();
     _composerController.dispose();
     _scrollController.dispose();
@@ -1195,9 +1228,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                             : () async => _openChatAttachment(context, msg, fileType: ls.FileType.other),
                                                       ),
                                                     )
-                                                  : (_isImageAttachment(msg.attachmentName) &&
-                                                        msg.attachmentPath != null &&
-                                                        File(ChatMediaStorage.normalizePath(msg.attachmentPath!)).existsSync())
+                                                  : (_isImageAttachment(msg.attachmentName) && _isAttachmentExistsCached(msg.attachmentPath))
                                                   ? InkWell(
                                                       borderRadius: BorderRadius.circular(10),
                                                       onTap: () async => _openChatAttachment(context, msg, fileType: ls.FileType.image),
