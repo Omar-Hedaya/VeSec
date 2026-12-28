@@ -153,6 +153,10 @@ class ModStrings {
   static String get voiceNote => _isAr ? 'رسالة صوتية' : 'Voice note';
   static String get voiceNoteUnavailable =>
       _isAr ? 'تسجيل الصوت غير متاح على هذا النظام حالياً' : 'Voice recording is not available on this platform yet';
+  static String get voiceNoteNoMicrophone => _isAr ? 'لم يتم العثور على ميكروفون متصل بهذا الجهاز' : 'No microphone input device detected';
+  static String get voiceNotePermissionDenied =>
+      _isAr ? 'تم رفض إذن الميكروفون. يرجى السماح بالوصول من إعدادات النظام.' : 'Microphone permission denied. Please enable it in system settings.';
+  static String voiceNoteRecordFailed(String reason) => _isAr ? 'تعذر تسجيل الصوت: $reason' : 'Could not record audio: $reason';
   static String get playVoiceNote => _isAr ? 'تشغيل' : 'Play';
   static String get quickScreenshot => _isAr ? 'لقطة شاشة سريعة' : 'Quick screenshot';
   static String get screenshotFailed => _isAr ? 'تعذر التقاط لقطة الشاشة' : 'Could not capture screenshot';

@@ -206,22 +206,26 @@ void setUpdateNotificationActionHandler(void Function(String action, String vers
   _ensureMethodCallHandler();
 }
 
-/// Starts recording a `.m4a` voice note into Android cache dir.
+/// Returns `true` when native voice note recording is supported on the current platform (Android or Windows).
+bool get isVoiceRecordingSupported => Platform.isAndroid || Platform.isWindows;
+
+/// Starts recording a voice note (`.m4a` on Android, `.wav` on Windows) into the temp/cache dir.
 /// Returns `true` if recording started, `false` if permission denied or unavailable.
-Future<bool> startVoiceRecordingAndroid() async {
-  if (!Platform.isAndroid) return false;
+/// May throw a [PlatformException] with a specific error code (`NO_MIC_DEVICE`, etc.).
+Future<bool> startVoiceRecording() async {
+  if (!isVoiceRecordingSupported) return false;
   return await _channel.invokeMethod<bool>('startVoiceRecording') ?? false;
 }
 
-/// Stops the active voice note recording and returns the `.m4a` file path, or `null` on failure.
-Future<String?> stopVoiceRecordingAndroid() async {
-  if (!Platform.isAndroid) return null;
+/// Stops the active voice note recording and returns the recorded file path, or `null` on failure.
+Future<String?> stopVoiceRecording() async {
+  if (!isVoiceRecordingSupported) return null;
   return await _channel.invokeMethod<String>('stopVoiceRecording');
 }
 
-/// Cancels the active voice note recording and deletes any temporary `.m4a` file.
-Future<void> cancelVoiceRecordingAndroid() async {
-  if (!Platform.isAndroid) return;
+/// Cancels the active voice note recording and deletes any temporary recording file.
+Future<void> cancelVoiceRecording() async {
+  if (!isVoiceRecordingSupported) return;
   try {
     await _channel.invokeMethod<void>('cancelVoiceRecording');
   } catch (_) {}

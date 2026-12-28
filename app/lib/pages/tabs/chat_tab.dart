@@ -231,7 +231,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
 
   Future<void> _cancelVoiceNote() async {
     if (!_isRecording) return;
-    await cancelVoiceRecordingAndroid();
+    await cancelVoiceRecording();
     if (mounted) {
       setState(() => _isRecording = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -241,7 +241,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
   }
 
   Future<void> _toggleVoiceNote(_ChatPeer peer) async {
-    if (!Platform.isAndroid) {
+    if (!isVoiceRecordingSupported) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteUnavailable)));
       }
@@ -256,15 +256,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
     }
     try {
       if (!_isRecording) {
-        final started = await startVoiceRecordingAndroid();
+        final started = await startVoiceRecording();
         if (started && mounted) {
           ModHaptics.selection(ref);
           setState(() => _isRecording = true);
         } else if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteUnavailable)));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNotePermissionDenied)));
         }
       } else {
-        final recordedPath = await stopVoiceRecordingAndroid();
+        final recordedPath = await stopVoiceRecording();
         if (mounted) setState(() => _isRecording = false);
         if (recordedPath != null && await File(recordedPath).exists()) {
           final crossFile = await CrossFileConverters.convertFile(File(recordedPath));
@@ -284,10 +284,20 @@ class _ChatTabState extends State<ChatTab> with Refena {
           await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
         }
       }
-    } catch (_) {
+    } on PlatformException catch (e) {
       if (mounted) {
         setState(() => _isRecording = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteUnavailable)));
+        final msg = switch (e.code) {
+          'NO_MIC_DEVICE' => ModStrings.voiceNoteNoMicrophone,
+          'MIC_PERMISSION_DENIED' => ModStrings.voiceNotePermissionDenied,
+          _ => (e.message != null && e.message!.isNotEmpty) ? ModStrings.voiceNoteRecordFailed(e.message!) : ModStrings.voiceNoteUnavailable,
+        };
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isRecording = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.voiceNoteRecordFailed(e.toString()))));
       }
     }
   }
