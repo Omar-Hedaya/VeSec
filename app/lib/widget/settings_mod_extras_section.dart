@@ -39,7 +39,6 @@ import 'package:localsend_app/widget/settings_guide_card.dart';
 import 'package:localsend_app/widget/theme_accent_carousel.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:refena_flutter/refena_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Modular settings section for VeSec Phases 5, 6, and 7.
 class SettingsModExtrasSection extends StatefulWidget {

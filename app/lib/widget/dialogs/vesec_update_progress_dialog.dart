@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:localsend_app/util/mod_strings.dart';
-import 'package:localsend_app/util/native/android_mod_channel.dart';
+import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -163,7 +163,7 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
       }
 
       if (Platform.isAndroid) {
-        final validApk = await UpdateCheckerHelper.isValidApkFile(downloadedPath);
+        final validApk = await UpdateCheckerHelper.verifyApkIntegrity(downloadedPath);
         if (!validApk) {
           await _deleteTempQuietly(downloadedPath);
           if (mounted) {
@@ -180,16 +180,16 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
           });
         }
 
-        final canInstall = await canRequestPackageInstalls();
+        final canInstall = await canRequestPackageInstallsAndroid();
         if (!canInstall) {
-          await openInstallPermissionSettings();
+          await openInstallPermissionSettingsAndroid();
           if (mounted) {
             setState(() => _error = ModStrings.installPermissionDesc);
           }
           return;
         }
 
-        final launched = await installApk(downloadedPath);
+        final launched = await installApkAndroid(downloadedPath);
         if (launched) {
           if (mounted) {
             setState(() => _done = true);
