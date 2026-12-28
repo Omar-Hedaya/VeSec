@@ -40,8 +40,7 @@ enum HomeTab {
   receive(Icons.wifi),
   send(Icons.send),
   chat(Icons.chat_bubble_outline),
-  settings(Icons.settings)
-  ;
+  settings(Icons.settings);
 
   const HomeTab(this.icon);
 
@@ -488,12 +487,15 @@ class _HomePageState extends State<HomePage> with Refena {
                                       );
                                     }),
                                   ),
-                                  child: NavigationBar(
-                                    selectedIndex: vm.currentTab.index,
-                                    onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
-                                    destinations: HomeTab.values.map((tab) {
-                                      return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
-                                    }).toList(),
+                                  child: MediaQuery.withClampedTextScaling(
+                                    maxScaleFactor: 1.15,
+                                    child: NavigationBar(
+                                      selectedIndex: vm.currentTab.index,
+                                      onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
+                                      destinations: HomeTab.values.map((tab) {
+                                        return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
+                                      }).toList(),
+                                    ),
                                   ),
                                 ),
                               ),

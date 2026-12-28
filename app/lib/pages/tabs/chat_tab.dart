@@ -473,7 +473,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
           final crossFile = await CrossFileConverters.convertFile(File(recordedPath));
           ModHaptics.light(ref);
           if (target == null) {
-            await ref
+            final queued = await ref
                 .notifier(chatProvider)
                 .queueMessage(
                   peerId: peer.id,
@@ -486,7 +486,10 @@ class _ChatTabState extends State<ChatTab> with Refena {
             _scrollToBottom();
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(ModStrings.msgQueuedWaitingPeer), duration: const Duration(seconds: 2)),
+                SnackBar(
+                  content: Text(queued == null ? ModStrings.outboxLimitReached : ModStrings.msgQueuedWaitingPeer),
+                  duration: const Duration(seconds: 2),
+                ),
               );
             }
             return;
@@ -652,7 +655,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
     ModHaptics.light(ref);
 
     if (target == null) {
-      await ref
+      final queued = await ref
           .notifier(chatProvider)
           .queueMessage(
             peerId: peer.id,
@@ -664,7 +667,10 @@ class _ChatTabState extends State<ChatTab> with Refena {
       _scrollToBottom();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ModStrings.msgQueuedWaitingPeer), duration: const Duration(seconds: 2)),
+          SnackBar(
+            content: Text(queued == null ? ModStrings.outboxLimitReached : ModStrings.msgQueuedWaitingPeer),
+            duration: const Duration(seconds: 2),
+          ),
         );
       }
       return;
@@ -711,7 +717,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
     ModHaptics.light(ref);
 
     if (target == null) {
-      await ref
+      final queued = await ref
           .notifier(chatProvider)
           .queueMessage(
             peerId: peer.id,
@@ -724,7 +730,10 @@ class _ChatTabState extends State<ChatTab> with Refena {
       _scrollToBottom();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ModStrings.msgQueuedWaitingPeer), duration: const Duration(seconds: 2)),
+          SnackBar(
+            content: Text(queued == null ? ModStrings.outboxLimitReached : ModStrings.msgQueuedWaitingPeer),
+            duration: const Duration(seconds: 2),
+          ),
         );
       }
       return;

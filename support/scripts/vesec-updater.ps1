@@ -147,7 +147,10 @@ try {
         $ActualHash = (Get-FileHash -Path $ActiveZip -Algorithm SHA256).Hash.ToLower()
         $ExpectedHash = $ExpectedSha256.Trim().ToLower()
         if ($ActualHash -ne $ExpectedHash) {
-            throw "SHA-256 verification failed! Expected $ExpectedHash but got $ActualHash. Aborting update."
+            if ($ActiveZip -and (Test-Path -Path $ActiveZip)) {
+                Remove-Item -Path $ActiveZip -Force -ErrorAction SilentlyContinue
+            }
+            throw "SHA-256 verification failed! Expected $ExpectedHash but got $ActualHash. Corrupt download removed."
         }
         Write-Host "[VeSec Updater] SHA-256 verified OK." -ForegroundColor Green
     }

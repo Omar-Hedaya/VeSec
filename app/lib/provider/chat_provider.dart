@@ -469,8 +469,16 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     return items;
   }
 
+  static const int maxPendingOutboxItems = 100;
+  static const int maxPendingOutboxBytes = 250 * 1024 * 1024; // 250 MB
+
+  int get pendingOutboxTotalBytes {
+    return pendingOutbox.fold<int>(0, (sum, item) => sum + (item.attachmentSize ?? 0));
+  }
+
   /// Adds a message locally with `deliveryStatus: 'queued'` and appends it to the persisted outbox.
-  Future<ChatMessage> queueMessage({
+  /// Returns `null` if the outbox count or byte cap would be exceeded.
+  Future<ChatMessage?> queueMessage({
     required String peerId,
     required String peerAlias,
     required String text,
@@ -480,6 +488,13 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     String? replyToText,
     String? replyToId,
   }) async {
+    final currentOutbox = pendingOutbox;
+    final incomingBytes = attachmentSize ?? 0;
+    final currentBytes = currentOutbox.fold<int>(0, (sum, item) => sum + (item.attachmentSize ?? 0));
+    if (currentOutbox.length >= maxPendingOutboxItems || (currentBytes + incomingBytes) > maxPendingOutboxBytes) {
+      return null;
+    }
+
     final persistedPath = await ChatMediaStorage.persistIfTemporary(
       attachmentPath,
       preferredName: attachmentName,
@@ -504,7 +519,7 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     final updated = Map<String, List<ChatMessage>>.unmodifiable({...state, peerId: updatedThread});
     await _save(updated);
 
-    final outbox = List<PendingOutboxItem>.from(pendingOutbox);
+    final outbox = List<PendingOutboxItem>.from(currentOutbox);
     if (!outbox.any((item) => item.messageId == msgId)) {
       outbox.add(
         PendingOutboxItem(
@@ -523,6 +538,20 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
 
     state = updated;
     return msg;
+  }
+
+  Future<void> clearOutboxForPeer(String peerId) async {
+    final items = getOutboxForPeer(peerId);
+    if (items.isEmpty) return;
+    final ids = items.map((e) => e.messageId).toSet();
+    await _saveOutbox(pendingOutbox.where((item) => item.peerId != peerId).toList());
+    final thread = state[peerId];
+    if (thread != null) {
+      final updatedThread = List<ChatMessage>.unmodifiable(thread.where((m) => !ids.contains(m.id)));
+      final updated = Map<String, List<ChatMessage>>.unmodifiable({...state, peerId: updatedThread});
+      await _save(updated);
+      state = updated;
+    }
   }
 
   Future<void> updateMessageStatus(String peerId, String messageId, String status) async {

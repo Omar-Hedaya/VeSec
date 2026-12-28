@@ -798,4 +798,8 @@ class ModStrings {
   static String get outboxFlushing => _isAr ? 'جارٍ إرسال الرسائل المنتظرة...' : 'Delivering queued messages...';
   static String get queuedBadge => _isAr ? 'بالانتظار' : 'Queued';
   static String get sendFailedBadge => _isAr ? 'فشل الإرسال' : 'Failed';
+  static String get outboxLimitReached => _isAr
+      ? 'تم بلوغ حد قائمة الانتظار (100 عنصر أو 250 ميجابايت) — احذف أو أرسل بعض العناصر أولاً'
+      : 'Outbox limit reached (100 items or 250 MB) — send or cancel queued items first';
+  static String get outboxClearAll => _isAr ? 'إلغاء الكل' : 'Clear all';
 }

@@ -32,7 +32,12 @@ jobs:
         run: rm -rf lib/gen
       - name: Check format (app)
         working-directory: app
-        run: dart format --set-exit-if-changed lib test
+        run: |
+          find lib test -type f -name '*.dart' \
+            ! -name '*.mapper.dart' \
+            ! -name '*.g.dart' \
+            ! -name '*.freezed.dart' \
+            -print0 | xargs -0 dart format --output=none --set-exit-if-changed
 
   test:
     runs-on: ubuntu-latest
