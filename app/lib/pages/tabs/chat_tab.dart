@@ -363,7 +363,9 @@ class _ChatTabState extends State<ChatTab> with Refena {
           VerticalDivider(width: 1, color: Theme.of(context).dividerColor.withValues(alpha: 0.2)),
           Expanded(
             child: selectedPeer == null
-                ? Center(child: Text(ModStrings.noChatDevices, style: const TextStyle(color: Colors.grey)))
+                ? Center(
+                    child: Text(ModStrings.noChatDevices, style: const TextStyle(color: Colors.grey)),
+                  )
                 : _buildConversationView(context, selectedPeer, threads[selectedPeer.id] ?? const [], showBackButton: false),
           ),
         ],
