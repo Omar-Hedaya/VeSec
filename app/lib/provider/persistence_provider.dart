@@ -606,6 +606,32 @@ class PersistenceService {
     await _prefs.setBool(_transferCompleteSound, transferCompleteSound);
   }
 
+  bool isChatMessageSound() {
+    return _prefs.getBool('ls_chat_message_sound') ?? true;
+  }
+
+  Future<void> setChatMessageSound(bool enabled) async {
+    await _prefs.setBool('ls_chat_message_sound', enabled);
+  }
+
+  /// Resets UI, chat style, background, density, gradient, timestamp, font scale,
+  /// and notification sound preferences back to clean defaults WITHOUT touching
+  /// transfer history, chat messages, favorites, or device pairing keys/identity.
+  Future<void> resetUiPreferencesToDefaults() async {
+    await _prefs.remove(_chatBubbleStyleKey);
+    await _prefs.remove(_chatGradientSentKey);
+    await _prefs.remove(_chatBackgroundStyleKey);
+    await _prefs.remove(_chatDensityKey);
+    await _prefs.remove(_timestampFormatKey);
+    await _prefs.remove(_globalUiScaleKey);
+    await _prefs.remove(_scheduledAmoledEnabledKey);
+    await _prefs.remove(_alertToneKey);
+    await _prefs.remove(_incomingRequestSound);
+    await _prefs.remove(_transferCompleteSound);
+    await _prefs.remove('ls_chat_message_sound');
+    vesecChatAppearanceVersion.value++;
+  }
+
   int getMaxConcurrentTransfers() {
     return _prefs.getInt(_maxConcurrentTransfers) ?? 0;
   }

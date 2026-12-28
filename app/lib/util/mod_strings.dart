@@ -197,6 +197,29 @@ class ModStrings {
   static String get copyMessage => _isAr ? 'نسخ' : 'Copy';
   static String get deleteMessage => _isAr ? 'حذف محلياً' : 'Delete locally';
   static String get messageDeleted => _isAr ? 'تم حذف الرسالة محلياً' : 'Message deleted locally';
+  static String get chatSearchHint => _isAr ? 'ابحث في الرسائل والملفات...' : 'Search messages & files...';
+  static String get chatSearchTooltip => _isAr ? 'بحث في المحادثة' : 'Search chat';
+  static String get chatFilterAll => _isAr ? 'الكل' : 'All';
+  static String get chatFilterFiles => _isAr ? 'ملفات' : 'Files';
+  static String get chatFilterLinks => _isAr ? 'روابط' : 'Links';
+  static String get chatFilterVoice => _isAr ? 'ريكوردات' : 'Voice';
+  static String get chatNoMatches => _isAr ? 'لا توجد رسائل مطابقة' : 'No matching messages';
+  static String get peerInfoTitle => _isAr ? 'معلومات الجهاز' : 'Device Info';
+  static String get moreActions => _isAr ? 'خيارات إضافية' : 'More actions';
+  static String get updateStageDownloading => _isAr ? 'جارٍ تنزيل التحديث...' : 'Downloading update...';
+  static String get updateStageVerifying => _isAr ? 'جارٍ التحقق من سلامة الملف...' : 'Verifying SHA-256 checksum...';
+  static String get updateStageInstalling => _isAr ? 'جارٍ فك الضغط وتثبيت التحديث...' : 'Extracting and installing update...';
+  static String get updateStageRelaunching => _isAr ? 'جارٍ إعادة تشغيل التطبيق...' : 'Relaunching VeSec...';
+  static String get updateOpenInBrowser => _isAr ? 'فتح في المتصفح' : 'Open in browser';
+  static String get chatMessageSoundLabel => _isAr ? 'صوت إشعارات الرسائل' : 'Chat message sound';
+  static String get chatMessageSoundSub => _isAr ? 'تشغيل نغمة خفيفة عند وصول رسالة دردشة جديدة' : 'Play a distinct sound for incoming chat messages';
+  static String get transferSoundLabel => _isAr ? 'صوت اكتمال نقل الملفات' : 'Transfer complete sound';
+  static String get transferSoundSub => _isAr ? 'تشغيل نغمة تنبيه عند اكتمال استلام الملفات' : 'Play an alert sound when file transfers finish';
+  static String get resetSettingsTitle => _isAr ? 'إعادة تعيين الإعدادات الافتراضية' : 'Reset settings to defaults';
+  static String get resetSettingsConfirm => _isAr
+      ? 'سيتم إعادة ضبط المظهر، نمط الدردشة، الخلفية، الكثافة، وأصوات الإشعارات للإعدادات الافتراضية دون حذف السجل أو الأجهزة المقترنة.'
+      : 'Resets UI, chat style, theme, background, density, and notification sounds to defaults without wiping history or paired devices.';
+  static String get resetSettingsDone => _isAr ? 'تمت إعادة تعيين الإعدادات الافتراضية' : 'Settings reset to defaults';
   static String get updaterLaunchFailed => _isAr ? 'تعذر تشغيل أداة التحديث' : 'Could not launch updater';
   static String get alwaysTrustDevice => _isAr ? 'الوثوق بهذا الجهاز دائماً' : 'Always trust this device';
   static String get alwaysTrustEnabled => _isAr ? 'تم تفعيل الثقة الدائمة بهذا الجهاز' : 'Device marked as always trusted';

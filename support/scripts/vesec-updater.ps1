@@ -53,14 +53,67 @@ function Get-ProtectedFileState {
     return $State
 }
 
+$ProgressForm = $null
+$StatusLabel = $null
+$ProgressBar = $null
+
+function Show-UpdaterStatus {
+    param([string]$Message, [int]$Percent = -1)
+    Write-Host "[VeSec Updater] $Message" -ForegroundColor Cyan
+    if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
+        $StatusLabel.Text = $Message
+        if ($Percent -ge 0 -and $Percent -le 100) {
+            $ProgressBar.Style = "Continuous"
+            $ProgressBar.Value = $Percent
+        } else {
+            $ProgressBar.Style = "Marquee"
+        }
+        [System.Windows.Forms.Application]::DoEvents()
+    }
+}
+
 try {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+        $ProgressForm = New-Object System.Windows.Forms.Form
+        $ProgressForm.Text = "VeSec Updater"
+        $ProgressForm.Size = New-Object System.Drawing.Size(420, 140)
+        $ProgressForm.StartPosition = "CenterScreen"
+        $ProgressForm.FormBorderStyle = "FixedDialog"
+        $ProgressForm.MaximizeBox = $false
+        $ProgressForm.MinimizeBox = $false
+        $ProgressForm.TopMost = $true
+        $ProgressForm.BackColor = [System.Drawing.Color]::FromArgb(10, 10, 10)
+        $ProgressForm.ForeColor = [System.Drawing.Color]::White
+
+        $StatusLabel = New-Object System.Windows.Forms.Label
+        $StatusLabel.Location = New-Object System.Drawing.Point(18, 18)
+        $StatusLabel.Size = New-Object System.Drawing.Size(375, 28)
+        $StatusLabel.Text = "Preparing VeSec update..."
+        $StatusLabel.ForeColor = [System.Drawing.Color]::White
+        $ProgressForm.Controls.Add($StatusLabel)
+
+        $ProgressBar = New-Object System.Windows.Forms.ProgressBar
+        $ProgressBar.Location = New-Object System.Drawing.Point(18, 56)
+        $ProgressBar.Size = New-Object System.Drawing.Size(370, 22)
+        $ProgressBar.Style = "Marquee"
+        $ProgressForm.Controls.Add($ProgressBar)
+
+        $ProgressForm.Show()
+        [System.Windows.Forms.Application]::DoEvents()
+    }
+    catch {
+        $ProgressForm = $null
+    }
+
     New-Item -ItemType Directory -Path $TempRoot -Force | Out-Null
 
     if ($ZipPath -and (Test-Path -Path $ZipPath)) {
-        Write-Host "[VeSec Updater] Using local release archive: $ZipPath" -ForegroundColor Cyan
+        Show-UpdaterStatus -Message "Using downloaded archive..." -Percent 20
         $ActiveZip = $ZipPath
     } else {
-        Write-Host "[VeSec Updater] Checking latest release at $ApiUrl ..." -ForegroundColor Cyan
+        Show-UpdaterStatus -Message "Checking latest VeSec release..." -Percent 10
         $Headers = @{
             "User-Agent" = "VeSec-Updater"
             "Accept"     = "application/vnd.github+json"
@@ -97,11 +150,11 @@ try {
         if ((Get-Date) -gt $Deadline) {
             throw "Timed out waiting for VeSec / localsend_app to close. Please close the app and re-run this script."
         }
-        Write-Host "[VeSec Updater] Waiting for app to exit ($($Running.Name -join ', '))..." -ForegroundColor Yellow
+        Show-UpdaterStatus -Message "Waiting for VeSec to close..." -Percent 30
         Start-Sleep -Seconds 1
     }
 
-    Write-Host "[VeSec Updater] Extracting archive..." -ForegroundColor Cyan
+    Show-UpdaterStatus -Message "Extracting update package..." -Percent 45
     Expand-Archive -Path $ActiveZip -DestinationPath $ExtractDir -Force
 
     # Handle archives that wrap files inside a single top-level folder
@@ -134,14 +187,14 @@ try {
     $HasBackup = $false
     $ExistingItems = Get-ChildItem -Path $InstallDir -Force -ErrorAction SilentlyContinue
     if ($ExistingItems -and $ExistingItems.Count -gt 0) {
-        Write-Host "[VeSec Updater] Backing up existing files for rollback safety..." -ForegroundColor Cyan
+        Show-UpdaterStatus -Message "Backing up existing files..." -Percent 60
         New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
         Copy-Item -Path (Join-Path $InstallDir "*") -Destination $BackupDir -Recurse -Force
         $HasBackup = $true
     }
 
     try {
-        Write-Host "[VeSec Updater] Applying in-place update to $InstallDir ..." -ForegroundColor Cyan
+        Show-UpdaterStatus -Message "Installing VeSec update..." -Percent 75
         Copy-Item -Path (Join-Path $SourceDir "*") -Destination $InstallDir -Recurse -Force
 
         # Restore any protected local user data files that existed before extraction
@@ -159,7 +212,7 @@ try {
     catch {
         Write-Warning "[VeSec Updater] Update failed: $($_.Exception.Message)"
         if ($HasBackup -and (Test-Path -Path $BackupDir)) {
-            Write-Host "[VeSec Updater] Rolling back previous binaries..." -ForegroundColor Yellow
+            Show-UpdaterStatus -Message "Update failed — rolling back..." -Percent 80
             Copy-Item -Path (Join-Path $BackupDir "*") -Destination $InstallDir -Recurse -Force
             Write-Host "[VeSec Updater] Rollback complete." -ForegroundColor Yellow
         }
@@ -192,16 +245,20 @@ try {
             $ExePath = Join-Path $InstallDir "localsend_app.exe"
         }
         if (Test-Path -Path $ExePath) {
-            Write-Host "[VeSec Updater] Launching $ExePath ..." -ForegroundColor Green
+            Show-UpdaterStatus -Message "Relaunching VeSec..." -Percent 95
             Start-Process -FilePath $ExePath -WorkingDirectory $InstallDir
         } else {
             Write-Warning "[VeSec Updater] Update extracted, but could not find VeSec.exe or localsend_app.exe to relaunch."
         }
     }
 
-    Write-Host "[VeSec Updater] Update complete!" -ForegroundColor Green
+    Show-UpdaterStatus -Message "Update complete!" -Percent 100
 }
 finally {
+    if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
+        $ProgressForm.Close()
+        $ProgressForm.Dispose()
+    }
     if (Test-Path -Path $TempRoot) {
         Remove-Item -Path $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
     }

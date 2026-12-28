@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:localsend_app/widget/dialogs/vesec_update_progress_dialog.dart';
 
 /// Compact dismissible update banner shown when a VeSec release is available.
 /// Displays the new version identifier, a **View Details** changelog dialog,
-/// and an **Update Now** button opening the matched asset URL in the browser.
+/// and an **Update Now** button launching the seamless in-app progress updater.
 class VesecUpdateBanner extends StatefulWidget {
   final UpdateCheckResult update;
   final VoidCallback onDismiss;
@@ -25,27 +25,13 @@ class VesecUpdateBanner extends StatefulWidget {
 
 class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
   bool _opening = false;
-  String? _errorMessage;
 
-  Future<void> _openUpdateUrl() async {
+  Future<void> _startUpdate() async {
     if (_opening) return;
-    setState(() {
-      _opening = true;
-      _errorMessage = null;
-    });
-
-    final targetUrl = widget.update.assetDownloadUrl ?? widget.update.releaseUrl;
+    setState(() => _opening = true);
     try {
       unawaited(cancelUpdateNotification());
-      final opened = await launchUrl(Uri.parse(targetUrl), mode: LaunchMode.externalApplication);
-      if (!mounted) return;
-      if (!opened) {
-        setState(() => _errorMessage = ModStrings.updateDownloadFailed);
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _errorMessage = ModStrings.updateDownloadFailed);
-      }
+      await VesecUpdateProgressDialog.start(context, widget.update);
     } finally {
       if (mounted) {
         setState(() => _opening = false);
@@ -56,7 +42,6 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
   Future<void> _showDetailsDialog() async {
     final versionLabel = widget.update.displayVersionLabel;
     final notes = widget.update.releaseNotes.trim();
-    final targetUrl = widget.update.assetDownloadUrl ?? widget.update.releaseUrl;
 
     await showDialog<void>(
       context: context,
@@ -92,16 +77,9 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
           FilledButton.icon(
             onPressed: () async {
               Navigator.of(dialogCtx).pop();
-              unawaited(cancelUpdateNotification());
-              try {
-                await launchUrl(Uri.parse(targetUrl), mode: LaunchMode.externalApplication);
-              } catch (_) {
-                if (mounted) {
-                  setState(() => _errorMessage = ModStrings.updateDownloadFailed);
-                }
-              }
+              await _startUpdate();
             },
-            icon: const Icon(Icons.open_in_new, size: 16),
+            icon: const Icon(Icons.download_outlined, size: 16),
             label: Text(ModStrings.updateNow),
           ),
         ],
@@ -112,7 +90,6 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hasError = _errorMessage != null;
     final versionLabel = widget.update.displayVersionLabel;
 
     return Material(
@@ -124,7 +101,7 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
           color: isDark ? const Color(0xFF0A0A0A) : Theme.of(context).colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: hasError ? Colors.redAccent.withValues(alpha: 0.45) : const Color(0xFF00E5FF).withValues(alpha: 0.35),
+            color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
           ),
         ),
         child: Column(
@@ -133,15 +110,11 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
           children: [
             Row(
               children: [
-                Icon(
-                  hasError ? Icons.error_outline : Icons.system_update_outlined,
-                  size: 18,
-                  color: hasError ? Colors.redAccent : const Color(0xFF00E5FF),
-                ),
+                const Icon(Icons.system_update_outlined, size: 18, color: Color(0xFF00E5FF)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    hasError ? _errorMessage! : ModStrings.updateAvailable(versionLabel),
+                    ModStrings.updateAvailable(versionLabel),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
@@ -172,9 +145,9 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
                   child: Text(ModStrings.viewDetails),
                 ),
                 FilledButton.tonal(
-                  onPressed: _opening ? null : _openUpdateUrl,
+                  onPressed: _opening ? null : _startUpdate,
                   style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                  child: Text(hasError ? ModStrings.retry : ModStrings.updateNow),
+                  child: Text(ModStrings.updateNow),
                 ),
               ],
             ),

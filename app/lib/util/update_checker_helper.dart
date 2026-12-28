@@ -340,6 +340,7 @@ class UpdateCheckerHelper {
     String url, {
     required String fileName,
     void Function(double progress)? onProgress,
+    void Function(int received, int total)? onBytesProgress,
     bool Function()? isCancelled,
   }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
@@ -374,6 +375,9 @@ class UpdateCheckerHelper {
           if (onProgress != null) {
             onProgress(total > 0 ? (received / total).clamp(0.0, 1.0) : -1);
           }
+          if (onBytesProgress != null) {
+            onBytesProgress(received, total);
+          }
         }
         await sink.flush();
       } finally {
@@ -404,6 +408,7 @@ class UpdateCheckerHelper {
   static Future<String?> downloadApk(
     String url, {
     void Function(double progress)? onProgress,
+    void Function(int received, int total)? onBytesProgress,
     bool Function()? isCancelled,
   }) async {
     await cleanupDownloadedApks();
@@ -411,6 +416,7 @@ class UpdateCheckerHelper {
       url,
       fileName: 'vesec_update.apk',
       onProgress: onProgress,
+      onBytesProgress: onBytesProgress,
       isCancelled: isCancelled,
     );
   }
@@ -419,12 +425,14 @@ class UpdateCheckerHelper {
   static Future<String?> downloadWindowsUpdateZip(
     String url, {
     void Function(double progress)? onProgress,
+    void Function(int received, int total)? onBytesProgress,
     bool Function()? isCancelled,
   }) async {
     return downloadFile(
       url,
       fileName: 'vesec_update_win.zip',
       onProgress: onProgress,
+      onBytesProgress: onBytesProgress,
       isCancelled: isCancelled,
     );
   }

@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -200,6 +202,9 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     });
     await _save(updated);
     state = updated;
+    if (!isMe && _persistence.isChatMessageSound()) {
+      unawaited(SystemSound.play(SystemSoundType.click));
+    }
   }
 
   /// Records or reconciles a completed incoming/outgoing file transfer inside the peer's chat thread.

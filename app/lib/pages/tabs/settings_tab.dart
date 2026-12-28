@@ -10,6 +10,7 @@ import 'package:localsend_app/pages/changelog_page.dart';
 import 'package:localsend_app/pages/settings/network_interfaces_page.dart';
 import 'package:localsend_app/pages/tabs/settings_tab_controller.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
 import 'package:localsend_app/provider/version_provider.dart';
@@ -910,6 +911,42 @@ class SettingsTab extends StatelessWidget {
             Text(
               'VeSec • Omar Hedaya ${DateTime.now().year} ©',
               textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.redAccent,
+                  side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.45)),
+                ),
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (dCtx) => AlertDialog(
+                      title: Text(ModStrings.resetSettingsTitle),
+                      content: Text(ModStrings.resetSettingsConfirm),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: Text(ModStrings.cancel)),
+                        FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                          onPressed: () => Navigator.of(dCtx).pop(true),
+                          child: Text(ModStrings.resetSettingsTitle),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true) {
+                    await ref.read(persistenceProvider).resetUiPreferencesToDefaults();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(ModStrings.resetSettingsDone)),
+                      );
+                    }
+                  }
+                },
+                icon: const Icon(Icons.restore, size: 18),
+                label: Text(ModStrings.resetSettingsTitle),
+              ),
             ),
             Center(
               child: TextButton.icon(

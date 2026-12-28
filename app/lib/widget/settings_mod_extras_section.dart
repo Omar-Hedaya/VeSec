@@ -33,6 +33,7 @@ import 'package:localsend_app/widget/dialogs/session_inspector_dialog.dart';
 import 'package:localsend_app/widget/dialogs/shortcuts_cheat_sheet_dialog.dart';
 import 'package:localsend_app/widget/dialogs/storage_breakdown_dialog.dart';
 import 'package:localsend_app/widget/dialogs/transfer_dashboard_dialog.dart';
+import 'package:localsend_app/widget/dialogs/vesec_update_progress_dialog.dart';
 import 'package:localsend_app/widget/mesh_topology_view.dart';
 import 'package:localsend_app/widget/settings_guide_card.dart';
 import 'package:localsend_app/widget/theme_accent_carousel.dart';
@@ -96,8 +97,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
         return;
     }
 
-    final url = result.assetDownloadUrl ?? result.releaseUrl;
-    final versionLabel = result.latestVersion.startsWith('rolling') ? result.latestVersion : 'v${result.latestVersion}';
+    final versionLabel = result.displayVersionLabel;
 
     await showDialog<void>(
       context: context,
@@ -105,16 +105,16 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
         title: Text(ModStrings.updateAvailable(versionLabel)),
         content: Directionality(
           textDirection: TextDirection.ltr,
-          child: Text('${result.currentVersion} → ${result.latestVersion}'),
+          child: Text('${result.currentVersion} → $versionLabel'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing)),
           FilledButton.icon(
             onPressed: () async {
               Navigator.of(dCtx).pop();
-              await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+              await VesecUpdateProgressDialog.start(context, result);
             },
-            icon: const Icon(Icons.open_in_browser, size: 18),
+            icon: const Icon(Icons.download_outlined, size: 18),
             label: Text(ModStrings.updateNow),
           ),
         ],
@@ -787,9 +787,11 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                     );
                     if (ok == true) {
                       await AutoBackupHelper.backupNow(persistence);
+                      await persistence.resetUiPreferencesToDefaults();
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.resetDone)));
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.resetSettingsDone)));
                       }
+                      if (mounted) setState(() {});
                     }
                   },
                 ),
@@ -1192,6 +1194,27 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                     if (context.mounted && dest.isNotEmpty) {
                       await DuplicateScannerDialog.open(context, dest);
                     }
+                  },
+                ),
+                // Distinct Notification Sounds: Chat Messages vs. File Transfers
+                SwitchListTile(
+                  secondary: const Icon(Icons.chat_bubble_outline),
+                  title: Text(ModStrings.chatMessageSoundLabel),
+                  subtitle: Text(ModStrings.chatMessageSoundSub),
+                  value: persistence.isChatMessageSound(),
+                  onChanged: (val) async {
+                    await persistence.setChatMessageSound(val);
+                    if (mounted) setState(() {});
+                  },
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.notifications_active_outlined),
+                  title: Text(ModStrings.transferSoundLabel),
+                  subtitle: Text(ModStrings.transferSoundSub),
+                  value: persistence.isTransferCompleteSound(),
+                  onChanged: (val) async {
+                    await persistence.setTransferCompleteSound(val);
+                    if (mounted) setState(() {});
                   },
                 ),
                 // Phase 27: Alert Tone Selector
