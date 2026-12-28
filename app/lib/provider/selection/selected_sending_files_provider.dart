@@ -25,10 +25,14 @@ const _uuid = Uuid();
 /// Manages files selected for sending.
 /// Will stay alive even after a session has been completed to send the same files to another device.
 final selectedSendingFilesProvider = ReduxProvider<SelectedSendingFilesNotifier, List<CrossFile>>((ref) {
-  return SelectedSendingFilesNotifier();
+  return SelectedSendingFilesNotifier(ref);
 });
 
 class SelectedSendingFilesNotifier extends ReduxNotifier<List<CrossFile>> {
+  final Ref _ref;
+
+  SelectedSendingFilesNotifier(this._ref);
+
   @override
   List<CrossFile> init() => [];
 }
@@ -156,7 +160,7 @@ class AddDirectoryAction extends AsyncReduxAction<SelectedSendingFilesNotifier, 
 
   @override
   Future<List<CrossFile>> reduce() async {
-    if (ref.read(settingsProvider).autoZipFolders) {
+    if (notifier._ref.read(settingsProvider).autoZipFolders) {
       _logger.info('Auto-zipping directory $directoryPath');
       final zipped = await zipDirectoryToTempFile(directoryPath);
       if (zipped != null) {

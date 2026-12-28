@@ -543,7 +543,7 @@ class ReceiveController {
       ModHaptics.medium(server.ref);
       if (settings.receiveOnceMode && !hasError) {
         Future.delayed(const Duration(seconds: 2), () {
-          unawaited(server.stopServer());
+          unawaited(server.ref.notifier(serverProvider).stopServer());
         });
       }
       // Only auto-close fully successful sessions: a failed file may still be

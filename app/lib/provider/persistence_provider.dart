@@ -1202,8 +1202,8 @@ class PersistenceService {
   bool isTipDismissed(String tipKey) => (_prefs.getStringList(_dismissedTipsKey) ?? const []).contains(tipKey);
 
   Future<void> dismissTip(String tipKey) async {
-    final set = {...(_prefs.getStringList(_dismissedTipsKey) ?? const []), tipKey};
-    await _prefs.setStringList(_dismissedTipsKey, set.toList());
+    final set = <String>{...(_prefs.getStringList(_dismissedTipsKey) ?? const []), tipKey};
+    await _prefs.setStringList(_dismissedTipsKey, List<String>.from(set));
   }
 
   // Phase 19-21 Preferences
