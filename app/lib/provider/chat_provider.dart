@@ -32,6 +32,9 @@ class ChatMessage {
   final bool isSpoiler;
   final bool isDeleted;
 
+  /// `'sent'` | `'queued'` | `'sending'` | `'failed'`
+  final String deliveryStatus;
+
   const ChatMessage({
     required this.id,
     required this.peerId,
@@ -49,6 +52,7 @@ class ChatMessage {
     this.isEdited = false,
     this.isSpoiler = false,
     this.isDeleted = false,
+    this.deliveryStatus = 'sent',
   });
 
   ChatMessage copyWith({
@@ -60,6 +64,7 @@ class ChatMessage {
     bool? isEdited,
     bool? isSpoiler,
     bool? isDeleted,
+    String? deliveryStatus,
   }) => ChatMessage(
     id: id,
     peerId: peerId,
@@ -77,6 +82,7 @@ class ChatMessage {
     isEdited: isEdited ?? this.isEdited,
     isSpoiler: isSpoiler ?? this.isSpoiler,
     isDeleted: isDeleted ?? this.isDeleted,
+    deliveryStatus: deliveryStatus ?? this.deliveryStatus,
   );
 
   Map<String, dynamic> toJson() => {
@@ -96,6 +102,7 @@ class ChatMessage {
     'isEdited': isEdited,
     'isSpoiler': isSpoiler,
     'isDeleted': isDeleted,
+    'deliveryStatus': deliveryStatus,
   };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -115,6 +122,68 @@ class ChatMessage {
     isEdited: json['isEdited'] as bool? ?? false,
     isSpoiler: json['isSpoiler'] as bool? ?? false,
     isDeleted: json['isDeleted'] as bool? ?? false,
+    deliveryStatus: json['deliveryStatus'] as String? ?? 'sent',
+  );
+}
+
+/// Persisted offline outbox entry waiting for a peer to come back online on the LAN.
+class PendingOutboxItem {
+  final String messageId;
+  final String peerId;
+  final String peerAlias;
+  final String text;
+  final String? attachmentName;
+  final String? attachmentPath;
+  final int? attachmentSize;
+  final int createdAtMs;
+  final int retryCount;
+
+  const PendingOutboxItem({
+    required this.messageId,
+    required this.peerId,
+    required this.peerAlias,
+    required this.text,
+    this.attachmentName,
+    this.attachmentPath,
+    this.attachmentSize,
+    required this.createdAtMs,
+    this.retryCount = 0,
+  });
+
+  PendingOutboxItem copyWith({int? retryCount}) => PendingOutboxItem(
+    messageId: messageId,
+    peerId: peerId,
+    peerAlias: peerAlias,
+    text: text,
+    attachmentName: attachmentName,
+    attachmentPath: attachmentPath,
+    attachmentSize: attachmentSize,
+    createdAtMs: createdAtMs,
+    retryCount: retryCount ?? this.retryCount,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'messageId': messageId,
+    'peerId': peerId,
+    'peerAlias': peerAlias,
+    'text': text,
+    'attachmentName': attachmentName,
+    'attachmentPath': attachmentPath,
+    'attachmentSize': attachmentSize,
+    'createdAtMs': createdAtMs,
+    'retryCount': retryCount,
+  };
+
+  factory PendingOutboxItem.fromJson(Map<String, dynamic> json) => PendingOutboxItem(
+    messageId: json['messageId'] as String,
+    peerId: json['peerId'] as String,
+    peerAlias: json['peerAlias'] as String,
+    text: json['text'] as String? ?? '',
+    attachmentName: json['attachmentName'] as String?,
+    attachmentPath: json['attachmentPath'] as String?,
+    attachmentSize: json['attachmentSize'] as int?,
+    createdAtMs: json['createdAtMs'] as int? ?? 0,
+    retryCount: json['retryCount'] as int? ?? 0,
   );
 }
 
@@ -373,7 +442,116 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     final unmodifiable = Map<String, List<ChatMessage>>.unmodifiable(updated);
     await _save(unmodifiable);
     await _persistence.setChatUnreadCount(peerId, 0);
+    await _saveOutbox(pendingOutbox.where((item) => item.peerId != peerId).toList());
     state = unmodifiable;
+  }
+
+  /// Reads all persisted offline outbox items waiting for peers to reconnect.
+  List<PendingOutboxItem> get pendingOutbox {
+    final raw = _persistence.getPendingOutboxJson();
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<Map<String, dynamic>>().map(PendingOutboxItem.fromJson).toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  int pendingCountForPeer(String peerId) {
+    return pendingOutbox.where((item) => item.peerId == peerId).length;
+  }
+
+  List<PendingOutboxItem> getOutboxForPeer(String peerId) {
+    final items = pendingOutbox.where((item) => item.peerId == peerId).toList();
+    items.sort((a, b) => a.createdAtMs.compareTo(b.createdAtMs));
+    return items;
+  }
+
+  /// Adds a message locally with `deliveryStatus: 'queued'` and appends it to the persisted outbox.
+  Future<ChatMessage> queueMessage({
+    required String peerId,
+    required String peerAlias,
+    required String text,
+    String? attachmentName,
+    String? attachmentPath,
+    int? attachmentSize,
+    String? replyToText,
+    String? replyToId,
+  }) async {
+    final persistedPath = await ChatMediaStorage.persistIfTemporary(
+      attachmentPath,
+      preferredName: attachmentName,
+    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final msgId = _uuid.v4();
+    final msg = ChatMessage(
+      id: msgId,
+      peerId: peerId,
+      peerAlias: peerAlias,
+      isMe: true,
+      text: text,
+      timestampMs: nowMs,
+      attachmentName: attachmentName,
+      attachmentPath: persistedPath,
+      attachmentSize: attachmentSize,
+      replyToText: replyToText,
+      replyToId: replyToId,
+      deliveryStatus: 'queued',
+    );
+    final updatedThread = List<ChatMessage>.unmodifiable([...(state[peerId] ?? const []), msg]);
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({...state, peerId: updatedThread});
+    await _save(updated);
+
+    final outbox = List<PendingOutboxItem>.from(pendingOutbox);
+    if (!outbox.any((item) => item.messageId == msgId)) {
+      outbox.add(
+        PendingOutboxItem(
+          messageId: msgId,
+          peerId: peerId,
+          peerAlias: peerAlias,
+          text: text,
+          attachmentName: attachmentName,
+          attachmentPath: persistedPath,
+          attachmentSize: attachmentSize,
+          createdAtMs: nowMs,
+        ),
+      );
+      await _saveOutbox(outbox);
+    }
+
+    state = updated;
+    return msg;
+  }
+
+  Future<void> updateMessageStatus(String peerId, String messageId, String status) async {
+    final thread = state[peerId];
+    if (thread == null) return;
+    final updatedThread = List<ChatMessage>.unmodifiable(
+      thread.map((m) => m.id == messageId ? m.copyWith(deliveryStatus: status) : m),
+    );
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({...state, peerId: updatedThread});
+    await _save(updated);
+    state = updated;
+  }
+
+  Future<void> removeOutboxItem(String messageId, {bool deleteMessageFromThread = false, String? peerId}) async {
+    final remaining = pendingOutbox.where((item) => item.messageId != messageId).toList();
+    await _saveOutbox(remaining);
+    if (deleteMessageFromThread && peerId != null) {
+      await deleteMessage(peerId, messageId);
+    }
+  }
+
+  Future<void> incrementOutboxRetry(String messageId) async {
+    final updated = pendingOutbox.map((item) => item.messageId == messageId ? item.copyWith(retryCount: item.retryCount + 1) : item).toList();
+    await _saveOutbox(updated);
+  }
+
+  Future<void> _saveOutbox(List<PendingOutboxItem> items) async {
+    final encoded = jsonEncode(items.map((e) => e.toJson()).toList());
+    await _persistence.setPendingOutboxJson(encoded);
   }
 
   Future<void> _save(Map<String, List<ChatMessage>> threads) async {

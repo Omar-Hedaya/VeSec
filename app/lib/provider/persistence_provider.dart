@@ -1443,6 +1443,24 @@ class PersistenceService {
     await _prefs.setStringList('ls_always_trusted_peer_ids', list);
   }
 
+  bool isSettingsSectionExpanded(String sectionKey, {bool defaultValue = true}) => _prefs.getBool('ls_settings_expanded_$sectionKey') ?? defaultValue;
+
+  Future<void> setSettingsSectionExpanded(String sectionKey, bool expanded) async {
+    await _prefs.setBool('ls_settings_expanded_$sectionKey', expanded);
+  }
+
+  bool isQuickSendToolsExpanded() => _prefs.getBool('ls_quick_send_tools_expanded_v1') ?? false;
+
+  Future<void> setQuickSendToolsExpanded(bool expanded) async {
+    await _prefs.setBool('ls_quick_send_tools_expanded_v1', expanded);
+  }
+
+  String? getPendingOutboxJson() => _prefs.getString('ls_chat_pending_outbox_v1');
+
+  Future<void> setPendingOutboxJson(String json) async {
+    await _prefs.setString('ls_chat_pending_outbox_v1', json);
+  }
+
   Future<void> clear() async {
     await _prefs.clear();
   }

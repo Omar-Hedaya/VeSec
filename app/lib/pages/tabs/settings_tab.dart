@@ -62,6 +62,8 @@ class SettingsTab extends StatelessWidget {
             const SizedBox(height: 30),
             _SettingsSection(
               title: t.settingsTab.general.title,
+              sectionKey: 'general',
+              defaultExpanded: true,
               children: [
                 _SettingsEntry(
                   label: t.settingsTab.general.brightness,
@@ -261,6 +263,8 @@ class SettingsTab extends StatelessWidget {
             ),
             _SettingsSection(
               title: t.settingsTab.receive.title,
+              sectionKey: 'receive',
+              defaultExpanded: true,
               children: [
                 _BooleanEntry(
                   label: t.settingsTab.receive.quickSave,
@@ -503,6 +507,8 @@ class SettingsTab extends StatelessWidget {
             ),
             _SettingsSection(
               title: t.settingsTab.send.title,
+              sectionKey: 'send',
+              defaultExpanded: false,
               children: [
                 _BooleanEntry(
                   label: ModStrings.stripExifMetadata,
@@ -591,6 +597,8 @@ class SettingsTab extends StatelessWidget {
             ),
             _SettingsSection(
               title: t.settingsTab.network.title,
+              sectionKey: 'network',
+              defaultExpanded: false,
               children: [
                 _BooleanEntry(
                   label: ModStrings.forceIpv4,
@@ -832,6 +840,8 @@ class SettingsTab extends StatelessWidget {
             const SettingsModExtrasSection(),
             _SettingsSection(
               title: t.settingsTab.other.title,
+              sectionKey: 'other',
+              defaultExpanded: false,
               padding: const EdgeInsets.only(bottom: 0),
               children: [
                 _ButtonEntry(
@@ -1118,32 +1128,95 @@ class _ButtonEntry extends StatelessWidget {
   }
 }
 
-class _SettingsSection extends StatelessWidget {
+class _SettingsSection extends StatefulWidget {
   final String title;
+  final String? sectionKey;
+  final bool defaultExpanded;
   final List<Widget> children;
   final EdgeInsets padding;
 
   const _SettingsSection({
     required this.title,
     required this.children,
-    this.padding = const EdgeInsets.only(bottom: 15),
+    this.sectionKey,
+    this.defaultExpanded = true,
+    this.padding = const EdgeInsets.only(bottom: 12),
   });
 
   @override
+  State<_SettingsSection> createState() => _SettingsSectionState();
+}
+
+class _SettingsSectionState extends State<_SettingsSection> with Refena {
+  late bool _expanded;
+
+  @override
+  void initState() {
+    super.initState();
+    final key = widget.sectionKey;
+    if (key != null) {
+      _expanded = ref.read(persistenceProvider).isSettingsSectionExpanded(key, defaultValue: widget.defaultExpanded);
+    } else {
+      _expanded = widget.defaultExpanded;
+    }
+  }
+
+  void _toggle() {
+    final next = !_expanded;
+    setState(() => _expanded = next);
+    final key = widget.sectionKey;
+    if (key != null) {
+      // ignore: discarded_futures
+      ref.read(persistenceProvider).setSettingsSectionExpanded(key, next);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: padding,
+      padding: widget.padding,
       child: Card(
-        child: Padding(
-          padding: const EdgeInsets.only(left: 15, right: 15, top: 15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 10),
-              ...children,
-            ],
-          ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InkWell(
+              onTap: _toggle,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(Icons.keyboard_arrow_down, color: colors.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: _expanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 15, right: 15, bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: widget.children,
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
+          ],
         ),
       ),
     );

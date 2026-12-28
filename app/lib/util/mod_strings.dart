@@ -787,4 +787,15 @@ class ModStrings {
   static String get subExtractZipFile => _isAr ? 'اختيار ملف ZIP وفك ضغطه في مجلد مجاور' : 'Pick a ZIP archive and extract it now';
   static String get subCheckRecentDuplicate => _isAr ? 'مقارنة آخر ملف مستلم بسجل آخر 24 ساعة' : 'Check latest entry against last 24h history';
   static String get subPanicStopAll => _isAr ? 'إيقاف فوري للخادم والمراقبة والتنبيهات المؤقتة' : 'Immediately stop watch folder and snooze';
+
+  // Quick-send tools & offline chat outbox
+  static String get quickSendTools => _isAr ? 'أدوات الإرسال السريعة' : 'Quick-send tools';
+  static String get msgQueuedWaitingPeer =>
+      _isAr ? 'في الانتظار — سيتم الإرسال تلقائياً عند اتصال الجهاز' : 'Queued — will send automatically when peer reconnects';
+  static String pendingOutboxCount(int n) => _isAr ? '$n بالانتظار' : '$n pending';
+  static String get retryPendingNow => _isAr ? 'إرسال الآن' : 'Send now';
+  static String get cancelPending => _isAr ? 'إلغاء الانتظار' : 'Cancel queued';
+  static String get outboxFlushing => _isAr ? 'جارٍ إرسال الرسائل المنتظرة...' : 'Delivering queued messages...';
+  static String get queuedBadge => _isAr ? 'بالانتظار' : 'Queued';
+  static String get sendFailedBadge => _isAr ? 'فشل الإرسال' : 'Failed';
 }

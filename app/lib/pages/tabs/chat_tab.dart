@@ -78,6 +78,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
   final _searchController = TextEditingController();
   final _composerController = TextEditingController();
   final _scrollController = ScrollController();
+  final _flushingPeers = <String>{};
 
   void _onScrollChanged() {
     if (!_scrollController.hasClients) return;
@@ -85,6 +86,55 @@ class _ChatTabState extends State<ChatTab> with Refena {
     final shouldShow = distFromBottom > 160;
     if (shouldShow != _showJumpToLatest && mounted) {
       setState(() => _showJumpToLatest = shouldShow);
+    }
+  }
+
+  Future<void> _flushOutboxForPeer(String peerId, Device target) async {
+    if (_flushingPeers.contains(peerId)) return;
+    final chatNotifier = ref.notifier(chatProvider);
+    final items = chatNotifier.getOutboxForPeer(peerId);
+    if (items.isEmpty) return;
+
+    _flushingPeers.add(peerId);
+    try {
+      for (final item in items) {
+        if (!mounted) break;
+        await chatNotifier.updateMessageStatus(peerId, item.messageId, 'sending');
+        try {
+          if (item.attachmentPath != null && item.attachmentPath!.isNotEmpty) {
+            final f = File(item.attachmentPath!);
+            if (!await f.exists()) {
+              await chatNotifier.updateMessageStatus(peerId, item.messageId, 'failed');
+              await chatNotifier.removeOutboxItem(item.messageId);
+              continue;
+            }
+            final crossFile = await CrossFileConverters.convertFile(f);
+            await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
+          } else if (item.text.isNotEmpty) {
+            final encoded = utf8.encode('$chatMessagePrefix${item.text}');
+            final msgFile = CrossFile(
+              name: 'message.txt',
+              fileType: ls.FileType.text,
+              size: encoded.length,
+              thumbnail: null,
+              asset: null,
+              path: null,
+              bytes: encoded,
+              lastModified: null,
+              lastAccessed: null,
+            );
+            await ref.notifier(sendProvider).startSession(target: target, files: [msgFile], background: true);
+          }
+          await chatNotifier.updateMessageStatus(peerId, item.messageId, 'sent');
+          await chatNotifier.removeOutboxItem(item.messageId);
+        } catch (_) {
+          await chatNotifier.incrementOutboxRetry(item.messageId);
+          await chatNotifier.updateMessageStatus(peerId, item.messageId, 'failed');
+          break;
+        }
+      }
+    } finally {
+      _flushingPeers.remove(peerId);
     }
   }
 
@@ -285,6 +335,25 @@ class _ChatTabState extends State<ChatTab> with Refena {
                       icon: const Icon(Icons.copy_outlined),
                       label: Text(ModStrings.copyMessage),
                     ),
+                  if (msg.deliveryStatus == 'queued' || msg.deliveryStatus == 'failed') ...[
+                    if (peer.onlineDevice != null)
+                      TextButton.icon(
+                        onPressed: () async {
+                          Navigator.of(sheetCtx).pop();
+                          await _flushOutboxForPeer(peer.id, peer.onlineDevice!);
+                        },
+                        icon: const Icon(Icons.send, size: 18),
+                        label: Text(ModStrings.retryPendingNow),
+                      ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        Navigator.of(sheetCtx).pop();
+                        await ref.notifier(chatProvider).removeOutboxItem(msg.id, deleteMessageFromThread: true, peerId: peer.id);
+                      },
+                      icon: const Icon(Icons.cancel_schedule_send_outlined, size: 18),
+                      label: Text(ModStrings.cancelPending),
+                    ),
+                  ],
                   if (!msg.isDeleted)
                     TextButton.icon(
                       onPressed: () async {
@@ -386,12 +455,6 @@ class _ChatTabState extends State<ChatTab> with Refena {
       return;
     }
     final target = peer.onlineDevice;
-    if (target == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.deviceOfflineCannotChat)));
-      }
-      return;
-    }
     try {
       if (!_isRecording) {
         final started = await startVoiceRecording();
@@ -409,6 +472,25 @@ class _ChatTabState extends State<ChatTab> with Refena {
         if (recordedPath != null && await File(recordedPath).exists()) {
           final crossFile = await CrossFileConverters.convertFile(File(recordedPath));
           ModHaptics.light(ref);
+          if (target == null) {
+            await ref
+                .notifier(chatProvider)
+                .queueMessage(
+                  peerId: peer.id,
+                  peerAlias: peer.alias,
+                  text: '',
+                  attachmentName: crossFile.name,
+                  attachmentPath: crossFile.path,
+                  attachmentSize: crossFile.size,
+                );
+            _scrollToBottom();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(ModStrings.msgQueuedWaitingPeer), duration: const Duration(seconds: 2)),
+              );
+            }
+            return;
+          }
           await ref
               .notifier(chatProvider)
               .addMessage(
@@ -561,15 +643,6 @@ class _ChatTabState extends State<ChatTab> with Refena {
     if (text.isEmpty) return;
 
     final target = peer.onlineDevice;
-    if (target == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ModStrings.deviceOfflineCannotChat)),
-        );
-      }
-      return;
-    }
-
     final replyMsg = _replyingTo;
     final replySnippet = replyMsg == null ? null : (replyMsg.text.isNotEmpty ? replyMsg.text : (replyMsg.attachmentName ?? ''));
     _composerController.clear();
@@ -577,6 +650,25 @@ class _ChatTabState extends State<ChatTab> with Refena {
       setState(() => _replyingTo = null);
     }
     ModHaptics.light(ref);
+
+    if (target == null) {
+      await ref
+          .notifier(chatProvider)
+          .queueMessage(
+            peerId: peer.id,
+            peerAlias: peer.alias,
+            text: text,
+            replyToText: replySnippet,
+            replyToId: replyMsg?.id,
+          );
+      _scrollToBottom();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ModStrings.msgQueuedWaitingPeer), duration: const Duration(seconds: 2)),
+        );
+      }
+      return;
+    }
 
     await ref
         .notifier(chatProvider)
@@ -608,15 +700,6 @@ class _ChatTabState extends State<ChatTab> with Refena {
 
   Future<void> _sendAttachment(_ChatPeer peer) async {
     final target = peer.onlineDevice;
-    if (target == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ModStrings.deviceOfflineCannotChat)),
-        );
-      }
-      return;
-    }
-
     final result = await FilePicker.pickFiles();
     if (result == null || result.files.isEmpty) return;
 
@@ -626,6 +709,26 @@ class _ChatTabState extends State<ChatTab> with Refena {
 
     final crossFile = await CrossFileConverters.convertFile(File(filePath));
     ModHaptics.light(ref);
+
+    if (target == null) {
+      await ref
+          .notifier(chatProvider)
+          .queueMessage(
+            peerId: peer.id,
+            peerAlias: peer.alias,
+            text: '',
+            attachmentName: crossFile.name,
+            attachmentPath: crossFile.path,
+            attachmentSize: crossFile.size,
+          );
+      _scrollToBottom();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ModStrings.msgQueuedWaitingPeer), duration: const Duration(seconds: 2)),
+        );
+      }
+      return;
+    }
 
     await ref
         .notifier(chatProvider)
@@ -672,6 +775,18 @@ class _ChatTabState extends State<ChatTab> with Refena {
     final onlineDevices = context.watch(nearbyDevicesProvider).devices.values;
     final favorites = context.watch(favoritesProvider);
     final peers = _buildPeerList(threads, onlineDevices, favorites);
+
+    final chatNotifier = ref.notifier(chatProvider);
+    for (final peer in peers) {
+      final dev = peer.onlineDevice;
+      if (dev != null && !_flushingPeers.contains(peer.id) && chatNotifier.pendingCountForPeer(peer.id) > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            unawaited(_flushOutboxForPeer(peer.id, dev));
+          }
+        });
+      }
+    }
 
     final activePeer = _activePeerId == null
         ? null
@@ -1005,9 +1120,29 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                    Text(
-                                      isOnline ? ModStrings.onlineLabel : ModStrings.offlineLabel,
-                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: isOnline ? Colors.green : Colors.grey),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          isOnline ? ModStrings.onlineLabel : ModStrings.offlineLabel,
+                                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: isOnline ? Colors.green : Colors.grey),
+                                        ),
+                                        if (ref.notifier(chatProvider).pendingCountForPeer(peer.id) > 0) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: Colors.amber.withValues(alpha: 0.2),
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
+                                            ),
+                                            child: Text(
+                                              ModStrings.pendingOutboxCount(ref.notifier(chatProvider).pendingCountForPeer(peer.id)),
+                                              style: const TextStyle(color: Colors.amber, fontSize: 10, fontWeight: FontWeight.w700),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -1631,7 +1766,21 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                             ),
                                                             if (msg.isMe) ...[
                                                               const SizedBox(width: 4),
-                                                              if (isOnline)
+                                                              if (msg.deliveryStatus == 'failed') ...[
+                                                                const Icon(Icons.error_outline, size: 12, color: Colors.redAccent),
+                                                                const SizedBox(width: 2),
+                                                                Text(
+                                                                  ModStrings.sendFailedBadge,
+                                                                  style: const TextStyle(color: Colors.redAccent, fontSize: 10),
+                                                                ),
+                                                              ] else if (msg.deliveryStatus == 'queued' || msg.deliveryStatus == 'sending') ...[
+                                                                const Icon(Icons.schedule, size: 12, color: Colors.amber),
+                                                                const SizedBox(width: 2),
+                                                                Text(
+                                                                  ModStrings.queuedBadge,
+                                                                  style: const TextStyle(color: Colors.amber, fontSize: 10),
+                                                                ),
+                                                              ] else if (isOnline)
                                                                 MessageStatusTicks(isDelivered: true, isRead: true)
                                                               else
                                                                 const OfflineQueueIndicator(),

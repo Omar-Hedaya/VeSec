@@ -42,14 +42,23 @@ class SendTabModBar extends StatefulWidget {
 class _SendTabModBarState extends State<SendTabModBar> with Refena {
   bool _vpnActive = false;
   bool _mergingPdf = false;
+  bool _toolsExpanded = false;
 
   @override
   void initState() {
     super.initState();
+    _toolsExpanded = ref.read(persistenceProvider).isQuickSendToolsExpanded();
     // ignore: discarded_futures
     VpnDetectorHelper.isVpnActive().then((active) {
       if (mounted && active) setState(() => _vpnActive = true);
     });
+  }
+
+  void _toggleTools() {
+    final next = !_toolsExpanded;
+    setState(() => _toolsExpanded = next);
+    // ignore: discarded_futures
+    ref.read(persistenceProvider).setQuickSendToolsExpanded(next);
   }
 
   static const _imageExts = {'.jpg', '.jpeg', '.png', '.webp'};
@@ -185,101 +194,143 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                 ],
               ),
             ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              ActionChip(
-                avatar: const Icon(Icons.screenshot_outlined, size: 16),
-                label: Text(ModStrings.sendLastScreenshot),
-                onPressed: _sendLastScreenshot,
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.tune, size: 16),
-                label: Text(ModStrings.sendPresets),
-                onPressed: () async => SendPresetsDialog.open(context, persistence),
-              ),
-              if (selectedImageCount >= 2)
-                ActionChip(
-                  avatar: _mergingPdf
-                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.picture_as_pdf_outlined, size: 16),
-                  label: Text('${ModStrings.mergeAsPdf} ($selectedImageCount)'),
-                  onPressed: _mergingPdf ? null : () async => _mergeSelectedImagesToPdf(selectedFiles),
+          Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InkWell(
+                  onTap: _toggleTools,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(
+                      children: [
+                        Icon(Icons.bolt_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            ModStrings.quickSendTools,
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        AnimatedRotation(
+                          turns: _toolsExpanded ? 0.5 : 0.0,
+                          duration: const Duration(milliseconds: 200),
+                          child: const Icon(Icons.keyboard_arrow_down, size: 20),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              if (Platform.isAndroid || Platform.isIOS)
-                ActionChip(
-                  avatar: const Icon(Icons.camera_alt_outlined, size: 16),
-                  label: Text(ModStrings.directCameraSnap),
-                  onPressed: _snapCameraPhoto,
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: _toolsExpanded
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              ActionChip(
+                                avatar: const Icon(Icons.screenshot_outlined, size: 16),
+                                label: Text(ModStrings.sendLastScreenshot),
+                                onPressed: _sendLastScreenshot,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.tune, size: 16),
+                                label: Text(ModStrings.sendPresets),
+                                onPressed: () async => SendPresetsDialog.open(context, persistence),
+                              ),
+                              if (selectedImageCount >= 2)
+                                ActionChip(
+                                  avatar: _mergingPdf
+                                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                      : const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                                  label: Text('${ModStrings.mergeAsPdf} ($selectedImageCount)'),
+                                  onPressed: _mergingPdf ? null : () async => _mergeSelectedImagesToPdf(selectedFiles),
+                                ),
+                              if (Platform.isAndroid || Platform.isIOS)
+                                ActionChip(
+                                  avatar: const Icon(Icons.camera_alt_outlined, size: 16),
+                                  label: Text(ModStrings.directCameraSnap),
+                                  onPressed: _snapCameraPhoto,
+                                ),
+                              ActionChip(
+                                avatar: const Icon(Icons.wifi_tethering, size: 16),
+                                label: Text(ModStrings.createLocalNetwork),
+                                onPressed: () async => HotspotQrDialog.open(context, persistence),
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.edit_note, size: 16),
+                                label: Text(ModStrings.scratchpadTitle),
+                                onPressed: _openScratchpad,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.contact_page_outlined, size: 16),
+                                label: Text(ModStrings.shareVcard),
+                                onPressed: _shareVcard,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.bookmarks_outlined, size: 16),
+                                label: Text(ModStrings.savedLinks),
+                                onPressed: () async => BookmarksDialog.open(context, persistence),
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.qr_code_2, size: 16),
+                                label: Text(ModStrings.favoritesQrTitle),
+                                onPressed: () async => FavoritesQrDialog.open(context, favorites),
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.link, size: 16),
+                                label: Text(ModStrings.batchUrlSender),
+                                onPressed: _openBatchUrls,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.lan_outlined, size: 16),
+                                label: Text(ModStrings.quickConnect),
+                                onPressed: () async {
+                                  await QuickConnectDialog.open(context, persistence);
+                                },
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.schedule_send_outlined, size: 16),
+                                label: Text(ModStrings.scheduleSend),
+                                onPressed: () async => ScheduledSendDialog.open(context),
+                              ),
+                              if (selectedFiles.length > 1)
+                                ActionChip(
+                                  avatar: const Icon(Icons.drive_file_rename_outline, size: 16),
+                                  label: Text(ModStrings.batchRename),
+                                  onPressed: () async {
+                                    final prefix = await BatchRenameDialog.open(context, selectedFiles);
+                                    if (prefix != null && context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.renameApplied)));
+                                    }
+                                  },
+                                ),
+                              ActionChip(
+                                avatar: const Icon(Icons.group_outlined, size: 16),
+                                label: Text(ModStrings.deviceGroups),
+                                onPressed: () async {
+                                  await DeviceGroupsDialog.open(context, persistence: persistence, favorites: favorites);
+                                },
+                              ),
+                              if (pinned.length < 4)
+                                ActionChip(
+                                  avatar: const Icon(Icons.push_pin_outlined, size: 16),
+                                  label: Text(ModStrings.pinFile),
+                                  onPressed: _pinNewFile,
+                                ),
+                            ],
+                          ),
+                        )
+                      : const SizedBox(width: double.infinity),
                 ),
-              ActionChip(
-                avatar: const Icon(Icons.wifi_tethering, size: 16),
-                label: Text(ModStrings.createLocalNetwork),
-                onPressed: () async => HotspotQrDialog.open(context, persistence),
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.edit_note, size: 16),
-                label: Text(ModStrings.scratchpadTitle),
-                onPressed: _openScratchpad,
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.contact_page_outlined, size: 16),
-                label: Text(ModStrings.shareVcard),
-                onPressed: _shareVcard,
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.bookmarks_outlined, size: 16),
-                label: Text(ModStrings.savedLinks),
-                onPressed: () async => BookmarksDialog.open(context, persistence),
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.qr_code_2, size: 16),
-                label: Text(ModStrings.favoritesQrTitle),
-                onPressed: () async => FavoritesQrDialog.open(context, favorites),
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.link, size: 16),
-                label: Text(ModStrings.batchUrlSender),
-                onPressed: _openBatchUrls,
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.lan_outlined, size: 16),
-                label: Text(ModStrings.quickConnect),
-                onPressed: () async {
-                  await QuickConnectDialog.open(context, persistence);
-                },
-              ),
-              ActionChip(
-                avatar: const Icon(Icons.schedule_send_outlined, size: 16),
-                label: Text(ModStrings.scheduleSend),
-                onPressed: () async => ScheduledSendDialog.open(context),
-              ),
-              if (selectedFiles.length > 1)
-                ActionChip(
-                  avatar: const Icon(Icons.drive_file_rename_outline, size: 16),
-                  label: Text(ModStrings.batchRename),
-                  onPressed: () async {
-                    final prefix = await BatchRenameDialog.open(context, selectedFiles);
-                    if (prefix != null && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.renameApplied)));
-                    }
-                  },
-                ),
-              ActionChip(
-                avatar: const Icon(Icons.group_outlined, size: 16),
-                label: Text(ModStrings.deviceGroups),
-                onPressed: () async {
-                  await DeviceGroupsDialog.open(context, persistence: persistence, favorites: favorites);
-                },
-              ),
-              if (pinned.length < 4)
-                ActionChip(
-                  avatar: const Icon(Icons.push_pin_outlined, size: 16),
-                  label: Text(ModStrings.pinFile),
-                  onPressed: _pinNewFile,
-                ),
-            ],
+              ],
+            ),
           ),
           if (pinned.isNotEmpty) ...[
             const SizedBox(height: 8),
