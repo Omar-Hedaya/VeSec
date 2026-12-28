@@ -64,6 +64,7 @@ class SettingsTab extends StatelessWidget {
               children: [
                 _SettingsEntry(
                   label: t.settingsTab.general.brightness,
+                  description: ModStrings.descBrightness,
                   child: CustomDropdownButton<ThemeMode>(
                     value: vm.settings.theme,
                     items: vm.themeModes.map((theme) {
@@ -78,6 +79,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: t.settingsTab.general.color,
+                  description: ModStrings.descColor,
                   child: CustomDropdownButton<ColorMode>(
                     value: vm.settings.colorMode,
                     items: vm.colorModes.map((colorMode) {
@@ -92,6 +94,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _ButtonEntry(
                   label: t.settingsTab.general.language,
+                  description: ModStrings.descLanguage,
                   buttonLabel: vm.settings.locale?.getLocaleName() ?? t.settingsTab.general.languageOptions.system,
                   onTap: () => vm.onTapLanguage(context),
                 ),
@@ -99,7 +102,7 @@ class SettingsTab extends StatelessWidget {
                   _BooleanEntry(
                     label: t.settingsTab.general.alwaysOnTop,
                     value: checkPlatformIsNotWaylandDesktop() && vm.settings.alwaysOnTop,
-                    description: checkPlatformIsNotWaylandDesktop() ? null : t.settingsTab.general.alwaysOnTopUnavailable,
+                    description: checkPlatformIsNotWaylandDesktop() ? ModStrings.descAlwaysOnTop : t.settingsTab.general.alwaysOnTopUnavailable,
                     onChanged: checkPlatformIsNotWaylandDesktop()
                         ? (b) async {
                             await ref.notifier(settingsProvider).setAlwaysOnTop(b);
@@ -113,6 +116,7 @@ class SettingsTab extends StatelessWidget {
                       label: defaultTargetPlatform == TargetPlatform.windows
                           ? t.settingsTab.general.saveWindowPlacementWindows
                           : t.settingsTab.general.saveWindowPlacement,
+                      description: ModStrings.descSaveWindowPlacement,
                       value: vm.settings.saveWindowPlacement,
                       onChanged: (b) async {
                         await ref.notifier(settingsProvider).setSaveWindowPlacement(b);
@@ -121,6 +125,7 @@ class SettingsTab extends StatelessWidget {
                   if (checkPlatformHasTray()) ...[
                     _BooleanEntry(
                       label: t.settingsTab.general.minimizeToTray,
+                      description: ModStrings.descMinimizeToTray,
                       value: vm.settings.minimizeToTray,
                       onChanged: (b) async {
                         await ref.notifier(settingsProvider).setMinimizeToTray(b);
@@ -130,6 +135,7 @@ class SettingsTab extends StatelessWidget {
                   if (checkPlatformIsDesktop()) ...[
                     _BooleanEntry(
                       label: t.settingsTab.general.launchAtStartup,
+                      description: ModStrings.descLaunchAtStartup,
                       value: vm.autoStart,
                       onChanged: (_) => vm.onToggleAutoStart(context),
                     ),
@@ -142,6 +148,7 @@ class SettingsTab extends StatelessWidget {
                         duration: const Duration(milliseconds: 500),
                         child: _BooleanEntry(
                           label: t.settingsTab.general.launchMinimized,
+                          description: ModStrings.descLaunchMinimized,
                           value: vm.autoStartLaunchHidden,
                           onChanged: (_) => vm.onToggleAutoStartLaunchHidden(context),
                         ),
@@ -151,6 +158,7 @@ class SettingsTab extends StatelessWidget {
                   if (vm.advanced && checkPlatform([TargetPlatform.windows])) ...[
                     _BooleanEntry(
                       label: t.settingsTab.general.showInContextMenu,
+                      description: ModStrings.descShowInContextMenu,
                       value: vm.showInContextMenu,
                       onChanged: (_) => vm.onToggleShowInContextMenu(context),
                     ),
@@ -166,6 +174,7 @@ class SettingsTab extends StatelessWidget {
                 ],
                 _BooleanEntry(
                   label: t.settingsTab.general.animations,
+                  description: ModStrings.descAnimations,
                   value: vm.settings.enableAnimations,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setEnableAnimations(b);
@@ -173,6 +182,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.enableHaptics,
+                  description: ModStrings.descHaptics,
                   value: vm.settings.enableHaptics,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setEnableHaptics(b);
@@ -180,6 +190,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.fontFamily,
+                  description: ModStrings.descFontFamily,
                   child: CustomDropdownButton<String>(
                     value: vm.settings.arabicFontFamily,
                     items: ModStrings.arabicFontFamilies.map((font) {
@@ -200,6 +211,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.defaultStartTab,
+                  description: ModStrings.descDefaultStartTab,
                   child: CustomDropdownButton<String>(
                     value: vm.settings.defaultStartTab,
                     items: [
@@ -214,18 +226,31 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.backupAndRestore,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  description: ModStrings.descBackupRestore,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 4,
+                    runSpacing: 4,
                     children: [
                       TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         onPressed: () async => exportSettingsBackup(context, ref),
-                        icon: const Icon(Icons.upload_file, size: 18),
-                        label: Text(ModStrings.exportLabel),
+                        icon: const Icon(Icons.upload_file, size: 16),
+                        label: Text(ModStrings.exportLabel, overflow: TextOverflow.ellipsis),
                       ),
                       TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         onPressed: () async => importSettingsBackup(context, ref),
-                        icon: const Icon(Icons.download, size: 18),
-                        label: Text(ModStrings.importLabel),
+                        icon: const Icon(Icons.download, size: 16),
+                        label: Text(ModStrings.importLabel, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                   ),
@@ -238,6 +263,7 @@ class SettingsTab extends StatelessWidget {
               children: [
                 _BooleanEntry(
                   label: t.settingsTab.receive.quickSave,
+                  description: ModStrings.descQuickSave,
                   value: vm.settings.quickSave,
                   onChanged: (b) async {
                     final old = vm.settings.quickSave;
@@ -252,6 +278,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: t.settingsTab.receive.quickSaveFromFavorites,
+                  description: ModStrings.descQuickSaveFavorites,
                   value: vm.settings.quickSaveFromFavorites,
                   onChanged: (b) async {
                     final old = vm.settings.quickSaveFromFavorites;
@@ -266,6 +293,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: t.settingsTab.receive.requirePin,
+                  description: ModStrings.descRequirePin,
                   value: vm.settings.receivePin != null,
                   onChanged: (b) async {
                     final currentPIN = vm.settings.receivePin;
@@ -293,6 +321,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.sortFilesIntoSubfolders,
+                  description: ModStrings.descSortSubfolders,
                   value: vm.settings.sortFilesByType,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setSortFilesByType(b);
@@ -300,6 +329,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.warnBeforeAutoAcceptApk,
+                  description: ModStrings.descWarnAutoAcceptApk,
                   value: vm.settings.warnBeforeAutoAcceptApk,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setWarnBeforeAutoAcceptApk(b);
@@ -307,6 +337,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.incomingRequestSound,
+                  description: ModStrings.descIncomingSound,
                   child: CustomDropdownButton<bool>(
                     value: vm.settings.incomingRequestSound,
                     items: [
@@ -320,6 +351,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.transferCompleteSound,
+                  description: ModStrings.descCompleteSound,
                   child: CustomDropdownButton<bool>(
                     value: vm.settings.transferCompleteSound,
                     items: [
@@ -333,6 +365,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.autoCopyTextFavorites,
+                  description: ModStrings.descAutoCopyText,
                   value: vm.settings.autoCopyTextFromFavorites,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setAutoCopyTextFromFavorites(b);
@@ -340,6 +373,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.autoOpenUrlsFavorites,
+                  description: ModStrings.descAutoOpenUrls,
                   value: vm.settings.autoOpenUrlsFromFavorites,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setAutoOpenUrlsFromFavorites(b);
@@ -347,6 +381,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.notificationPrivacyMode,
+                  description: ModStrings.descNotificationPrivacy,
                   value: vm.settings.notificationPrivacyMode,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setNotificationPrivacyMode(b);
@@ -354,6 +389,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.duplicateFilesStrategy,
+                  description: ModStrings.descDuplicateStrategy,
                   child: CustomDropdownButton<String>(
                     value: vm.settings.duplicateConflictStrategy,
                     items: [
@@ -369,6 +405,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.autoStopServer,
+                  description: ModStrings.descAutoStopServer,
                   child: CustomDropdownButton<int>(
                     value: vm.settings.autoStopServerMinutes,
                     items: [
@@ -383,6 +420,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.receiveOnceMode,
+                  description: ModStrings.descReceiveOnce,
                   value: vm.settings.receiveOnceMode,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setReceiveOnceMode(b);
@@ -391,6 +429,7 @@ class SettingsTab extends StatelessWidget {
                 if (checkPlatformWithFileSystem())
                   _SettingsEntry(
                     label: t.settingsTab.receive.destination,
+                    description: ModStrings.descDestination,
                     child: TextButton(
                       style: TextButton.styleFrom(
                         backgroundColor: Theme.of(context).inputDecorationTheme.fillColor,
@@ -423,6 +462,7 @@ class SettingsTab extends StatelessWidget {
                 if (checkPlatformWithGallery())
                   _BooleanEntry(
                     label: t.settingsTab.receive.saveToGallery,
+                    description: ModStrings.descSaveToGallery,
                     value: vm.settings.saveToGallery,
                     onChanged: (b) async {
                       await ref.notifier(settingsProvider).setSaveToGallery(b);
@@ -430,6 +470,7 @@ class SettingsTab extends StatelessWidget {
                   ),
                 _BooleanEntry(
                   label: t.settingsTab.receive.autoFinish,
+                  description: ModStrings.descAutoFinish,
                   value: vm.settings.autoFinish,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setAutoFinish(b);
@@ -437,6 +478,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: t.settingsTab.receive.saveToHistory,
+                  description: ModStrings.descSaveToHistory,
                   value: vm.settings.saveToHistory,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setSaveToHistory(b);
@@ -445,6 +487,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced)
                   _BooleanEntry(
                     label: t.settingsTab.receive.verifyChecksums,
+                    description: ModStrings.descVerifyChecksums,
                     value: vm.settings.verifyChecksums,
                     onChanged: (b) async {
                       await ref.notifier(settingsProvider).setVerifyChecksums(b);
@@ -462,6 +505,7 @@ class SettingsTab extends StatelessWidget {
               children: [
                 _BooleanEntry(
                   label: ModStrings.stripExifMetadata,
+                  description: ModStrings.descStripExif,
                   value: vm.settings.stripExifMetadata,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setStripExifMetadata(b);
@@ -469,6 +513,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.convertHeicWebpToJpg,
+                  description: ModStrings.descConvertImages,
                   value: vm.settings.convertModernImagesToJpg,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setConvertModernImagesToJpg(b);
@@ -476,6 +521,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.autoZipFolders,
+                  description: ModStrings.descAutoZip,
                   value: vm.settings.autoZipFolders,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setAutoZipFolders(b);
@@ -483,6 +529,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.maxConcurrentTransfers,
+                  description: ModStrings.descMaxConcurrent,
                   child: CustomDropdownButton<int>(
                     value: vm.settings.maxConcurrentTransfers,
                     items: [
@@ -498,6 +545,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _BooleanEntry(
                   label: ModStrings.skipChecksumForLargeFiles,
+                  description: ModStrings.descSkipChecksumLarge,
                   value: vm.settings.skipChecksumForLargeFiles,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setSkipChecksumForLargeFiles(b);
@@ -505,6 +553,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: ModStrings.maxTransferSpeed,
+                  description: ModStrings.descMaxSpeed,
                   child: CustomDropdownButton<int>(
                     value: vm.settings.maxTransferSpeedMbps,
                     items: [
@@ -522,6 +571,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced) ...[
                   _BooleanEntry(
                     label: t.settingsTab.send.shareViaLinkAutoAccept,
+                    description: ModStrings.descShareLinkAutoAccept,
                     value: vm.settings.shareViaLinkAutoAccept,
                     onChanged: (b) async {
                       await ref.notifier(settingsProvider).setShareViaLinkAutoAccept(b);
@@ -529,6 +579,7 @@ class SettingsTab extends StatelessWidget {
                   ),
                   _BooleanEntry(
                     label: t.settingsTab.send.createChecksums,
+                    description: ModStrings.descCreateChecksums,
                     value: vm.settings.createChecksums,
                     onChanged: (b) async {
                       await ref.notifier(settingsProvider).setCreateChecksums(b);
@@ -542,6 +593,7 @@ class SettingsTab extends StatelessWidget {
               children: [
                 _BooleanEntry(
                   label: ModStrings.forceIpv4,
+                  description: ModStrings.descForceIpv4,
                   value: vm.settings.forceIpv4,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setForceIpv4(b);
@@ -565,6 +617,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: '${t.settingsTab.network.server}${vm.serverState == null ? ' (${t.general.offline})' : ''}',
+                  description: ModStrings.descServerControls,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: Theme.of(context).inputDecorationTheme.fillColor,
@@ -605,6 +658,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _SettingsEntry(
                   label: t.settingsTab.network.alias,
+                  description: ModStrings.descAlias,
                   child: TextFieldWithActions(
                     name: t.settingsTab.network.alias,
                     controller: vm.aliasController,
@@ -652,6 +706,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced)
                   _SettingsEntry(
                     label: t.settingsTab.network.deviceType,
+                    description: ModStrings.descDeviceType,
                     child: CustomDropdownButton<DeviceType>(
                       value: vm.deviceInfo.deviceType,
                       items: DeviceType.values.map((type) {
@@ -669,6 +724,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced)
                   _SettingsEntry(
                     label: t.settingsTab.network.deviceModel,
+                    description: ModStrings.descDeviceModel,
                     child: TextFieldTv(
                       name: t.settingsTab.network.deviceModel,
                       controller: vm.deviceModelController,
@@ -680,6 +736,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced)
                   _SettingsEntry(
                     label: t.settingsTab.network.port,
+                    description: ModStrings.descPort,
                     child: TextFieldTv(
                       name: t.settingsTab.network.port,
                       controller: vm.portController,
@@ -694,6 +751,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced)
                   _ButtonEntry(
                     label: t.settingsTab.network.network,
+                    description: ModStrings.descNetworkFilter,
                     buttonLabel: switch (vm.settings.networkWhitelist != null || vm.settings.networkBlacklist != null) {
                       true => t.settingsTab.network.networkOptions.filtered,
                       false => t.settingsTab.network.networkOptions.all,
@@ -705,6 +763,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced)
                   _SettingsEntry(
                     label: t.settingsTab.network.discoveryTimeout,
+                    description: ModStrings.descDiscoveryTimeout,
                     child: TextFieldTv(
                       name: t.settingsTab.network.discoveryTimeout,
                       controller: vm.timeoutController,
@@ -719,6 +778,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced)
                   _BooleanEntry(
                     label: t.settingsTab.network.encryption,
+                    description: ModStrings.descEncryption,
                     value: vm.settings.https,
                     onChanged: (b) async {
                       final old = vm.settings.https;
@@ -731,6 +791,7 @@ class SettingsTab extends StatelessWidget {
                 if (vm.advanced)
                   _SettingsEntry(
                     label: t.settingsTab.network.multicastGroup,
+                    description: ModStrings.descMulticastGroup,
                     child: TextFieldTv(
                       name: t.settingsTab.network.multicastGroup,
                       controller: vm.multicastController,
@@ -774,6 +835,7 @@ class SettingsTab extends StatelessWidget {
               children: [
                 _ButtonEntry(
                   label: t.aboutPage.title,
+                  description: ModStrings.descAbout,
                   buttonLabel: t.general.open,
                   onTap: () async {
                     await context.push(() => const AboutPage());
@@ -781,6 +843,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _ButtonEntry(
                   label: t.settingsTab.other.support,
+                  description: ModStrings.descSupport,
                   buttonLabel: t.settingsTab.other.donate,
                   onTap: () async {
                     await context.push(() => const DonationPage());
@@ -788,6 +851,7 @@ class SettingsTab extends StatelessWidget {
                 ),
                 _ButtonEntry(
                   label: t.settingsTab.other.privacyPolicy,
+                  description: ModStrings.descPrivacyPolicy,
                   buttonLabel: t.general.open,
                   onTap: () async {
                     await launchUrl(
@@ -799,6 +863,7 @@ class SettingsTab extends StatelessWidget {
                 if (checkPlatform([TargetPlatform.iOS, TargetPlatform.macOS]))
                   _ButtonEntry(
                     label: t.settingsTab.other.termsOfUse,
+                    description: ModStrings.descTermsOfUse,
                     buttonLabel: t.general.open,
                     onTap: () async {
                       await launchUrl(
@@ -975,11 +1040,13 @@ class _BooleanEntry extends StatelessWidget {
 class _ButtonEntry extends StatelessWidget {
   final String label;
   final String buttonLabel;
+  final String? description;
   final void Function() onTap;
 
   const _ButtonEntry({
     required this.label,
     required this.buttonLabel,
+    this.description,
     required this.onTap,
   });
 
@@ -987,6 +1054,7 @@ class _ButtonEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SettingsEntry(
       label: label,
+      description: description,
       child: TextButton(
         style: TextButton.styleFrom(
           backgroundColor: Theme.of(context).inputDecorationTheme.fillColor,
@@ -1107,6 +1175,7 @@ class _BatteryOptimizationEntryState extends State<_BatteryOptimizationEntry> wi
   Widget build(BuildContext context) {
     return _SettingsEntry(
       label: ModStrings.ignoreBatteryOptimization,
+      description: ModStrings.descBatteryOpt,
       child: TextButton.icon(
         onPressed: () async {
           await requestIgnoreBatteryOptimizations();
