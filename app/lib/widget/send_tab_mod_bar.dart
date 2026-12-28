@@ -22,6 +22,7 @@ import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scratchpad_dialog.dart';
 import 'package:localsend_app/widget/dialogs/send_presets_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
+import 'package:localsend_app/widget/quick_tip_banner.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
@@ -161,6 +162,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          QuickTipBanner(tipKey: 'send', message: ModStrings.tipSend),
           if (_vpnActive)
             Container(
               width: double.infinity,

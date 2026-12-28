@@ -398,4 +398,19 @@ class ModStrings {
   static String get usbTetheringFastPath => _isAr ? 'فحص مسار USB السريع' : 'Check USB tethering fast-path';
   static String get usbInterfaceDetected => _isAr ? 'تم اكتشاف اتصال USB/سلكي سريع' : 'Fast USB/wired interface detected';
   static String get usbInterfaceNotDetected => _isAr ? 'لا يوجد اتصال USB/سلكي نشط' : 'No active USB/wired interface';
+
+  // Phase 18: Move-After-Send, Reset with Backup, Waveform Bubble, Skip Empty Folders, Auto-Sleep, Quick Tips
+  static String get moveInsteadOfCopy => _isAr ? 'نقل بدلاً من النسخ (حذف المصدر بعد التأكد)' : 'Move instead of copy (delete after send)';
+  static String get moveInsteadOfCopyDesc =>
+      _isAr ? 'حذف الملف الأصلي فقط بعد تأكيد استلامه بالكامل' : 'Delete source only after verified delivery';
+  static String get skipEmptyFolders => _isAr ? 'تخطي المجلدات الفارغة عند الإرسال' : 'Skip empty folders on send';
+  static String get autoSleepAfterTransfer => _isAr ? 'إطفاء الشاشة تلقائياً بعد انتهاء النقل' : 'Auto-sleep screen after transfer';
+  static String get resetWithBackup => _isAr ? 'إعادة الضبط (مع نسخة احتياطية)' : 'Reset to defaults (with backup)';
+  static String get resetWithBackupTitle => _isAr ? 'إعادة ضبط الإعدادات؟' : 'Reset settings to defaults?';
+  static String get resetWithBackupBody =>
+      _isAr ? 'سيتم حفظ نسخة احتياطية JSON تلقائياً قبل إعادة ضبط الإعدادات.' : 'A JSON backup will be saved automatically before resetting.';
+  static String get resetDone => _isAr ? 'تمت إعادة ضبط الإعدادات وحفظ النسخة الاحتياطية' : 'Settings reset after saving backup';
+  static String get tipSend => _isAr ? 'نصيحة: اضغط Ctrl+K لفتح لوحة الأوامر السريعة' : 'Tip: Press Ctrl+K to open the quick command palette';
+  static String get tipChat => _isAr ? 'نصيحة: اضغط على أي رسالة لنسخها أو رابط لمعاينته' : 'Tip: Tap any message to copy or URL to preview safely';
+  static String get tipHistory => _isAr ? 'نصيحة: اضغط مطولاً أو استخدم أيقونة الدرع لفحص SHA-256' : 'Tip: Use the shield icon to verify SHA-256 / MD5';
 }

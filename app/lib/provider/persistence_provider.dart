@@ -174,6 +174,10 @@ const _amoledAntiBurnInKey = 'ls_amoled_anti_burn_in_v1';
 const _sendPresetsJsonKey = 'ls_send_presets_json_v1';
 const _antiSpamCooldownEnabledKey = 'ls_anti_spam_cooldown_v1';
 const _respectGitignoreKey = 'ls_respect_gitignore_v1';
+const _moveInsteadOfCopyKey = 'ls_move_instead_of_copy_v1';
+const _skipEmptyFoldersKey = 'ls_skip_empty_folders_v1';
+const _autoSleepAfterTransferKey = 'ls_auto_sleep_after_transfer_v1';
+const _dismissedTipsKey = 'ls_dismissed_tips_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -1154,6 +1158,26 @@ class PersistenceService {
   bool isRespectGitignore() => _prefs.getBool(_respectGitignoreKey) ?? true;
 
   Future<void> setRespectGitignore(bool value) async => _prefs.setBool(_respectGitignoreKey, value);
+
+  // Phase 18 Preferences
+  bool isMoveInsteadOfCopy() => _prefs.getBool(_moveInsteadOfCopyKey) ?? false;
+
+  Future<void> setMoveInsteadOfCopy(bool value) async => _prefs.setBool(_moveInsteadOfCopyKey, value);
+
+  bool isSkipEmptyFolders() => _prefs.getBool(_skipEmptyFoldersKey) ?? true;
+
+  Future<void> setSkipEmptyFolders(bool value) async => _prefs.setBool(_skipEmptyFoldersKey, value);
+
+  bool isAutoSleepAfterTransfer() => _prefs.getBool(_autoSleepAfterTransferKey) ?? false;
+
+  Future<void> setAutoSleepAfterTransfer(bool value) async => _prefs.setBool(_autoSleepAfterTransferKey, value);
+
+  bool isTipDismissed(String tipKey) => (_prefs.getStringList(_dismissedTipsKey) ?? const []).contains(tipKey);
+
+  Future<void> dismissTip(String tipKey) async {
+    final set = {...(_prefs.getStringList(_dismissedTipsKey) ?? const []), tipKey};
+    await _prefs.setStringList(_dismissedTipsKey, set.toList());
+  }
 
   Future<void> clear() async {
     await _prefs.clear();

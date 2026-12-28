@@ -590,6 +590,63 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
               },
             ),
+            const Divider(height: 1),
+            // Phase 18: Move Instead of Copy
+            SwitchListTile(
+              secondary: const Icon(Icons.drive_file_move_outlined),
+              title: Text(ModStrings.moveInsteadOfCopy),
+              subtitle: Text(ModStrings.moveInsteadOfCopyDesc),
+              value: persistence.isMoveInsteadOfCopy(),
+              onChanged: (val) async {
+                await persistence.setMoveInsteadOfCopy(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 18: Skip Empty Folders
+            SwitchListTile(
+              secondary: const Icon(Icons.folder_off_outlined),
+              title: Text(ModStrings.skipEmptyFolders),
+              value: persistence.isSkipEmptyFolders(),
+              onChanged: (val) async {
+                await persistence.setSkipEmptyFolders(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 18: Auto-Sleep Screen After Transfer
+            SwitchListTile(
+              secondary: const Icon(Icons.screen_lock_portrait_outlined),
+              title: Text(ModStrings.autoSleepAfterTransfer),
+              value: persistence.isAutoSleepAfterTransfer(),
+              onChanged: (val) async {
+                await persistence.setAutoSleepAfterTransfer(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 18: Reset to Defaults (with Auto-Backup)
+            ListTile(
+              leading: const Icon(Icons.restore, color: Colors.orange),
+              title: Text(ModStrings.resetWithBackup),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (dCtx) => AlertDialog(
+                    title: Text(ModStrings.resetWithBackupTitle),
+                    content: Text(ModStrings.resetWithBackupBody),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: Text(ModStrings.keepGoing)),
+                      FilledButton(onPressed: () => Navigator.of(dCtx).pop(true), child: Text(ModStrings.resetDefault)),
+                    ],
+                  ),
+                );
+                if (ok == true) {
+                  await AutoBackupHelper.backupNow(persistence);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.resetDone)));
+                  }
+                }
+              },
+            ),
             // Phase 17: Live Arabic Font Preview Card
             ArabicFontPreviewCard(fontFamily: persistence.getArabicFontFamily()),
           ],

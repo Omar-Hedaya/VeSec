@@ -19,7 +19,9 @@ import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
 import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
+import 'package:localsend_app/widget/quick_tip_banner.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
+import 'package:localsend_app/widget/waveform_audio_bubble.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/model/file_type.dart' as ls;
 import 'package:localsend_isolates/util/file_size_helper.dart';
@@ -524,34 +526,39 @@ class _ChatTabState extends State<ChatTab> with Refena {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (msg.attachmentName != null)
-                              InkWell(
-                                onTap: msg.attachmentPath == null
-                                    ? null
-                                    : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
-                                child: Padding(
-                                  padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        _isVoiceAttachment(msg.attachmentName) ? Icons.play_circle_outline : Icons.attach_file,
-                                        size: _isVoiceAttachment(msg.attachmentName) ? 22 : 16,
+                              _isVoiceAttachment(msg.attachmentName)
+                                  ? Padding(
+                                      padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                      child: WaveformAudioBubble(
+                                        label: msg.attachmentName!,
+                                        onPlay: msg.attachmentPath == null
+                                            ? null
+                                            : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
                                       ),
-                                      const SizedBox(width: 6),
-                                      Flexible(
-                                        child: Text(
-                                          _isVoiceAttachment(msg.attachmentName)
-                                              ? '${ModStrings.voiceNote} • ${msg.attachmentSize?.asReadableFileSize ?? ''}'
-                                              : (msg.attachmentSize != null
+                                    )
+                                  : InkWell(
+                                      onTap: msg.attachmentPath == null
+                                          ? null
+                                          : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
+                                      child: Padding(
+                                        padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(Icons.attach_file, size: 16),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: Text(
+                                                msg.attachmentSize != null
                                                     ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
-                                                    : msg.attachmentName!),
-                                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                    : msg.attachmentName!,
+                                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                                    ),
                             if (msg.text.isNotEmpty)
                               BidiAutoText(
                                 msg.text,
