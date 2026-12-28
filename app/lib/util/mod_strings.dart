@@ -335,6 +335,7 @@ class ModStrings {
   static String get saveBookmark => _isAr ? 'حفظ الرابط' : 'Save bookmark';
   static String get bookmarkSaved => _isAr ? 'تم حفظ الرابط في المفضلة' : 'Link saved to bookmarks';
   static String get muteVideoDefault => _isAr ? 'كتم صوت الفيديو افتراضياً' : 'Mute video by default';
+  static String get retry => _isAr ? 'إعادة المحاولة' : 'Retry';
   static String get retryFailedOnly => _isAr ? 'إعادة إرسال الفاشل فقط' : 'Retry failed only';
   static String get sendCopiedImage => _isAr ? 'إرسال الصورة المنسوخة' : 'Send copied image';
   static String get checkConnection => _isAr ? 'فحص الاتصال والشبكة' : 'Check connection';

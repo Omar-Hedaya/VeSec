@@ -7,6 +7,7 @@ import 'package:localsend_app/model/state/server/web_share_state.dart';
 import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/ui/snackbar.dart';
 import 'package:localsend_app/widget/custom_checkbox.dart';
@@ -159,11 +160,27 @@ class _WebSharePageState extends State<WebSharePage> with Refena {
                     const Icon(Icons.error_outline, size: 48, color: Colors.red),
                     const SizedBox(height: 10),
                     Center(
-                      child: Text(t.webSharePage.error, style: Theme.of(context).textTheme.titleLarge),
+                      child: Text(t.webSharePage.error, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
                     ),
                     const SizedBox(height: 10),
-                    Center(
-                      child: SelectableText(_initializedError!, style: Theme.of(context).textTheme.bodyMedium),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Center(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: SelectableText(
+                            _initializedError!,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.tonalIcon(
+                      onPressed: () => _init(encrypted: _encrypted),
+                      icon: const Icon(Icons.refresh),
+                      label: Text(ModStrings.retry),
                     ),
                   ],
                 ],
@@ -202,9 +219,14 @@ class _WebSharePageState extends State<WebSharePage> with Refena {
                             padding: const EdgeInsets.all(5),
                             child: Row(
                               children: [
-                                SelectableText(
-                                  url,
-                                  style: Theme.of(context).textTheme.bodyMedium,
+                                Flexible(
+                                  child: Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: SelectableText(
+                                      url,
+                                      style: Theme.of(context).textTheme.bodyMedium,
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(width: 5),
                                 InkWell(

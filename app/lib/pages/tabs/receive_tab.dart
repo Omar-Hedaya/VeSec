@@ -388,7 +388,12 @@ class _InfoBox extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (localIps.isEmpty) Text(t.general.unknown),
-                          ...localIps.map((ip) => SelectableText(ip)),
+                          ...localIps.map(
+                            (ip) => Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: SelectableText(ip),
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -397,7 +402,10 @@ class _InfoBox extends StatelessWidget {
                     children: [
                       Text(t.receiveTab.infoBox.port),
                       const SizedBox(width: 10),
-                      SelectableText(serverState?.port.toString() ?? '-'),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: SelectableText(serverState?.port.toString() ?? '-'),
+                      ),
                     ],
                   ),
                 ],

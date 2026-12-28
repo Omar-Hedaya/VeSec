@@ -173,7 +173,12 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                 SwitchListTile(
                   secondary: const Icon(Icons.folder_shared_outlined),
                   title: Text(ModStrings.sharedFolderOptIn),
-                  subtitle: Text(sharedPath ?? ModStrings.sharedFolderDesc, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: sharedPath != null
+                      ? Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(sharedPath, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        )
+                      : Text(ModStrings.sharedFolderDesc, maxLines: 1, overflow: TextOverflow.ellipsis),
                   value: sharedEnabled,
                   onChanged: (val) async {
                     if (val && sharedPath == null) {
@@ -355,7 +360,12 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                 SwitchListTile(
                   secondary: const Icon(Icons.drive_folder_upload_outlined),
                   title: Text(ModStrings.watchFolder),
-                  subtitle: Text(persistence.getWatchFolderPath() ?? ModStrings.watchFolderDesc, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: persistence.getWatchFolderPath() != null
+                      ? Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(persistence.getWatchFolderPath()!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        )
+                      : Text(ModStrings.watchFolderDesc, maxLines: 1, overflow: TextOverflow.ellipsis),
                   value: persistence.isWatchFolderEnabled(),
                   onChanged: (val) async {
                     if (val && persistence.getWatchFolderPath() == null) {
@@ -1200,9 +1210,12 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Text(
-                      '${ModStrings.diagnosticsFooterLabel} • ${Platform.operatingSystem} • Port ${ref.read(settingsProvider).port}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey, fontSize: 11),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '${ModStrings.diagnosticsFooterLabel} • ${Platform.operatingSystem} • Port ${ref.read(settingsProvider).port}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey, fontSize: 11),
+                      ),
                     ),
                   ),
                 ),

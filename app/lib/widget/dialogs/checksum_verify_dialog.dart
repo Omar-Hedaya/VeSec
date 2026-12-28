@@ -79,17 +79,26 @@ class _ChecksumVerifyDialogState extends State<ChecksumVerifyDialog> {
                     Text(widget.fileName, style: const TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 10),
                     Text('SHA-256:', style: Theme.of(context).textTheme.bodySmall),
-                    SelectableText(_sha256 ?? ModStrings.checksumError, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: SelectableText(_sha256 ?? ModStrings.checksumError, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                    ),
                     const SizedBox(height: 8),
                     Text('MD5:', style: Theme.of(context).textTheme.bodySmall),
-                    SelectableText(_md5 ?? ModStrings.checksumError, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: SelectableText(_md5 ?? ModStrings.checksumError, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+                    ),
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: _expectedController,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: ModStrings.expectedHashHint,
-                        border: const OutlineInputBorder(),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: TextField(
+                        controller: _expectedController,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText: ModStrings.expectedHashHint,
+                          border: const OutlineInputBorder(),
+                        ),
                       ),
                     ),
                     if (expected.isNotEmpty) ...[

@@ -54,11 +54,11 @@ jobs:
       - name: Zip Windows release directory
         shell: pwsh
         run: |
-          Compress-Archive -Path "app/build/windows/x64/runner/Release/*" -DestinationPath "localsend-mod-windows-x64.zip" -Force
+          Compress-Archive -Path "app/build/windows/x64/runner/Release/*" -DestinationPath "vesec-windows-x64.zip" -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: localsend-mod-windows-x64
-          path: localsend-mod-windows-x64.zip
+          name: vesec-windows-x64
+          path: vesec-windows-x64.zip
           if-no-files-found: error
