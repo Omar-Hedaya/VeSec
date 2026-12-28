@@ -19,6 +19,7 @@ import 'package:localsend_app/util/native/device_info_helper.dart';
 import 'package:localsend_app/util/native/macos_channel.dart';
 import 'package:localsend_app/util/native/pick_directory_path.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/util/settings_backup_helper.dart';
 import 'package:localsend_app/widget/custom_dropdown_button.dart';
 import 'package:localsend_app/widget/dialogs/encryption_disabled_notice.dart';
 import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
@@ -165,6 +166,38 @@ class SettingsTab extends StatelessWidget {
                     await ref.notifier(settingsProvider).setEnableAnimations(b);
                   },
                 ),
+                _SettingsEntry(
+                  label: 'Default start tab',
+                  child: CustomDropdownButton<String>(
+                    value: vm.settings.defaultStartTab,
+                    items: const [
+                      DropdownMenuItem(value: 'receive', alignment: Alignment.center, child: Text('Receive')),
+                      DropdownMenuItem(value: 'send', alignment: Alignment.center, child: Text('Send')),
+                      DropdownMenuItem(value: 'history', alignment: Alignment.center, child: Text('History')),
+                    ],
+                    onChanged: (value) async {
+                      await ref.notifier(settingsProvider).setDefaultStartTab(value);
+                    },
+                  ),
+                ),
+                _SettingsEntry(
+                  label: 'Backup & restore settings',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () async => exportSettingsBackup(context, ref),
+                        icon: const Icon(Icons.upload_file, size: 18),
+                        label: const Text('Export'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async => importSettingsBackup(context, ref),
+                        icon: const Icon(Icons.download, size: 18),
+                        label: const Text('Import'),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
             _SettingsSection(
@@ -308,10 +341,24 @@ class SettingsTab extends StatelessWidget {
                   ),
               ],
             ),
-            if (vm.advanced)
-              _SettingsSection(
-                title: t.settingsTab.send.title,
-                children: [
+            _SettingsSection(
+              title: t.settingsTab.send.title,
+              children: [
+                _BooleanEntry(
+                  label: 'Strip EXIF metadata from images',
+                  value: vm.settings.stripExifMetadata,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setStripExifMetadata(b);
+                  },
+                ),
+                _BooleanEntry(
+                  label: 'Convert HEIC/WebP to JPG',
+                  value: vm.settings.convertModernImagesToJpg,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setConvertModernImagesToJpg(b);
+                  },
+                ),
+                if (vm.advanced) ...[
                   _BooleanEntry(
                     label: t.settingsTab.send.shareViaLinkAutoAccept,
                     value: vm.settings.shareViaLinkAutoAccept,
@@ -327,7 +374,8 @@ class SettingsTab extends StatelessWidget {
                     },
                   ),
                 ],
-              ),
+              ],
+            ),
             _SettingsSection(
               title: t.settingsTab.network.title,
               children: [

@@ -65,9 +65,8 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
 
   bool _advanced = false;
 
-  /// On Android the foreground service keeps the process and the connection alive,
-  /// so there is no reason to also keep the screen on.
-  bool get _useWakelock => checkPlatformIsNot([TargetPlatform.android]);
+  /// Keep the device awake during active transfers (in addition to the Android foreground service).
+  bool get _useWakelock => true;
 
   @override
   void initState() {
@@ -535,9 +534,22 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
                             ),
                           ),
                           const SizedBox(height: 5),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
+                              if (receiveSession != null &&
+                                  status != SessionStatus.sending &&
+                                  checkPlatformWithFileSystem() &&
+                                  !checkPlatform([TargetPlatform.iOS]))
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.primary),
+                                  onPressed: () async {
+                                    await openFolder(folderPath: receiveSession.destinationDirectory);
+                                  },
+                                  icon: const Icon(Icons.folder_open),
+                                  label: Text(t.receiveHistoryPage.openFolder),
+                                ),
                               TextButton.icon(
                                 style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
                                 onPressed: () {

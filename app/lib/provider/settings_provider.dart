@@ -79,6 +79,9 @@ class SettingsService extends PureNotifier<SettingsState> {
     verifyChecksums: _persistence.getVerifyChecksums(),
     sortFilesByType: _persistence.isSortFilesByType(),
     warnBeforeAutoAcceptApk: _persistence.isWarnBeforeAutoAcceptApk(),
+    defaultStartTab: _persistence.getDefaultStartTab(),
+    stripExifMetadata: _persistence.isStripExifMetadata(),
+    convertModernImagesToJpg: _persistence.isConvertModernImagesToJpg(),
     discoveryTimeout: _persistence.getDiscoveryTimeout(),
     advancedSettings: _persistence.getAdvancedSettingsEnabled(),
   );
@@ -325,6 +328,27 @@ class SettingsService extends PureNotifier<SettingsState> {
     await _persistence.setWarnBeforeAutoAcceptApk(warnBeforeAutoAcceptApk);
     state = state.copyWith(
       warnBeforeAutoAcceptApk: warnBeforeAutoAcceptApk,
+    );
+  }
+
+  Future<void> setDefaultStartTab(String defaultStartTab) async {
+    await _persistence.setDefaultStartTab(defaultStartTab);
+    state = state.copyWith(
+      defaultStartTab: defaultStartTab,
+    );
+  }
+
+  Future<void> setStripExifMetadata(bool stripExifMetadata) async {
+    await _persistence.setStripExifMetadata(stripExifMetadata);
+    state = state.copyWith(
+      stripExifMetadata: stripExifMetadata,
+    );
+  }
+
+  Future<void> setConvertModernImagesToJpg(bool convertModernImagesToJpg) async {
+    await _persistence.setConvertModernImagesToJpg(convertModernImagesToJpg);
+    state = state.copyWith(
+      convertModernImagesToJpg: convertModernImagesToJpg,
     );
   }
 }

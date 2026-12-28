@@ -40,6 +40,9 @@ class SettingsState with SettingsStateMappable {
   final bool verifyChecksums; // verify checksums when receiving files
   final bool sortFilesByType; // sort received files into subfolders by extension
   final bool warnBeforeAutoAcceptApk; // disable quick-save for executable/APK files
+  final String defaultStartTab; // 'receive', 'send', or 'history'
+  final bool stripExifMetadata; // strip EXIF metadata from images before sending
+  final bool convertModernImagesToJpg; // convert HEIC/WebP images to JPG before sending
   final int discoveryTimeout;
   final bool advancedSettings;
 
@@ -75,6 +78,9 @@ class SettingsState with SettingsStateMappable {
     required this.verifyChecksums,
     required this.sortFilesByType,
     required this.warnBeforeAutoAcceptApk,
+    required this.defaultStartTab,
+    required this.stripExifMetadata,
+    required this.convertModernImagesToJpg,
     required this.discoveryTimeout,
     required this.advancedSettings,
   });

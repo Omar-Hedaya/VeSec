@@ -175,6 +175,22 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     'warnBeforeAutoAcceptApk',
     _$warnBeforeAutoAcceptApk,
   );
+  static String _$defaultStartTab(SettingsState v) => v.defaultStartTab;
+  static const Field<SettingsState, String> _f$defaultStartTab = Field(
+    'defaultStartTab',
+    _$defaultStartTab,
+  );
+  static bool _$stripExifMetadata(SettingsState v) => v.stripExifMetadata;
+  static const Field<SettingsState, bool> _f$stripExifMetadata = Field(
+    'stripExifMetadata',
+    _$stripExifMetadata,
+  );
+  static bool _$convertModernImagesToJpg(SettingsState v) =>
+      v.convertModernImagesToJpg;
+  static const Field<SettingsState, bool> _f$convertModernImagesToJpg = Field(
+    'convertModernImagesToJpg',
+    _$convertModernImagesToJpg,
+  );
   static int _$discoveryTimeout(SettingsState v) => v.discoveryTimeout;
   static const Field<SettingsState, int> _f$discoveryTimeout = Field(
     'discoveryTimeout',
@@ -219,6 +235,9 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     #verifyChecksums: _f$verifyChecksums,
     #sortFilesByType: _f$sortFilesByType,
     #warnBeforeAutoAcceptApk: _f$warnBeforeAutoAcceptApk,
+    #defaultStartTab: _f$defaultStartTab,
+    #stripExifMetadata: _f$stripExifMetadata,
+    #convertModernImagesToJpg: _f$convertModernImagesToJpg,
     #discoveryTimeout: _f$discoveryTimeout,
     #advancedSettings: _f$advancedSettings,
   };
@@ -256,6 +275,9 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
       verifyChecksums: data.dec(_f$verifyChecksums),
       sortFilesByType: data.dec(_f$sortFilesByType),
       warnBeforeAutoAcceptApk: data.dec(_f$warnBeforeAutoAcceptApk),
+      defaultStartTab: data.dec(_f$defaultStartTab),
+      stripExifMetadata: data.dec(_f$stripExifMetadata),
+      convertModernImagesToJpg: data.dec(_f$convertModernImagesToJpg),
       discoveryTimeout: data.dec(_f$discoveryTimeout),
       advancedSettings: data.dec(_f$advancedSettings),
     );
@@ -359,6 +381,9 @@ abstract class SettingsStateCopyWith<$R, $In extends SettingsState, $Out>
     bool? verifyChecksums,
     bool? sortFilesByType,
     bool? warnBeforeAutoAcceptApk,
+    String? defaultStartTab,
+    bool? stripExifMetadata,
+    bool? convertModernImagesToJpg,
     int? discoveryTimeout,
     bool? advancedSettings,
   });
@@ -424,6 +449,9 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     bool? verifyChecksums,
     bool? sortFilesByType,
     bool? warnBeforeAutoAcceptApk,
+    String? defaultStartTab,
+    bool? stripExifMetadata,
+    bool? convertModernImagesToJpg,
     int? discoveryTimeout,
     bool? advancedSettings,
   }) => $apply(
@@ -464,6 +492,10 @@ class _SettingsStateCopyWithImpl<$R, $Out>
       if (sortFilesByType != null) #sortFilesByType: sortFilesByType,
       if (warnBeforeAutoAcceptApk != null)
         #warnBeforeAutoAcceptApk: warnBeforeAutoAcceptApk,
+      if (defaultStartTab != null) #defaultStartTab: defaultStartTab,
+      if (stripExifMetadata != null) #stripExifMetadata: stripExifMetadata,
+      if (convertModernImagesToJpg != null)
+        #convertModernImagesToJpg: convertModernImagesToJpg,
       if (discoveryTimeout != null) #discoveryTimeout: discoveryTimeout,
       if (advancedSettings != null) #advancedSettings: advancedSettings,
     }),
@@ -515,6 +547,15 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     warnBeforeAutoAcceptApk: data.get(
       #warnBeforeAutoAcceptApk,
       or: $value.warnBeforeAutoAcceptApk,
+    ),
+    defaultStartTab: data.get(#defaultStartTab, or: $value.defaultStartTab),
+    stripExifMetadata: data.get(
+      #stripExifMetadata,
+      or: $value.stripExifMetadata,
+    ),
+    convertModernImagesToJpg: data.get(
+      #convertModernImagesToJpg,
+      or: $value.convertModernImagesToJpg,
     ),
     discoveryTimeout: data.get(#discoveryTimeout, or: $value.discoveryTimeout),
     advancedSettings: data.get(#advancedSettings, or: $value.advancedSettings),

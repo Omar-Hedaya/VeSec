@@ -2,20 +2,24 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:localsend_app/config/init.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
+import 'package:localsend_app/pages/receive_history_page.dart';
 import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab.dart';
 import 'package:localsend_app/pages/tabs/settings_tab.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/widget/responsive_builder.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
 import 'package:localsend_app/widget/tv_side_menu_focus.dart';
 import 'package:refena_flutter/refena_flutter.dart';
+import 'package:routerino/routerino.dart';
 
 enum HomeTab {
   receive(Icons.wifi),
@@ -46,9 +50,13 @@ class HomePage extends StatefulWidget {
   /// because the first init clears the cache
   final bool appStart;
 
+  /// Opens the receive history screen immediately after app launch.
+  final bool openHistoryOnStart;
+
   const HomePage({
     required this.initialTab,
     required this.appStart,
+    this.openHistoryOnStart = false,
     super.key,
   });
 
@@ -58,6 +66,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with Refena {
   bool _dragAndDropIndicator = false;
+  DateTime? _lastBackPressed;
 
   @override
   void initState() {
@@ -66,6 +75,10 @@ class _HomePageState extends State<HomePage> with Refena {
     ensureRef((ref) async {
       ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(widget.initialTab));
       await postInit(context, ref, widget.appStart);
+      if (widget.openHistoryOnStart && mounted) {
+        // ignore: unawaited_futures
+        context.push(() => const ReceiveHistoryPage());
+      }
     });
   }
 
@@ -74,7 +87,26 @@ class _HomePageState extends State<HomePage> with Refena {
     Translations.of(context); // rebuild on locale change
     final vm = context.watch(homePageControllerProvider);
 
-    return DropTarget(
+    return PopScope(
+      canPop: !checkPlatform([TargetPlatform.android]),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !checkPlatform([TargetPlatform.android])) {
+          return;
+        }
+        final now = DateTime.now();
+        if (_lastBackPressed == null || now.difference(_lastBackPressed!) > const Duration(seconds: 2)) {
+          _lastBackPressed = now;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Press back again to exit'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+          return;
+        }
+        SystemNavigator.pop();
+      },
+      child: DropTarget(
       onDragEntered: (_) {
         setState(() {
           _dragAndDropIndicator = true;
@@ -183,6 +215,7 @@ class _HomePageState extends State<HomePage> with Refena {
           );
         },
       ),
+    ),
     );
   }
 }

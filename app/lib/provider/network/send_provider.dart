@@ -13,7 +13,9 @@ import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/http_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/image_privacy_helper.dart';
 import 'package:localsend_app/util/message_preview.dart';
+import 'package:localsend_app/util/native/cache_helper.dart';
 import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
 import 'package:localsend_isolates/isolate.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -94,11 +96,23 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     // if someone else answers on that address.
     final client = ref.read(httpProvider).pinnedTo(target.fingerprint);
     final sessionId = _uuid.v4();
-    final createChecksums = ref.read(settingsProvider).createChecksums;
+    final settings = ref.read(settingsProvider);
+    final createChecksums = settings.createChecksums;
+    final processedFiles = (settings.stripExifMetadata || settings.convertModernImagesToJpg)
+        ? await Future.wait(
+            files.map(
+              (file) => processImageBeforeSend(
+                file: file,
+                stripExif: settings.stripExifMetadata,
+                convertModernToJpg: settings.convertModernImagesToJpg,
+              ),
+            ),
+          )
+        : files;
 
     // The ids are assigned upfront, so the checksums calculated below
     // can be mapped back to the corresponding file.
-    final selectedFiles = files.map((file) => (id: _uuid.v4(), file: file)).toList();
+    final selectedFiles = processedFiles.map((file) => (id: _uuid.v4(), file: file)).toList();
 
     state = state.updateSession(
       sessionId: sessionId,
@@ -118,7 +132,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
                 fileType: file.fileType,
                 hash: null,
                 // calculated below
-                preview: files.length == 1 && file.fileType == FileType.text ? createMessagePreview(file.bytes) : null,
+                preview: processedFiles.length == 1 && file.fileType == FileType.text ? createMessagePreview(file.bytes) : null,
                 metadata: file.lastModified != null || file.lastAccessed != null
                     ? FileMetadata(
                         lastModified: file.lastModified,
@@ -567,6 +581,12 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
 
     // The transfer is over, the process no longer needs to be kept alive for it.
     TransferNotification.stop(sessionId);
+
+    // Clean temporary cache files once no other send transfer is active.
+    final hasOtherActiveSend = state.entries.any((e) => e.key != sessionId && e.value.status == SessionStatus.sending);
+    if (!hasOtherActiveSend) {
+      unawaited(ref.global.dispatchAsync(ClearCacheAction()));
+    }
 
     if (state[sessionId]!.status != SessionStatus.sending) {
       _logger.info('Transfer was canceled.');

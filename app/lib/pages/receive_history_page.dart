@@ -9,6 +9,7 @@ import 'package:localsend_app/model/persistence/receive_history_entry.dart';
 import 'package:localsend_app/pages/receive_page.dart';
 import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/util/native/open_folder.dart';
@@ -42,11 +43,52 @@ enum _EntryOption {
   }
 }
 
+enum _HistoryFilter {
+  all('All'),
+  images('Images'),
+  documents('Documents'),
+  apks('APKs'),
+  videos('Videos'),
+  others('Others')
+  ;
+
+  const _HistoryFilter(this.label);
+
+  final String label;
+
+  bool matches(ReceiveHistoryEntry entry) {
+    if (this == _HistoryFilter.all) return true;
+    final category = getFileSortSubfolder(entry.fileName);
+    return switch (this) {
+      _HistoryFilter.all => true,
+      _HistoryFilter.images => category == 'Images',
+      _HistoryFilter.documents => category == 'Documents',
+      _HistoryFilter.apks => category == 'APKs',
+      _HistoryFilter.videos => category == 'Videos',
+      _HistoryFilter.others => category == 'Others' || category == 'Archives',
+    };
+  }
+}
+
 const _optionsAll = _EntryOption.values;
 final _optionsWithoutOpen = [_EntryOption.info, _EntryOption.delete];
 
-class ReceiveHistoryPage extends StatelessWidget {
+class ReceiveHistoryPage extends StatefulWidget {
   const ReceiveHistoryPage({super.key});
+
+  @override
+  State<ReceiveHistoryPage> createState() => _ReceiveHistoryPageState();
+}
+
+class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
+  final TextEditingController _searchController = TextEditingController();
+  _HistoryFilter _selectedFilter = _HistoryFilter.all;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   Future<void> _openFile(
     BuildContext context,
@@ -186,6 +228,12 @@ class ReceiveHistoryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entries = context.watch(receiveHistoryProvider);
+    final query = _searchController.text.trim().toLowerCase();
+    final filteredEntries = entries.where((entry) {
+      if (!_selectedFilter.matches(entry)) return false;
+      if (query.isEmpty) return true;
+      return entry.fileName.toLowerCase().contains(query) || entry.senderAlias.toLowerCase().contains(query);
+    }).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -238,14 +286,63 @@ class ReceiveHistoryPage extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          if (entries.isEmpty)
+          if (entries.isNotEmpty) ...[
+            const SizedBox(height: 15),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Search files or senders...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {});
+                          },
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              child: Row(
+                children: _HistoryFilter.values.map((filter) {
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: ChoiceChip(
+                      label: Text(filter.label),
+                      selected: _selectedFilter == filter,
+                      onSelected: (_) {
+                        setState(() {
+                          _selectedFilter = filter;
+                        });
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+          const SizedBox(height: 15),
+          if (filteredEntries.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 100),
-              child: Center(child: Text(t.receiveHistoryPage.empty, style: Theme.of(context).textTheme.headlineMedium)),
+              child: Center(
+                child: Text(
+                  entries.isEmpty ? t.receiveHistoryPage.empty : 'No matching files',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ),
             )
           else
-            ...entries.map((entry) {
+            ...filteredEntries.map((entry) {
               // The same corners as the thumbnail, which the focus highlight and ring hug.
               const borderRadius = BorderRadius.all(Radius.circular(10));
               final historyDispatcher = context.redux(receiveHistoryProvider);

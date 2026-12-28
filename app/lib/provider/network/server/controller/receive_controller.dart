@@ -22,6 +22,7 @@ import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/file_sort_helper.dart';
+import 'package:localsend_app/util/native/cache_helper.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/native/tray_helper.dart';
@@ -405,6 +406,12 @@ class ReceiveController {
     if (allowedStates.contains(session.status) && statuses.isFinishedOrError) {
       // The transfer is over, the process no longer needs to be kept alive for it.
       TransferNotification.stop(session.sessionId);
+
+      // Clean temporary cache files once no other transfer is active.
+      final hasActiveSend = server.ref.read(sendProvider).values.any((s) => s.status == SessionStatus.sending);
+      if (!hasActiveSend) {
+        unawaited(server.ref.global.dispatchAsync(ClearCacheAction()));
+      }
 
       final hasError = statuses.any((status) => status == FileStatus.failed);
       server.setState(

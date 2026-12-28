@@ -98,10 +98,15 @@ class LocalSendApp extends StatelessWidget {
               builder: (context, child) => WindowBrightnessWatcher(child: TvTextFieldShortcuts(child: child!)),
               navigatorKey: context.read(navigationProvider).key,
               home: RouterinoHome(
-                builder: () => const HomePage(
-                  initialTab: HomeTab.receive,
-                  appStart: true,
-                ),
+                builder: () {
+                  final startTab = ref.read(settingsProvider).defaultStartTab;
+                  final initialTab = startTab == 'send' ? HomeTab.send : HomeTab.receive;
+                  return HomePage(
+                    initialTab: initialTab,
+                    appStart: true,
+                    openHistoryOnStart: startTab == 'history',
+                  );
+                },
               ),
             ),
           ),

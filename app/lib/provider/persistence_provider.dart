@@ -96,6 +96,9 @@ const _createChecksums = 'ls_create_checksums';
 const _verifyChecksums = 'ls_verify_checksums';
 const _sortFilesByType = 'ls_sort_files_by_type';
 const _warnBeforeAutoAcceptApk = 'ls_warn_before_auto_accept_apk';
+const _defaultStartTab = 'ls_default_start_tab';
+const _stripExifMetadata = 'ls_strip_exif_metadata';
+const _convertModernImagesToJpg = 'ls_convert_modern_images_to_jpg';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -428,6 +431,30 @@ class PersistenceService {
 
   Future<void> setWarnBeforeAutoAcceptApk(bool warnBeforeAutoAcceptApk) async {
     await _prefs.setBool(_warnBeforeAutoAcceptApk, warnBeforeAutoAcceptApk);
+  }
+
+  String getDefaultStartTab() {
+    return _prefs.getString(_defaultStartTab) ?? 'receive';
+  }
+
+  Future<void> setDefaultStartTab(String defaultStartTab) async {
+    await _prefs.setString(_defaultStartTab, defaultStartTab);
+  }
+
+  bool isStripExifMetadata() {
+    return _prefs.getBool(_stripExifMetadata) ?? false;
+  }
+
+  Future<void> setStripExifMetadata(bool stripExifMetadata) async {
+    await _prefs.setBool(_stripExifMetadata, stripExifMetadata);
+  }
+
+  bool isConvertModernImagesToJpg() {
+    return _prefs.getBool(_convertModernImagesToJpg) ?? false;
+  }
+
+  Future<void> setConvertModernImagesToJpg(bool convertModernImagesToJpg) async {
+    await _prefs.setBool(_convertModernImagesToJpg, convertModernImagesToJpg);
   }
 
   String getMulticastGroup() {
