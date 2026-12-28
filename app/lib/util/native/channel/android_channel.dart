@@ -88,6 +88,35 @@ Future<void> openGallery() async {
   await _methodChannel.invokeMethod('openGallery');
 }
 
+/// Checks whether this app is allowed to install APKs (Android 8+).
+Future<bool> canRequestPackageInstallsAndroid() async {
+  try {
+    return await _methodChannel.invokeMethod<bool>('canRequestPackageInstalls') ?? false;
+  } catch (e) {
+    _logger.warning('Could not check package install permission', e);
+    return false;
+  }
+}
+
+/// Opens system settings allowing the user to grant "Install unknown apps" permission.
+Future<void> openInstallPermissionSettingsAndroid() async {
+  try {
+    await _methodChannel.invokeMethod('openInstallPermissionSettings');
+  } catch (e) {
+    _logger.warning('Could not open install permission settings', e);
+  }
+}
+
+/// Launches the Android package installer for a downloaded APK using FileProvider.
+Future<bool> installApkAndroid(String path) async {
+  try {
+    return await _methodChannel.invokeMethod<bool>('installApk', {'path': path}) ?? false;
+  } catch (e) {
+    _logger.warning('Could not launch APK installer', e);
+    return false;
+  }
+}
+
 @MappableClass()
 class PickDirectoryResult with PickDirectoryResultMappable {
   final String directoryUri;

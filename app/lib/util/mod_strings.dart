@@ -166,6 +166,15 @@ class ModStrings {
   static String get upToDate => _isAr ? 'أنت تستخدم أحدث إصدار' : 'You are up to date';
   static String get updateCheckFailed => _isAr ? 'تعذر التحقق من التحديثات' : 'Could not check for updates';
   static String get downloadUpdate => _isAr ? 'تنزيل التحديث' : 'Download update';
+  static String get downloadingUpdate => _isAr ? 'جاري تنزيل التحديث...' : 'Downloading update...';
+  static String get installingUpdate => _isAr ? 'جاري فتح المثبّت...' : 'Opening installer...';
+  static String get installPermissionRequired => _isAr ? 'مطلوب إذن التثبيت' : 'Install permission required';
+  static String get installPermissionDesc => _isAr
+      ? 'اسمح لتطبيق VeSec بتثبيت التحديثات من الإعدادات ثم حاول مرة أخرى.'
+      : 'Allow VeSec to install updates in system settings, then try again.';
+  static String get openSettings => _isAr ? 'فتح الإعدادات' : 'Open settings';
+  static String get updateDownloadFailed => _isAr ? 'فشل تنزيل التحديث' : 'Failed to download update';
+  static String get updateInstallFailed => _isAr ? 'تعذر تشغيل مثبّت التطبيق' : 'Could not launch APK installer';
   static String get openWith => _isAr ? 'فتح باستخدام' : 'Open with';
   static String get quarantineWarningBadge => _isAr ? 'ملف غير موثوق' : 'Untrusted exec';
   static String get quarantineWarningTitle => _isAr ? 'تحذير أمني' : 'Security Warning';

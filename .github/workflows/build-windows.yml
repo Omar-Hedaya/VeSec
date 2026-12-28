@@ -54,6 +54,7 @@ jobs:
       - name: Zip Windows release directory
         shell: pwsh
         run: |
+          Copy-Item -Path "support/scripts/vesec-updater.ps1" -Destination "app/build/windows/x64/runner/Release/vesec-updater.ps1" -Force
           Compress-Archive -Path "app/build/windows/x64/runner/Release/*" -DestinationPath "vesec-windows-x64.zip" -Force
 
       - name: Upload Windows artifact

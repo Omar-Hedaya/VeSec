@@ -32,7 +32,7 @@ class UpdateCheckerHelper {
       final current = info.version.trim();
 
       final request = await client.getUrl(Uri.parse(_apiUrl));
-      request.headers.set(HttpHeaders.userAgentHeader, 'LocalSend-Mod');
+      request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
       request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
       final response = await request.close();
       if (response.statusCode != 200) return null;
@@ -44,21 +44,34 @@ class UpdateCheckerHelper {
       final releaseUrl = json['html_url'] as String? ?? 'https://github.com/Omar-Hedaya/localsend/releases';
 
       String? assetUrl;
+      String? fallbackUrl;
       final assets = json['assets'];
       if (assets is List) {
-        final targetExt = Platform.isAndroid ? '.apk' : (Platform.isWindows ? '.exe' : '');
+        final targetExt = Platform.isAndroid ? '.apk' : (Platform.isWindows ? '.zip' : '');
         for (final item in assets.whereType<Map<String, dynamic>>()) {
           final name = (item['name'] as String? ?? '').toLowerCase();
           final url = item['browser_download_url'] as String?;
-          if (url != null && targetExt.isNotEmpty && name.endsWith(targetExt)) {
-            assetUrl = url;
-            break;
-          }
-          if (url != null && Platform.isWindows && name.endsWith('.zip')) {
-            assetUrl ??= url;
+          if (url == null) continue;
+          if (Platform.isAndroid && name.endsWith('.apk')) {
+            if (name.contains('vesec') || name.contains('arm64')) {
+              assetUrl = url;
+              break;
+            }
+            fallbackUrl ??= url;
+          } else if (Platform.isWindows) {
+            if (name.endsWith('.zip') && (name.contains('vesec') || name.contains('windows'))) {
+              assetUrl = url;
+              break;
+            }
+            if (name.endsWith('.exe') || name.endsWith('.zip')) {
+              fallbackUrl ??= url;
+            }
+          } else if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
+            fallbackUrl ??= url;
           }
         }
       }
+      assetUrl ??= fallbackUrl;
 
       final hasUpdate = latest.isNotEmpty && _isNewerVersion(latest, current);
       return UpdateCheckResult(
@@ -71,6 +84,47 @@ class UpdateCheckerHelper {
     } catch (_) {
       return null;
     } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Streams an APK download into [Directory.systemTemp] (covered by Android FileProvider cache-path).
+  /// Reports progress in `[0.0, 1.0]` when Content-Length is known, or `-1` when indeterminate.
+  static Future<String?> downloadApk(
+    String url, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    IOSink? sink;
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
+      final response = await request.close();
+      if (response.statusCode != 200) return null;
+
+      final outFile = File('${Directory.systemTemp.path}/vesec_update.apk');
+      if (await outFile.exists()) {
+        await outFile.delete();
+      }
+      sink = outFile.openWrite();
+
+      final total = response.contentLength;
+      var received = 0;
+      await for (final chunk in response) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (onProgress != null) {
+          onProgress(total > 0 ? (received / total).clamp(0.0, 1.0) : -1);
+        }
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      return outFile.path;
+    } catch (_) {
+      return null;
+    } finally {
+      await sink?.close();
       client.close(force: true);
     }
   }

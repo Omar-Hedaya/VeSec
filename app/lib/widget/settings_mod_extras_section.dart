@@ -15,6 +15,7 @@ import 'package:localsend_app/util/conflict_suffix_helper.dart';
 import 'package:localsend_app/util/debug_log_export_helper.dart';
 import 'package:localsend_app/util/duplicate_detection_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/network_troubleshooter_helper.dart';
 import 'package:localsend_app/util/transfer_report_helper.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
@@ -81,22 +82,121 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
     }
 
     final url = result.assetDownloadUrl ?? result.releaseUrl;
+    final canInstallInApp = Platform.isAndroid && (result.assetDownloadUrl?.toLowerCase().endsWith('.apk') ?? false);
+    var downloading = false;
+    var installing = false;
+    double progress = 0;
+
     await showDialog<void>(
       context: context,
-      builder: (dCtx) => AlertDialog(
-        title: Text(ModStrings.updateAvailable(result.latestVersion)),
-        content: Text('${result.currentVersion} → ${result.latestVersion}'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing)),
-          FilledButton.icon(
-            onPressed: () async {
+      barrierDismissible: !downloading,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) {
+          Future<void> startAndroidUpdate() async {
+            final allowed = await canRequestPackageInstallsAndroid();
+            if (!dCtx.mounted) return;
+            if (!allowed) {
               Navigator.of(dCtx).pop();
-              await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-            },
-            icon: const Icon(Icons.download, size: 18),
-            label: Text(ModStrings.downloadUpdate),
-          ),
-        ],
+              if (!mounted) return;
+              await showDialog<void>(
+                context: context,
+                builder: (pCtx) => AlertDialog(
+                  title: Text(ModStrings.installPermissionRequired),
+                  content: Text(ModStrings.installPermissionDesc),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.of(pCtx).pop(), child: Text(ModStrings.keepGoing)),
+                    FilledButton(
+                      onPressed: () async {
+                        Navigator.of(pCtx).pop();
+                        await openInstallPermissionSettingsAndroid();
+                      },
+                      child: Text(ModStrings.openSettings),
+                    ),
+                  ],
+                ),
+              );
+              return;
+            }
+
+            setDialogState(() {
+              downloading = true;
+              progress = 0;
+            });
+
+            final apkPath = await UpdateCheckerHelper.downloadApk(
+              result.assetDownloadUrl!,
+              onProgress: (p) {
+                if (dCtx.mounted) {
+                  setDialogState(() => progress = p);
+                }
+              },
+            );
+
+            if (!dCtx.mounted) return;
+            if (apkPath == null) {
+              Navigator.of(dCtx).pop();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateDownloadFailed)));
+              }
+              return;
+            }
+
+            setDialogState(() {
+              downloading = false;
+              installing = true;
+            });
+            final launched = await installApkAndroid(apkPath);
+            if (!dCtx.mounted) return;
+            Navigator.of(dCtx).pop();
+            if (!launched && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateInstallFailed)));
+            }
+          }
+
+          return AlertDialog(
+            title: Text(ModStrings.updateAvailable(result.latestVersion)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text('${result.currentVersion} → ${result.latestVersion}'),
+                ),
+                if (downloading || installing) ...[
+                  const SizedBox(height: 16),
+                  LinearProgressIndicator(value: installing ? null : (progress >= 0 ? progress : null)),
+                  const SizedBox(height: 8),
+                  Text(
+                    installing
+                        ? ModStrings.installingUpdate
+                        : progress >= 0
+                        ? '${ModStrings.downloadingUpdate} ${(progress * 100).toStringAsFixed(0)}%'
+                        : ModStrings.downloadingUpdate,
+                    style: Theme.of(dCtx).textTheme.bodySmall,
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              if (!downloading && !installing) TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing)),
+              FilledButton.icon(
+                onPressed: (downloading || installing)
+                    ? null
+                    : () async {
+                        if (canInstallInApp) {
+                          await startAndroidUpdate();
+                        } else {
+                          Navigator.of(dCtx).pop();
+                          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                        }
+                      },
+                icon: const Icon(Icons.download, size: 18),
+                label: Text(ModStrings.downloadUpdate),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

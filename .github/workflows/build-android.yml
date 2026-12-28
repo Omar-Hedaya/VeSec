@@ -60,7 +60,7 @@ jobs:
           storeFile=keystore/release.jks
           EOF
           else
-            echo "No release keystore secrets configured; falling back to debug signing."
+            echo "::warning::No release keystore secrets configured (KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD, KEY_PASSWORD). Falling back to debug signing — changing signing keys will break in-place Android upgrades."
           fi
 
       - name: Install Dart/Flutter dependencies
