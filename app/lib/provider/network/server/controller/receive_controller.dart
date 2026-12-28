@@ -202,6 +202,29 @@ class ReceiveController {
       return;
     }
 
+    // Show high-priority heads-up notification with quick Accept / Decline buttons on Android.
+    final senderName = senderFavorite?.alias ?? event.info.alias;
+    final totalSize = totalIncomingBytes.asReadableFileSize;
+    setIncomingRequestActionHandler((action) {
+      if (action == 'accept') {
+        unawaited(
+          acceptFileRequest({
+            for (final f in files.values) f.id: f.fileName,
+          }),
+        );
+      } else if (action == 'decline') {
+        declineFileRequest();
+      }
+    });
+    unawaited(
+      showIncomingRequestNotification(
+        title: ModStrings.incomingRequestTitle(senderName),
+        body: ModStrings.incomingRequestBody(files.length, totalSize),
+        acceptLabel: ModStrings.accept,
+        declineLabel: ModStrings.decline,
+      ),
+    );
+
     if (checkPlatformHasTray() && (await windowManager.isMinimized() || !(await windowManager.isVisible()) || !(await windowManager.isFocused()))) {
       await showFromTray();
     }
@@ -643,6 +666,7 @@ class ReceiveController {
     // - the service may ask for the notification permission, which Android cancels when it overlaps
     //   with the storage permission requests above.
     TransferNotification.start(sessionId: session.sessionId, receiving: true);
+    unawaited(cancelIncomingRequestNotification());
     unawaited(acquireWifiLock());
 
     // From here on, the server isolate receives all accepted files on its own
@@ -685,6 +709,7 @@ class ReceiveController {
       return;
     }
 
+    unawaited(cancelIncomingRequestNotification());
     server.ref.redux(parentIsolateProvider).dispatch(IsolateHttpServerPrepareUploadDecisionAction(config: null));
     closeSession();
   }

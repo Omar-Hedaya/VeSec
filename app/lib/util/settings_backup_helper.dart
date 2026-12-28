@@ -51,6 +51,8 @@ Future<void> exportSettingsBackup(BuildContext context, Ref ref) async {
         'transferCompleteSound': settings.transferCompleteSound,
         'maxConcurrentTransfers': settings.maxConcurrentTransfers,
         'skipChecksumForLargeFiles': settings.skipChecksumForLargeFiles,
+        'forceIpv4': settings.forceIpv4,
+        'maxTransferSpeedMbps': settings.maxTransferSpeedMbps,
       },
       'favorites': favorites.map((f) => f.toJson()).toList(),
     };
@@ -174,6 +176,12 @@ Future<void> importSettingsBackup(BuildContext context, Ref ref) async {
       }
       if (s['skipChecksumForLargeFiles'] is bool) {
         await notifier.setSkipChecksumForLargeFiles(s['skipChecksumForLargeFiles'] as bool);
+      }
+      if (s['forceIpv4'] is bool) {
+        await notifier.setForceIpv4(s['forceIpv4'] as bool);
+      }
+      if (s['maxTransferSpeedMbps'] is int) {
+        await notifier.setMaxTransferSpeedMbps(s['maxTransferSpeedMbps'] as int);
       }
     }
 

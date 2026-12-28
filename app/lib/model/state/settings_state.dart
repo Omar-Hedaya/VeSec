@@ -50,6 +50,8 @@ class SettingsState with SettingsStateMappable {
   final bool transferCompleteSound; // play default sound on transfer completion
   final int maxConcurrentTransfers; // 0 = default/auto, 1..3 = queue limit
   final bool skipChecksumForLargeFiles; // skip SHA-256 hashing for files > 1 GB
+  final bool forceIpv4; // bind/use IPv4 addresses only
+  final int maxTransferSpeedMbps; // 0 = unlimited, or 20, 10, 5, 2 MB/s
   final int discoveryTimeout;
   final bool advancedSettings;
 
@@ -95,6 +97,8 @@ class SettingsState with SettingsStateMappable {
     required this.transferCompleteSound,
     required this.maxConcurrentTransfers,
     required this.skipChecksumForLargeFiles,
+    required this.forceIpv4,
+    required this.maxTransferSpeedMbps,
     required this.discoveryTimeout,
     required this.advancedSettings,
   });

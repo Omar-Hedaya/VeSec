@@ -56,6 +56,23 @@ class ModStrings {
   static String lowStorageWarningBody(String needed, String available) => _isAr
       ? 'تحتاج الملفات الواردة إلى $needed، لكن المتاح على الجهاز هو $available فقط. قد يفشل النقل قبل اكتماله.'
       : 'Incoming files need $needed, but only $available is available. The transfer may fail before completing.';
+  static String get forceIpv4 => _isAr ? 'فرض استخدام IPv4' : 'Force IPv4';
+  static String get maxTransferSpeed => _isAr ? 'الحد الأقصى لسرعة النقل' : 'Max transfer speed';
+  static String get speedUnlimited => _isAr ? 'غير محدود' : 'Unlimited';
+  static String get sendLater => _isAr ? 'إرسال لاحقاً' : 'Send later';
+  static String sendLaterQueued(String alias) => _isAr ? 'تمت إضافة الملفات لقائمة الإرسال لاحقاً إلى "$alias"' : 'Queued to send later to "$alias"';
+  static String deferredDeviceOnline(String alias) => _isAr ? 'الجهاز "$alias" متصل الآن — إرسال الملفات المؤجلة؟' : '"$alias" is online — send queued files?';
+  static String get sendNow => _isAr ? 'إرسال الآن' : 'Send now';
+  static String get accept => _isAr ? 'قبول' : 'Accept';
+  static String get decline => _isAr ? 'رفض' : 'Decline';
+  static String incomingRequestTitle(String alias) => _isAr ? 'طلب استقبال من $alias' : 'Incoming transfer from $alias';
+  static String incomingRequestBody(int count, String size) => _isAr ? '$count ملف ($size)' : '$count file(s) ($size)';
+  static String lowBatteryWarning(int level) =>
+      _isAr ? 'البطارية منخفضة ($level%) — قد ينطفئ الجهاز أثناء النقل' : 'Battery is low ($level%) — device may shut down mid-transfer';
+  static String get highThermalWarning =>
+      _isAr ? 'درجة حرارة الجهاز مرتفعة أثناء النقل' : 'Device temperature is high during transfer';
+  static String get keepGoing => _isAr ? 'متابعة' : 'Keep going';
+  static String get pauseTransfer => _isAr ? 'إيقاف' : 'Stop';
 
   // History
   static String get searchHistoryHint => _isAr ? 'ابحث في الملفات أو المرسلين...' : 'Search files or senders...';

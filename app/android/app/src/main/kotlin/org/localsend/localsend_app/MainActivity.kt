@@ -2,14 +2,21 @@ package org.localsend.localsend_app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
@@ -30,6 +37,10 @@ import java.util.TimeZone
 
 private const val CHANNEL = "org.localsend.localsend_app/localsend"
 private const val ACTION_DIRECT_SEND = "org.localsend.omar_mod.DIRECT_SEND"
+private const val ACTION_INCOMING_ACCEPT = "org.localsend.omar_mod.INCOMING_ACCEPT"
+private const val ACTION_INCOMING_DECLINE = "org.localsend.omar_mod.INCOMING_DECLINE"
+private const val INCOMING_CHANNEL_ID = "localsend_mod_incoming_requests"
+private const val INCOMING_NOTIFICATION_ID = 4201
 private const val REQUEST_CODE_PICK_DIRECTORY = 1
 private const val REQUEST_CODE_PICK_DIRECTORY_PATH = 2
 private const val REQUEST_CODE_PICK_FILE = 3
@@ -45,6 +56,8 @@ class MainActivity : FlutterActivity() {
     private var pendingDirectSend: Map<String, String?>? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var wifiLockRefCount = 0
+    private var modMethodChannel: MethodChannel? = null
+    private var incomingActionReceiver: BroadcastReceiver? = null
 
     /// share_handler drops share intents arriving via onNewIntent while the Dart side
     /// is not subscribed to its media stream yet, which happens when this singleTask
@@ -101,10 +114,13 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         captureDirectSendIntent(intent)
-        MethodChannel(
+        val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL
-        ).setMethodCallHandler { call, result ->
+        )
+        modMethodChannel = channel
+        registerIncomingActionReceiver()
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "pickDirectory" -> {
                     pendingResult = result
@@ -185,6 +201,24 @@ class MainActivity : FlutterActivity() {
                     result.success(getFreeDiskSpace(path))
                 }
 
+                "getBatteryAndThermalStatus" -> {
+                    result.success(getBatteryAndThermalStatus())
+                }
+
+                "showIncomingRequestNotification" -> {
+                    val title = call.argument<String>("title") ?: "LocalSend Mod"
+                    val body = call.argument<String>("body") ?: ""
+                    val acceptLabel = call.argument<String>("acceptLabel") ?: "Accept"
+                    val declineLabel = call.argument<String>("declineLabel") ?: "Decline"
+                    showIncomingRequestNotification(title, body, acceptLabel, declineLabel)
+                    result.success(null)
+                }
+
+                "cancelIncomingRequestNotification" -> {
+                    cancelIncomingRequestNotification()
+                    result.success(null)
+                }
+
                 "requestLocalNetworkPermission" -> {
                     if (hasLocalNetworkPermission()) {
                         result.success(true)
@@ -247,8 +281,121 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun getBatteryAndThermalStatus(): Map<String, Any> {
+        val batteryStatus = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val percent = if (level >= 0 && scale > 0) (level * 100 / scale) else 100
+        val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                pm.currentThermalStatus
+            } catch (_: Exception) {
+                0
+            }
+        } else {
+            0
+        }
+        return mapOf(
+            "level" to percent,
+            "isCharging" to isCharging,
+            "thermalStatus" to thermalStatus,
+        )
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun registerIncomingActionReceiver() {
+        if (incomingActionReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                cancelIncomingRequestNotification()
+                when (intent?.action) {
+                    ACTION_INCOMING_ACCEPT -> {
+                        modMethodChannel?.invokeMethod("onIncomingRequestAction", "accept")
+                    }
+                    ACTION_INCOMING_DECLINE -> {
+                        modMethodChannel?.invokeMethod("onIncomingRequestAction", "decline")
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(ACTION_INCOMING_ACCEPT)
+            addAction(ACTION_INCOMING_DECLINE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(receiver, filter)
+        }
+        incomingActionReceiver = receiver
+    }
+
+    private fun showIncomingRequestNotification(title: String, body: String, acceptLabel: String, declineLabel: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    INCOMING_CHANNEL_ID,
+                    "Incoming Transfers",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "High-priority alerts for incoming file requests"
+                    enableVibration(false)
+                }
+                nm.createNotificationChannel(channel)
+            }
+
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openPending = PendingIntent.getActivity(this, 0, openIntent, flags)
+
+            val acceptIntent = Intent(ACTION_INCOMING_ACCEPT).setPackage(packageName)
+            val acceptPending = PendingIntent.getBroadcast(this, 1, acceptIntent, flags)
+
+            val declineIntent = Intent(ACTION_INCOMING_DECLINE).setPackage(packageName)
+            val declinePending = PendingIntent.getBroadcast(this, 2, declineIntent, flags)
+
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, INCOMING_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH)
+            }
+
+            val notification = builder
+                .setSmallIcon(applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setContentIntent(openPending)
+                .addAction(Notification.Action.Builder(null, acceptLabel, acceptPending).build())
+                .addAction(Notification.Action.Builder(null, declineLabel, declinePending).build())
+                .build()
+
+            nm.notify(INCOMING_NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun cancelIncomingRequestNotification() {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(INCOMING_NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
         try {
+            incomingActionReceiver?.let { unregisterReceiver(it) }
+            incomingActionReceiver = null
             wifiLockRefCount = 0
             if (wifiLock?.isHeld == true) {
                 wifiLock?.release()

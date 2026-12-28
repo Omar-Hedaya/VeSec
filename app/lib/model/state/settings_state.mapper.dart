@@ -229,6 +229,16 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     'skipChecksumForLargeFiles',
     _$skipChecksumForLargeFiles,
   );
+  static bool _$forceIpv4(SettingsState v) => v.forceIpv4;
+  static const Field<SettingsState, bool> _f$forceIpv4 = Field(
+    'forceIpv4',
+    _$forceIpv4,
+  );
+  static int _$maxTransferSpeedMbps(SettingsState v) => v.maxTransferSpeedMbps;
+  static const Field<SettingsState, int> _f$maxTransferSpeedMbps = Field(
+    'maxTransferSpeedMbps',
+    _$maxTransferSpeedMbps,
+  );
   static int _$discoveryTimeout(SettingsState v) => v.discoveryTimeout;
   static const Field<SettingsState, int> _f$discoveryTimeout = Field(
     'discoveryTimeout',
@@ -283,6 +293,8 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     #transferCompleteSound: _f$transferCompleteSound,
     #maxConcurrentTransfers: _f$maxConcurrentTransfers,
     #skipChecksumForLargeFiles: _f$skipChecksumForLargeFiles,
+    #forceIpv4: _f$forceIpv4,
+    #maxTransferSpeedMbps: _f$maxTransferSpeedMbps,
     #discoveryTimeout: _f$discoveryTimeout,
     #advancedSettings: _f$advancedSettings,
   };
@@ -330,6 +342,8 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
       transferCompleteSound: data.dec(_f$transferCompleteSound),
       maxConcurrentTransfers: data.dec(_f$maxConcurrentTransfers),
       skipChecksumForLargeFiles: data.dec(_f$skipChecksumForLargeFiles),
+      forceIpv4: data.dec(_f$forceIpv4),
+      maxTransferSpeedMbps: data.dec(_f$maxTransferSpeedMbps),
       discoveryTimeout: data.dec(_f$discoveryTimeout),
       advancedSettings: data.dec(_f$advancedSettings),
     );
@@ -443,6 +457,8 @@ abstract class SettingsStateCopyWith<$R, $In extends SettingsState, $Out>
     bool? transferCompleteSound,
     int? maxConcurrentTransfers,
     bool? skipChecksumForLargeFiles,
+    bool? forceIpv4,
+    int? maxTransferSpeedMbps,
     int? discoveryTimeout,
     bool? advancedSettings,
   });
@@ -518,6 +534,8 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     bool? transferCompleteSound,
     int? maxConcurrentTransfers,
     bool? skipChecksumForLargeFiles,
+    bool? forceIpv4,
+    int? maxTransferSpeedMbps,
     int? discoveryTimeout,
     bool? advancedSettings,
   }) => $apply(
@@ -573,6 +591,9 @@ class _SettingsStateCopyWithImpl<$R, $Out>
         #maxConcurrentTransfers: maxConcurrentTransfers,
       if (skipChecksumForLargeFiles != null)
         #skipChecksumForLargeFiles: skipChecksumForLargeFiles,
+      if (forceIpv4 != null) #forceIpv4: forceIpv4,
+      if (maxTransferSpeedMbps != null)
+        #maxTransferSpeedMbps: maxTransferSpeedMbps,
       if (discoveryTimeout != null) #discoveryTimeout: discoveryTimeout,
       if (advancedSettings != null) #advancedSettings: advancedSettings,
     }),
@@ -655,6 +676,11 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     skipChecksumForLargeFiles: data.get(
       #skipChecksumForLargeFiles,
       or: $value.skipChecksumForLargeFiles,
+    ),
+    forceIpv4: data.get(#forceIpv4, or: $value.forceIpv4),
+    maxTransferSpeedMbps: data.get(
+      #maxTransferSpeedMbps,
+      or: $value.maxTransferSpeedMbps,
     ),
     discoveryTimeout: data.get(#discoveryTimeout, or: $value.discoveryTimeout),
     advancedSettings: data.get(#advancedSettings, or: $value.advancedSettings),

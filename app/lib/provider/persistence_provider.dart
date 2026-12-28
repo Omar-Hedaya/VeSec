@@ -106,6 +106,9 @@ const _incomingRequestSound = 'ls_incoming_request_sound';
 const _transferCompleteSound = 'ls_transfer_complete_sound';
 const _maxConcurrentTransfers = 'ls_max_concurrent_transfers';
 const _skipChecksumForLargeFiles = 'ls_skip_checksum_for_large_files';
+const _forceIpv4 = 'ls_force_ipv4';
+const _maxTransferSpeedMbps = 'ls_max_transfer_speed_mbps';
+const _deferredSendQueue = 'ls_deferred_send_queue';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -518,6 +521,30 @@ class PersistenceService {
 
   Future<void> setSkipChecksumForLargeFiles(bool skipChecksumForLargeFiles) async {
     await _prefs.setBool(_skipChecksumForLargeFiles, skipChecksumForLargeFiles);
+  }
+
+  bool isForceIpv4() {
+    return _prefs.getBool(_forceIpv4) ?? false;
+  }
+
+  Future<void> setForceIpv4(bool forceIpv4) async {
+    await _prefs.setBool(_forceIpv4, forceIpv4);
+  }
+
+  int getMaxTransferSpeedMbps() {
+    return _prefs.getInt(_maxTransferSpeedMbps) ?? 0;
+  }
+
+  Future<void> setMaxTransferSpeedMbps(int maxTransferSpeedMbps) async {
+    await _prefs.setInt(_maxTransferSpeedMbps, maxTransferSpeedMbps);
+  }
+
+  String? getDeferredSendQueueJson() {
+    return _prefs.getString(_deferredSendQueue);
+  }
+
+  Future<void> setDeferredSendQueueJson(String json) async {
+    await _prefs.setString(_deferredSendQueue, json);
   }
 
   String getMulticastGroup() {

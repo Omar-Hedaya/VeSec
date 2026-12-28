@@ -19,6 +19,19 @@ class DirectSendPayload {
   });
 }
 
+/// Battery and thermal snapshot from Android system services.
+class BatteryThermalStatus {
+  final int level; // 0..100
+  final bool isCharging;
+  final int thermalStatus; // PowerManager.THERMAL_STATUS_* (0 = none)
+
+  const BatteryThermalStatus({
+    required this.level,
+    required this.isCharging,
+    required this.thermalStatus,
+  });
+}
+
 /// Returns `true` when Android battery optimization is already disabled for this app.
 /// Always returns `true` on non-Android platforms.
 Future<bool> isIgnoringBatteryOptimizations() async {
@@ -81,4 +94,59 @@ Future<int?> getFreeDiskSpaceBytes(String directoryPath) async {
   } catch (_) {
     return null;
   }
+}
+
+/// Returns current battery percentage, charging state, and thermal status on Android.
+Future<BatteryThermalStatus?> getBatteryAndThermalStatus() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    final map = await _channel.invokeMapMethod<String, dynamic>('getBatteryAndThermalStatus');
+    if (map == null) return null;
+    return BatteryThermalStatus(
+      level: (map['level'] as int?) ?? 100,
+      isCharging: (map['isCharging'] as bool?) ?? true,
+      thermalStatus: (map['thermalStatus'] as int?) ?? 0,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Displays a high-priority heads-up notification with Accept / Decline buttons on Android.
+Future<void> showIncomingRequestNotification({
+  required String title,
+  required String body,
+  required String acceptLabel,
+  required String declineLabel,
+}) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('showIncomingRequestNotification', {
+      'title': title,
+      'body': body,
+      'acceptLabel': acceptLabel,
+      'declineLabel': declineLabel,
+    });
+  } catch (_) {}
+}
+
+/// Dismisses the heads-up incoming transfer notification on Android.
+Future<void> cancelIncomingRequestNotification() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('cancelIncomingRequestNotification');
+  } catch (_) {}
+}
+
+/// Registers a callback invoked when the user taps Accept or Decline on the heads-up notification.
+void setIncomingRequestActionHandler(void Function(String action) onAction) {
+  if (!Platform.isAndroid) return;
+  _channel.setMethodCallHandler((call) async {
+    if (call.method == 'onIncomingRequestAction') {
+      final action = call.arguments as String?;
+      if (action != null) {
+        onAction(action);
+      }
+    }
+  });
 }

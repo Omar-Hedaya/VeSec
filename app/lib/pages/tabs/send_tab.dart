@@ -1,14 +1,19 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
+import 'package:localsend_app/model/cross_file.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/pages/device_details_page.dart';
 import 'package:localsend_app/pages/selected_files_page.dart';
 import 'package:localsend_app/pages/tabs/send_tab_vm.dart';
 import 'package:localsend_app/pages/troubleshoot_page.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
+import 'package:localsend_app/provider/deferred_send_provider.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/scan_facade.dart';
@@ -17,7 +22,9 @@ import 'package:localsend_app/provider/selection/selected_sending_files_provider
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/favorites.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/file_picker.dart';
+import 'package:localsend_isolates/model/file_type.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
 import 'package:localsend_app/widget/big_button.dart';
@@ -260,11 +267,68 @@ class SendTab extends StatelessWidget {
             Builder(
               builder: (context) {
                 final favoritesOnly = ref.watch(settingsProvider.select((s) => s.favoritesOnlyMode));
-                final visibleDevices = favoritesOnly
-                    ? vm.nearbyDevices.where((d) => vm.favoriteDevices.findDevice(d) != null).toList()
-                    : vm.nearbyDevices;
+                final forceIpv4 = ref.watch(settingsProvider.select((s) => s.forceIpv4));
+                final deferredItems = ref.watch(deferredSendProvider);
+                final visibleDevices = vm.nearbyDevices.where((d) {
+                  if (favoritesOnly && vm.favoriteDevices.findDevice(d) == null) return false;
+                  if (forceIpv4 && (d.ip?.contains(':') ?? false)) return false;
+                  return true;
+                }).toList();
                 return Column(
                   children: [
+                    for (final item in deferredItems)
+                      if (vm.nearbyDevices.where((d) => d.fingerprint == item.targetFingerprint).firstOrNull case final targetDevice?)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.schedule_send, size: 20),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: Text(ModStrings.deferredDeviceOnline(item.targetAlias))),
+                                  TextButton(
+                                    onPressed: () async {
+                                      final files = <CrossFile>[];
+                                      for (final fp in item.filePaths) {
+                                        final f = File(fp);
+                                        if (await f.exists()) {
+                                          files.add(await CrossFileConverters.convertFile(f));
+                                        }
+                                      }
+                                      if (files.isEmpty && item.message != null) {
+                                        final bytes = utf8.encode(item.message!);
+                                        files.add(
+                                          CrossFile(
+                                            name: 'message.txt',
+                                            fileType: FileType.text,
+                                            size: bytes.length,
+                                            thumbnail: null,
+                                            asset: null,
+                                            path: null,
+                                            bytes: bytes,
+                                            lastModified: null,
+                                            lastAccessed: null,
+                                          ),
+                                        );
+                                      }
+                                      if (files.isNotEmpty) {
+                                        await ref.notifier(sendProvider).startSession(target: targetDevice, files: files, background: false);
+                                      }
+                                      await ref.notifier(deferredSendProvider).remove(item.id);
+                                    },
+                                    child: Text(ModStrings.sendNow),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.close, size: 18),
+                                    onPressed: () async => ref.notifier(deferredSendProvider).remove(item.id),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                     if (visibleDevices.isEmpty)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),

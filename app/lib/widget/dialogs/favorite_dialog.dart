@@ -1,13 +1,19 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/persistence/favorite_device.dart';
+import 'package:localsend_app/provider/deferred_send_provider.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/http_provider.dart';
+import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/widget/dialogs/error_dialog.dart';
 import 'package:localsend_app/widget/dialogs/favorite_edit_dialog.dart';
+import 'package:localsend_isolates/model/file_type.dart';
 import 'package:localsend_isolates/rust/api/model.dart';
 import 'package:localsend_isolates/util/rust.dart';
 import 'package:refena_flutter/refena_flutter.dart';
@@ -82,9 +88,35 @@ class _FavoritesDialogState extends State<FavoritesDialog> with Refena {
     );
   }
 
+  Future<void> _queueSendLater(FavoriteDevice favorite) async {
+    final selected = ref.read(selectedSendingFilesProvider);
+    if (selected.isEmpty) return;
+
+    final filePaths = selected.map((f) => f.path).whereType<String>().toList();
+    String? message;
+    if (filePaths.isEmpty && selected.length == 1 && selected.first.fileType == FileType.text && selected.first.bytes != null) {
+      message = utf8.decode(selected.first.bytes!);
+    }
+    if (filePaths.isEmpty && message == null) return;
+
+    await ref.notifier(deferredSendProvider).enqueue(
+      targetFingerprint: favorite.fingerprint,
+      targetAlias: favorite.alias,
+      filePaths: filePaths,
+      message: message,
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ModStrings.sendLaterQueued(favorite.alias))),
+      );
+      context.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final favorites = ref.watch(favoritesProvider);
+    final hasSelection = ref.watch(selectedSendingFilesProvider.select((s) => s.isNotEmpty));
 
     return AlertDialog(
       title: Text(t.dialogs.favoriteDialog.title),
@@ -112,11 +144,17 @@ class _FavoritesDialogState extends State<FavoritesDialog> with Refena {
                             style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface),
                             onPressed: _fetching ? null : () async => await _checkConnectionToDevice(favorite),
                             child: Align(
-                              alignment: Alignment.centerLeft,
+                              alignment: AlignmentDirectional.centerStart,
                               child: Text('${favorite.alias}\n(${favorite.ip})'),
                             ),
                           ),
                         ),
+                        if (hasSelection)
+                          IconButton(
+                            tooltip: ModStrings.sendLater,
+                            icon: const Icon(Icons.schedule_send, size: 20),
+                            onPressed: _fetching ? null : () async => _queueSendLater(favorite),
+                          ),
                         TextButton(
                           style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface, iconSize: 24),
                           onPressed: _fetching ? null : () async => await _showDeviceDialog(favorite),

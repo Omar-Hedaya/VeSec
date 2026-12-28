@@ -434,6 +434,22 @@ class SettingsTab extends StatelessWidget {
                     await ref.notifier(settingsProvider).setSkipChecksumForLargeFiles(b);
                   },
                 ),
+                _SettingsEntry(
+                  label: ModStrings.maxTransferSpeed,
+                  child: CustomDropdownButton<int>(
+                    value: vm.settings.maxTransferSpeedMbps,
+                    items: [
+                      DropdownMenuItem(value: 0, alignment: Alignment.center, child: Text(ModStrings.speedUnlimited)),
+                      const DropdownMenuItem(value: 20, alignment: Alignment.center, child: Text('20 MB/s')),
+                      const DropdownMenuItem(value: 10, alignment: Alignment.center, child: Text('10 MB/s')),
+                      const DropdownMenuItem(value: 5, alignment: Alignment.center, child: Text('5 MB/s')),
+                      const DropdownMenuItem(value: 2, alignment: Alignment.center, child: Text('2 MB/s')),
+                    ],
+                    onChanged: (value) async {
+                      await ref.notifier(settingsProvider).setMaxTransferSpeedMbps(value);
+                    },
+                  ),
+                ),
                 if (vm.advanced) ...[
                   _BooleanEntry(
                     label: t.settingsTab.send.shareViaLinkAutoAccept,
@@ -455,6 +471,13 @@ class SettingsTab extends StatelessWidget {
             _SettingsSection(
               title: t.settingsTab.network.title,
               children: [
+                _BooleanEntry(
+                  label: ModStrings.forceIpv4,
+                  value: vm.settings.forceIpv4,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setForceIpv4(b);
+                  },
+                ),
                 AnimatedCrossFade(
                   crossFadeState:
                       vm.serverState != null &&

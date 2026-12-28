@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
@@ -11,6 +12,8 @@ import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/util/native/open_folder.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
@@ -62,6 +65,9 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
   int _finishCounter = 3;
   Timer? _finishTimer;
   Timer? _wakelockPlusTimer;
+  Timer? _batteryThermalTimer;
+  String? _deviceGuardWarning;
+  bool _dismissedDeviceGuard = false;
 
   bool _advanced = false;
 
@@ -74,6 +80,13 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
 
     // init
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (Platform.isAndroid) {
+        unawaited(_checkBatteryAndThermal());
+        _batteryThermalTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+          unawaited(_checkBatteryAndThermal());
+        });
+      }
+
       if (_useWakelock) {
         try {
           unawaited(WakelockPlus.enable());
@@ -177,11 +190,27 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
     return result;
   }
 
+  Future<void> _checkBatteryAndThermal() async {
+    if (!mounted || _dismissedDeviceGuard) return;
+    final info = await getBatteryAndThermalStatus();
+    if (!mounted || info == null) return;
+    String? warning;
+    if (!info.isCharging && info.level <= 15) {
+      warning = ModStrings.lowBatteryWarning(info.level);
+    } else if (info.thermalStatus >= 3) {
+      warning = ModStrings.highThermalWarning;
+    }
+    if (warning != _deviceGuardWarning) {
+      setState(() => _deviceGuardWarning = warning);
+    }
+  }
+
   @override
   void dispose() {
     super.dispose();
     _finishTimer?.cancel();
     _wakelockPlusTimer?.cancel();
+    _batteryThermalTimer?.cancel();
     TaskbarHelper.clearProgressBar(); // ignore: discarded_futures
     if (_useWakelock) {
       try {
@@ -466,6 +495,37 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (status == SessionStatus.sending && _deviceGuardWarning != null && !_dismissedDeviceGuard)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.warning.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.battery_alert, size: 18, color: Theme.of(context).colorScheme.warning),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _deviceGuardWarning!,
+                                        style: Theme.of(context).textTheme.bodySmall,
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => setState(() => _dismissedDeviceGuard = true),
+                                      child: Text(ModStrings.keepGoing),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _exit(closeSession: true),
+                                      child: Text(ModStrings.pauseTransfer),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           Text(
                             status.getLabel(
                               remainingTime: _remainingTime ?? '-',

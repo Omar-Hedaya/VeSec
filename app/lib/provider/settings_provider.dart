@@ -87,6 +87,10 @@ class SettingsService extends PureNotifier<SettingsState> {
     autoZipFolders: _persistence.isAutoZipFolders(),
     incomingRequestSound: _persistence.isIncomingRequestSound(),
     transferCompleteSound: _persistence.isTransferCompleteSound(),
+    maxConcurrentTransfers: _persistence.getMaxConcurrentTransfers(),
+    skipChecksumForLargeFiles: _persistence.isSkipChecksumForLargeFiles(),
+    forceIpv4: _persistence.isForceIpv4(),
+    maxTransferSpeedMbps: _persistence.getMaxTransferSpeedMbps(),
     discoveryTimeout: _persistence.getDiscoveryTimeout(),
     advancedSettings: _persistence.getAdvancedSettingsEnabled(),
   );
@@ -403,6 +407,20 @@ class SettingsService extends PureNotifier<SettingsState> {
     await _persistence.setSkipChecksumForLargeFiles(skipChecksumForLargeFiles);
     state = state.copyWith(
       skipChecksumForLargeFiles: skipChecksumForLargeFiles,
+    );
+  }
+
+  Future<void> setForceIpv4(bool forceIpv4) async {
+    await _persistence.setForceIpv4(forceIpv4);
+    state = state.copyWith(
+      forceIpv4: forceIpv4,
+    );
+  }
+
+  Future<void> setMaxTransferSpeedMbps(int maxTransferSpeedMbps) async {
+    await _persistence.setMaxTransferSpeedMbps(maxTransferSpeedMbps);
+    state = state.copyWith(
+      maxTransferSpeedMbps: maxTransferSpeedMbps,
     );
   }
 }
