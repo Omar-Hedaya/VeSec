@@ -27,6 +27,18 @@ class _SyncState extends Fake implements SyncState {}
 class _Settings extends Fake implements SettingsState {
   @override
   bool get createChecksums => false;
+
+  @override
+  bool get stripExifMetadata => false;
+
+  @override
+  bool get convertModernImagesToJpg => false;
+
+  @override
+  bool get skipChecksumForLargeFiles => false;
+
+  @override
+  int get maxConcurrentTransfers => 0;
 }
 
 class _TestSettingsService extends SettingsService {
