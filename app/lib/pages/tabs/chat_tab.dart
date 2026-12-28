@@ -157,7 +157,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                   for (final emoji in emojis)
                     IconButton(
                       iconSize: 28,
-                      tooltip: ModStrings.reactToMessage,
+                      tooltip: ModStrings.chatReactionPrompt,
                       onPressed: () async {
                         Navigator.of(sheetCtx).pop();
                         ModHaptics.selection(ref);
@@ -176,7 +176,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                   }
                 },
                 icon: const Icon(Icons.reply),
-                label: Text(ModStrings.replyingTo),
+                label: Text(ModStrings.chatReplyTo),
               ),
             ],
           ),
@@ -1081,7 +1081,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          ModStrings.replyingTo,
+                          ModStrings.chatReplyTo,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: colors.primary,
                             fontWeight: FontWeight.w700,
@@ -1103,7 +1103,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                     ),
                   ),
                   IconButton(
-                    tooltip: ModStrings.cancelReply,
+                    tooltip: ModStrings.chatReplyCancel,
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(minWidth: 28, minHeight: 28),

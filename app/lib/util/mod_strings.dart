@@ -194,11 +194,8 @@ class ModStrings {
   static String get recordingVoiceNote => _isAr ? 'جاري تسجيل رسالة صوتية...' : 'Recording voice note...';
   static String get cancelRecording => _isAr ? 'إلغاء التسجيل' : 'Cancel recording';
   static String get voiceRecordingCancelled => _isAr ? 'تم إلغاء التسجيل وحذف الملف' : 'Recording cancelled';
-  static String get replyingTo => _isAr ? 'رد على' : 'Replying to';
-  static String get cancelReply => _isAr ? 'إلغاء الرد' : 'Cancel reply';
   static String get resetScale => _isAr ? 'إعادة تعيين إلى 100%' : 'Reset to 100%';
   static String get openExternally => _isAr ? 'فتح' : 'Open';
-  static String get reactToMessage => _isAr ? 'تفاعل مع الرسالة' : 'React to message';
   static String get openWith => _isAr ? 'فتح باستخدام' : 'Open with';
   static String get quarantineWarningBadge => _isAr ? 'ملف غير موثوق' : 'Untrusted exec';
   static String get quarantineWarningTitle => _isAr ? 'تحذير أمني' : 'Security Warning';
@@ -454,7 +451,10 @@ class ModStrings {
   // Phase 19: Reactions, Quote Reply, Typing, Bubble Styles, Markdown
   static String get typingIndicator => _isAr ? 'يكتب الآن...' : 'Typing...';
   static String get replyAction => _isAr ? 'رد' : 'Reply';
-  static String get replyingTo => _isAr ? 'الرد على' : 'Replying to';
+  static String get chatReplyAction => _isAr ? 'رد' : 'Reply';
+  static String get chatReplyTo => _isAr ? 'الرد على' : 'Replying to';
+  static String get chatReplyCancel => _isAr ? 'إلغاء الرد' : 'Cancel reply';
+  static String get chatReactionPrompt => _isAr ? 'تفاعل مع الرسالة' : 'React to message';
   static String get chatBubbleStyle => _isAr ? 'شكل فقاعات الدردشة' : 'Chat bubble style';
   static String get styleRounded => _isAr ? 'دائري' : 'Rounded';
   static String get styleSharp => _isAr ? 'حاد' : 'Sharp';
