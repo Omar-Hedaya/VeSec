@@ -84,6 +84,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
     final url = result.assetDownloadUrl ?? result.releaseUrl;
     final canInstallInApp = Platform.isAndroid && (result.assetDownloadUrl?.toLowerCase().endsWith('.apk') ?? false);
     var downloading = false;
+    var verifying = false;
     var installing = false;
     double progress = 0;
 
@@ -136,13 +137,36 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
             if (apkPath == null) {
               Navigator.of(dCtx).pop();
               if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateDownloadFailed)));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateIncompleteDownload)));
               }
               return;
             }
 
+            final expectedHash =
+                result.expectedSha256 ??
+                (result.sha256AssetUrl != null ? await UpdateCheckerHelper.fetchSha256FromAsset(result.sha256AssetUrl!) : null);
+            if (!dCtx.mounted) return;
+            if (expectedHash != null && expectedHash.isNotEmpty) {
+              setDialogState(() {
+                downloading = false;
+                verifying = true;
+              });
+              final valid = await UpdateCheckerHelper.verifyFileSha256(apkPath, expectedHash);
+              if (!dCtx.mounted) return;
+              if (!valid) {
+                await UpdateCheckerHelper.cleanupDownloadedApks();
+                if (!dCtx.mounted) return;
+                Navigator.of(dCtx).pop();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateChecksumMismatch)));
+                }
+                return;
+              }
+            }
+
             setDialogState(() {
               downloading = false;
+              verifying = false;
               installing = true;
             });
             final launched = await installApkAndroid(apkPath);
@@ -153,6 +177,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
             }
           }
 
+          final busy = downloading || verifying || installing;
           return AlertDialog(
             title: Text(ModStrings.updateAvailable(result.latestVersion)),
             content: Column(
@@ -163,12 +188,14 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   textDirection: TextDirection.ltr,
                   child: Text('${result.currentVersion} → ${result.latestVersion}'),
                 ),
-                if (downloading || installing) ...[
+                if (busy) ...[
                   const SizedBox(height: 16),
-                  LinearProgressIndicator(value: installing ? null : (progress >= 0 ? progress : null)),
+                  LinearProgressIndicator(value: (verifying || installing) ? null : (progress >= 0 ? progress : null)),
                   const SizedBox(height: 8),
                   Text(
-                    installing
+                    verifying
+                        ? ModStrings.verifyingUpdate
+                        : installing
                         ? ModStrings.installingUpdate
                         : progress >= 0
                         ? '${ModStrings.downloadingUpdate} ${(progress * 100).toStringAsFixed(0)}%'
@@ -179,9 +206,9 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
               ],
             ),
             actions: [
-              if (!downloading && !installing) TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing)),
+              if (!busy) TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing)),
               FilledButton.icon(
-                onPressed: (downloading || installing)
+                onPressed: busy
                     ? null
                     : () async {
                         if (canInstallInApp) {

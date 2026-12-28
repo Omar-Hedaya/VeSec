@@ -41,6 +41,10 @@ android {
     }
 
     defaultConfig {
+        // Keep applicationId unchanged across releases for in-place upgrades over existing VeSec installs.
+        // Currently "com.vesec.app" so VeSec can co-install side-by-side with upstream LocalSend.
+        // To upgrade in-place over upstream LocalSend instead, change this to "org.localsend.localsend_app"
+        // (requires matching signing key).
         applicationId "com.vesec.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-build-configuration.

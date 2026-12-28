@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 class UpdateCheckResult {
@@ -9,6 +10,9 @@ class UpdateCheckResult {
   final bool hasUpdate;
   final String releaseUrl;
   final String? assetDownloadUrl;
+  final String? assetFileName;
+  final String? expectedSha256;
+  final String? sha256AssetUrl;
 
   const UpdateCheckResult({
     required this.currentVersion,
@@ -16,6 +20,9 @@ class UpdateCheckResult {
     required this.hasUpdate,
     required this.releaseUrl,
     this.assetDownloadUrl,
+    this.assetFileName,
+    this.expectedSha256,
+    this.sha256AssetUrl,
   });
 }
 
@@ -24,6 +31,7 @@ class UpdateCheckerHelper {
   UpdateCheckerHelper._();
 
   static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases/latest';
+  static final _sha256Regex = RegExp(r'\b([a-fA-F0-9]{64})\b');
 
   static Future<UpdateCheckResult?> checkLatest() async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
@@ -42,36 +50,73 @@ class UpdateCheckerHelper {
       final rawTag = (json['tag_name'] as String? ?? '').trim();
       final latest = rawTag.startsWith('v') ? rawTag.substring(1) : rawTag;
       final releaseUrl = json['html_url'] as String? ?? 'https://github.com/Omar-Hedaya/localsend/releases';
+      final releaseNotes = json['body'] as String? ?? '';
 
       String? assetUrl;
+      String? assetName;
       String? fallbackUrl;
+      String? fallbackName;
+      String? sha256AssetUrl;
+      final sha256Assets = <String, String>{};
       final assets = json['assets'];
       if (assets is List) {
         final targetExt = Platform.isAndroid ? '.apk' : (Platform.isWindows ? '.zip' : '');
         for (final item in assets.whereType<Map<String, dynamic>>()) {
-          final name = (item['name'] as String? ?? '').toLowerCase();
+          final rawName = item['name'] as String? ?? '';
+          final name = rawName.toLowerCase();
           final url = item['browser_download_url'] as String?;
           if (url == null) continue;
+          if (name.endsWith('.sha256') || name.endsWith('.sha256sum')) {
+            sha256Assets[name] = url;
+            continue;
+          }
           if (Platform.isAndroid && name.endsWith('.apk')) {
             if (name.contains('vesec') || name.contains('arm64')) {
               assetUrl = url;
-              break;
+              assetName = rawName;
+            } else {
+              fallbackUrl ??= url;
+              fallbackName ??= rawName;
             }
-            fallbackUrl ??= url;
           } else if (Platform.isWindows) {
             if (name.endsWith('.zip') && (name.contains('vesec') || name.contains('windows'))) {
               assetUrl = url;
-              break;
-            }
-            if (name.endsWith('.exe') || name.endsWith('.zip')) {
+              assetName = rawName;
+            } else if (name.endsWith('.exe') || name.endsWith('.zip')) {
               fallbackUrl ??= url;
+              fallbackName ??= rawName;
             }
           } else if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
             fallbackUrl ??= url;
+            fallbackName ??= rawName;
           }
         }
       }
       assetUrl ??= fallbackUrl;
+      assetName ??= fallbackName;
+
+      if (assetName != null) {
+        final lowerAsset = assetName.toLowerCase();
+        sha256AssetUrl = sha256Assets['$lowerAsset.sha256'] ?? sha256Assets['$lowerAsset.sha256sum'];
+      }
+      if (sha256AssetUrl == null && sha256Assets.length == 1) {
+        sha256AssetUrl = sha256Assets.values.first;
+      }
+
+      String? expectedSha256;
+      if (releaseNotes.isNotEmpty) {
+        for (final line in const LineSplitter().convert(releaseNotes)) {
+          final lowerLine = line.toLowerCase();
+          final matchesAsset = assetName != null && lowerLine.contains(assetName.toLowerCase());
+          if (matchesAsset || lowerLine.contains('sha-256') || lowerLine.contains('sha256')) {
+            final match = _sha256Regex.firstMatch(line);
+            if (match != null) {
+              expectedSha256 = match.group(1)!.toLowerCase();
+              if (matchesAsset) break;
+            }
+          }
+        }
+      }
 
       final hasUpdate = latest.isNotEmpty && _isNewerVersion(latest, current);
       return UpdateCheckResult(
@@ -80,7 +125,28 @@ class UpdateCheckerHelper {
         hasUpdate: hasUpdate,
         releaseUrl: releaseUrl,
         assetDownloadUrl: assetUrl,
+        assetFileName: assetName,
+        expectedSha256: expectedSha256,
+        sha256AssetUrl: sha256AssetUrl,
       );
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Fetches a `.sha256` sidecar file and returns the 64-character lowercase hex digest if found.
+  static Future<String?> fetchSha256FromAsset(String url) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
+      final response = await request.close();
+      if (response.statusCode != 200) return null;
+      final text = await response.transform(utf8.decoder).join();
+      final match = _sha256Regex.firstMatch(text);
+      return match?.group(1)?.toLowerCase();
     } catch (_) {
       return null;
     } finally {
@@ -90,22 +156,22 @@ class UpdateCheckerHelper {
 
   /// Streams an APK download into [Directory.systemTemp] (covered by Android FileProvider cache-path).
   /// Reports progress in `[0.0, 1.0]` when Content-Length is known, or `-1` when indeterminate.
+  /// Returns `null` on network failure or incomplete download.
   static Future<String?> downloadApk(
     String url, {
     void Function(double progress)? onProgress,
   }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     IOSink? sink;
+    File? outFile;
     try {
       final request = await client.getUrl(Uri.parse(url));
       request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
       final response = await request.close();
       if (response.statusCode != 200) return null;
 
-      final outFile = File('${Directory.systemTemp.path}/vesec_update.apk');
-      if (await outFile.exists()) {
-        await outFile.delete();
-      }
+      await cleanupDownloadedApks();
+      outFile = File('${Directory.systemTemp.path}/vesec_update.apk');
       sink = outFile.openWrite();
 
       final total = response.contentLength;
@@ -120,13 +186,56 @@ class UpdateCheckerHelper {
       await sink.flush();
       await sink.close();
       sink = null;
+
+      // Reject empty or truncated downloads
+      if (received == 0 || (total > 0 && received != total)) {
+        if (await outFile.exists()) {
+          await outFile.delete();
+        }
+        return null;
+      }
       return outFile.path;
     } catch (_) {
+      await sink?.close();
+      sink = null;
+      if (outFile != null && await outFile.exists()) {
+        await outFile.delete();
+      }
       return null;
     } finally {
       await sink?.close();
       client.close(force: true);
     }
+  }
+
+  /// Computes SHA-256 of [filePath] in streaming mode and compares it against [expectedHex].
+  static Future<bool> verifyFileSha256(String filePath, String expectedHex) async {
+    try {
+      final file = File(filePath);
+      if (!await file.exists()) return false;
+      final digest = await sha256.bind(file.openRead()).first;
+      return digest.toString().toLowerCase() == expectedHex.trim().toLowerCase();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Deletes any staged `vesec_update*.apk` files from the app temp/cache directory.
+  static Future<void> cleanupDownloadedApks() async {
+    try {
+      final tempDir = Directory.systemTemp;
+      if (!await tempDir.exists()) return;
+      await for (final entity in tempDir.list(followLinks: false)) {
+        if (entity is File) {
+          final base = entity.uri.pathSegments.last.toLowerCase();
+          if (base.startsWith('vesec_update') && base.endsWith('.apk')) {
+            try {
+              await entity.delete();
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
   }
 
   static bool _isNewerVersion(String latest, String current) {

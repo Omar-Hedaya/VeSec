@@ -1,10 +1,12 @@
 <#
 .SYNOPSIS
-    Zero-uninstall in-place updater for VeSec on Windows.
+    Zero-uninstall in-place updater for VeSec on Windows with automatic rollback.
 .DESCRIPTION
     Downloads the latest Windows release archive from GitHub Releases, waits for
-    VeSec.exe / localsend_app.exe to exit, replaces binaries in-place without
-    touching settings.json or %APPDATA%\LocalSend user data, and relaunches VeSec.
+    VeSec.exe / localsend_app.exe to exit, backs up existing binaries, replaces
+    binaries in-place while preserving settings.json, identity.pem, paired-v2.json,
+    and %APPDATA%\LocalSend user data, rolls back automatically on failure, and
+    relaunches VeSec.
 #>
 [CmdletBinding()]
 param(
@@ -20,6 +22,23 @@ $ApiUrl = "https://api.github.com/repos/$Repo/releases/latest"
 $TempRoot = Join-Path $env:TEMP ("vesec-update-" + [guid]::NewGuid().ToString("N"))
 $ZipPath = Join-Path $TempRoot "vesec-update.zip"
 $ExtractDir = Join-Path $TempRoot "extracted"
+$BackupDir = Join-Path $TempRoot "backup"
+$ProtectedDataFiles = @("settings.json", "identity.pem", "paired-v2.json")
+
+function Get-ProtectedFileState {
+    param([string]$BaseDir)
+    $State = @{}
+    if (-not (Test-Path -Path $BaseDir)) {
+        return $State
+    }
+    foreach ($Name in $ProtectedDataFiles) {
+        $Full = Join-Path $BaseDir $Name
+        if (Test-Path -Path $Full) {
+            $State[$Name] = (Get-FileHash -Path $Full -Algorithm SHA256).Hash
+        }
+    }
+    return $State
+}
 
 try {
     Write-Host "[VeSec Updater] Checking latest release at $ApiUrl ..." -ForegroundColor Cyan
@@ -77,21 +96,67 @@ try {
         New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     }
 
-    # Preserve local settings.json if present inside install directory
-    $LocalSettings = Join-Path $InstallDir "settings.json"
-    $SettingsBackup = $null
-    if (Test-Path -Path $LocalSettings) {
-        $SettingsBackup = Join-Path $TempRoot "settings.json.bak"
-        Copy-Item -Path $LocalSettings -Destination $SettingsBackup -Force
-        Write-Host "[VeSec Updater] Preserving existing settings.json" -ForegroundColor Green
+    # Snapshot user data files before update (local install dir + %APPDATA%)
+    $LocalDataBefore = Get-ProtectedFileState -BaseDir $InstallDir
+    $AppDataDirs = @(
+        (Join-Path $env:APPDATA "LocalSend"),
+        (Join-Path $env:APPDATA "VeSec")
+    ) | Where-Object { $_ -and (Test-Path -Path $_) }
+    $AppDataBefore = @{}
+    foreach ($Dir in $AppDataDirs) {
+        $AppDataBefore[$Dir] = Get-ProtectedFileState -BaseDir $Dir
     }
 
-    Write-Host "[VeSec Updater] Applying in-place update to $InstallDir ..." -ForegroundColor Cyan
-    Copy-Item -Path (Join-Path $SourceDir "*") -Destination $InstallDir -Recurse -Force
-
-    if ($SettingsBackup -and (Test-Path -Path $SettingsBackup)) {
-        Copy-Item -Path $SettingsBackup -Destination $LocalSettings -Force
+    # Back up existing installation binaries & local settings for rollback on failure
+    $HasBackup = $false
+    $ExistingItems = Get-ChildItem -Path $InstallDir -Force -ErrorAction SilentlyContinue
+    if ($ExistingItems -and $ExistingItems.Count -gt 0) {
+        Write-Host "[VeSec Updater] Backing up existing files for rollback safety..." -ForegroundColor Cyan
+        New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+        Copy-Item -Path (Join-Path $InstallDir "*") -Destination $BackupDir -Recurse -Force
+        $HasBackup = $true
     }
+
+    try {
+        Write-Host "[VeSec Updater] Applying in-place update to $InstallDir ..." -ForegroundColor Cyan
+        Copy-Item -Path (Join-Path $SourceDir "*") -Destination $InstallDir -Recurse -Force
+
+        # Restore any protected local user data files that existed before extraction
+        foreach ($Name in $LocalDataBefore.Keys) {
+            $BackupFile = Join-Path $BackupDir $Name
+            $TargetFile = Join-Path $InstallDir $Name
+            if ((Test-Path -Path $BackupFile)) {
+                Copy-Item -Path $BackupFile -Destination $TargetFile -Force
+                Write-Host "[VeSec Updater] Preserved existing $Name" -ForegroundColor Green
+            }
+        }
+    }
+    catch {
+        Write-Warning "[VeSec Updater] Update failed: $($_.Exception.Message)"
+        if ($HasBackup -and (Test-Path -Path $BackupDir)) {
+            Write-Host "[VeSec Updater] Rolling back previous binaries..." -ForegroundColor Yellow
+            Copy-Item -Path (Join-Path $BackupDir "*") -Destination $InstallDir -Recurse -Force
+            Write-Host "[VeSec Updater] Rollback complete." -ForegroundColor Yellow
+        }
+        throw
+    }
+
+    # Verify protected user data files remain intact (local + %APPDATA%)
+    $LocalDataAfter = Get-ProtectedFileState -BaseDir $InstallDir
+    foreach ($Name in $LocalDataBefore.Keys) {
+        if (-not $LocalDataAfter.ContainsKey($Name) -or $LocalDataAfter[$Name] -ne $LocalDataBefore[$Name]) {
+            throw "Integrity check failed: local user data file '$Name' changed during update."
+        }
+    }
+    foreach ($Dir in $AppDataBefore.Keys) {
+        $DirAfter = Get-ProtectedFileState -BaseDir $Dir
+        foreach ($Name in $AppDataBefore[$Dir].Keys) {
+            if (-not $DirAfter.ContainsKey($Name) -or $DirAfter[$Name] -ne $AppDataBefore[$Dir][$Name]) {
+                throw "Integrity check failed: '$Name' in '$Dir' changed during update."
+            }
+        }
+    }
+    Write-Host "[VeSec Updater] Verified user data integrity (settings.json, identity.pem, paired-v2.json)." -ForegroundColor Green
 
     # Relaunch updated executable
     $ExePath = Join-Path $InstallDir "VeSec.exe"

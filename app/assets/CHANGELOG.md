@@ -6,6 +6,11 @@ macOS only update.
 - fix(macos): keep files, links and text received while the app is starting (@Tienisto)
 - refactor(macos): remove the app group; the share extension now hands items over through a file (@Tienisto)
 
+VeSec v1.0.0 (based on 1.19.2):
+- feat: Windows in-place updater (`vesec-updater.ps1`) with rollback and user-data verification (`vesec-windows-x64.zip`)
+- feat: Android in-app APK downloader with SHA-256 verification and post-upgrade cache cleanup (`vesec-arm64-apk`)
+- feat: VeSec AMOLED theme, RTL/Arabic typography polish, settings subtitles, and collapsible guide card
+
 ## 1.19.1 (2026-12-11)
 
 - feat: show a banner in the receive tab instead of a popup for what's new after an update (@Tienisto)

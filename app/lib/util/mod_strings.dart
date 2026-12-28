@@ -174,6 +174,10 @@ class ModStrings {
       : 'Allow VeSec to install updates in system settings, then try again.';
   static String get openSettings => _isAr ? 'فتح الإعدادات' : 'Open settings';
   static String get updateDownloadFailed => _isAr ? 'فشل تنزيل التحديث' : 'Failed to download update';
+  static String get verifyingUpdate => _isAr ? 'جاري التحقق من سلامة الملف...' : 'Verifying checksum...';
+  static String get updateChecksumMismatch =>
+      _isAr ? 'فشل التحقق من SHA-256؛ تم إلغاء التثبيت لحمايتك.' : 'SHA-256 checksum mismatch; installation aborted for safety.';
+  static String get updateIncompleteDownload => _isAr ? 'التنزيل غير مكتمل أو الملف تالف' : 'Download is incomplete or corrupted';
   static String get updateInstallFailed => _isAr ? 'تعذر تشغيل مثبّت التطبيق' : 'Could not launch APK installer';
   static String get openWith => _isAr ? 'فتح باستخدام' : 'Open with';
   static String get quarantineWarningBadge => _isAr ? 'ملف غير موثوق' : 'Untrusted exec';
