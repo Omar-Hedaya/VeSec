@@ -46,6 +46,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
   @override
   void initState() {
     super.initState();
+    // ignore: discarded_futures
     VpnDetectorHelper.isVpnActive().then((active) {
       if (mounted && active) setState(() => _vpnActive = true);
     });
@@ -78,6 +79,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
       if (pdf != null && mounted) {
         final cross = await CrossFileConverters.convertFile(pdf);
         await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.pdfMergedReady)));
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.pdfMergeFailed)));

@@ -24,7 +24,7 @@ class _TransferCompleteAnimationState extends State<TransferCompleteAnimation> w
     final color = Theme.of(context).colorScheme.primary;
     return AnimatedBuilder(
       animation: _controller,
-      builder: (_, __) {
+      builder: (_, _) {
         final v = Curves.easeOutCubic.transform(_controller.value);
         return Container(
           width: widget.size,

@@ -1078,6 +1078,7 @@ class _BatteryOptimizationEntryState extends State<_BatteryOptimizationEntry> wi
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // ignore: discarded_futures
     _refresh();
   }
 
@@ -1090,6 +1091,7 @@ class _BatteryOptimizationEntryState extends State<_BatteryOptimizationEntry> wi
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // ignore: discarded_futures
       _refresh();
     }
   }

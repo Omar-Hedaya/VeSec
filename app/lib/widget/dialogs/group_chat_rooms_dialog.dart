@@ -41,7 +41,7 @@ class GroupChatRoomsDialog extends StatefulWidget {
 class _GroupChatRoomsDialogState extends State<GroupChatRoomsDialog> {
   final _nameController = TextEditingController();
   final Set<String> _selected = {};
-  late List<GroupChatRoom> _rooms = _load();
+  late final List<GroupChatRoom> _rooms = _load();
 
   List<GroupChatRoom> _load() {
     final raw = widget.persistence.getChatRoomsJson();

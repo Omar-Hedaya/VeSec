@@ -52,6 +52,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
   @override
   void initState() {
     super.initState();
+    // ignore: discarded_futures
     _refreshCacheSize();
   }
 

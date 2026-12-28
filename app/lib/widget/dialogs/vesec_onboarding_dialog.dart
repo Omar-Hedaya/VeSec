@@ -93,6 +93,7 @@ class _VesecOnboardingDialogState extends State<VesecOnboardingDialog> {
                 child: FilledButton(
                   onPressed: () {
                     if (_page < slides.length - 1) {
+                      // ignore: discarded_futures
                       _pageController.nextPage(duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
                     } else {
                       Navigator.of(context).pop();

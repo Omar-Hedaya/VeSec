@@ -33,7 +33,7 @@ class _MeshTopologyViewState extends State<MeshTopologyView> with SingleTickerPr
       body: RepaintBoundary(
         child: AnimatedBuilder(
           animation: _controller,
-          builder: (_, __) {
+          builder: (_, _) {
             return CustomPaint(
               painter: _MeshPainter(
                 peers: devices.map((d) => d.alias).toList(),

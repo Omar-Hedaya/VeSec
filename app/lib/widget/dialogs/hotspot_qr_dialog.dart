@@ -61,6 +61,7 @@ class _HotspotQrDialogState extends State<HotspotQrDialog> {
               TextField(
                 controller: _ssidController,
                 onChanged: (v) {
+                  // ignore: discarded_futures
                   widget.persistence.setHotspotSsid(v);
                   setState(() {});
                 },
@@ -73,6 +74,7 @@ class _HotspotQrDialogState extends State<HotspotQrDialog> {
               TextField(
                 controller: _passController,
                 onChanged: (v) {
+                  // ignore: discarded_futures
                   widget.persistence.setHotspotPassword(v);
                   setState(() {});
                 },

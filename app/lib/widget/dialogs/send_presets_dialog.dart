@@ -38,7 +38,7 @@ class SendPresetsDialog extends StatefulWidget {
 
 class _SendPresetsDialogState extends State<SendPresetsDialog> {
   final _nameController = TextEditingController();
-  late List<SendPreset> _presets = _load();
+  late final List<SendPreset> _presets = _load();
 
   List<SendPreset> _load() {
     final raw = widget.persistence.getSendPresetsJson();

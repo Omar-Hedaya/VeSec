@@ -33,6 +33,7 @@ class _ChecksumVerifyDialogState extends State<ChecksumVerifyDialog> {
   @override
   void initState() {
     super.initState();
+    // ignore: discarded_futures
     _compute();
   }
 

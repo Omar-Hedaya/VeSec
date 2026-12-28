@@ -10,7 +10,6 @@ import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
-import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/chat_export_helper.dart';
 import 'package:localsend_app/util/chat_html_export_helper.dart';
 import 'package:localsend_app/util/haptics_helper.dart';
@@ -23,7 +22,6 @@ import 'package:localsend_app/widget/chat_rich_widgets.dart';
 import 'package:localsend_app/widget/dialogs/chat_checklist_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
 import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
-import 'package:localsend_app/widget/quick_tip_banner.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/waveform_audio_bubble.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -31,7 +29,6 @@ import 'package:localsend_isolates/model/file_type.dart' as ls;
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -147,12 +144,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
   @override
   void initState() {
     super.initState();
+    // ignore: discarded_futures
     WakelockPlus.enable().catchError((_) {});
+    // ignore: discarded_futures
     _checkClipboardSuggestion();
   }
 
   @override
   void dispose() {
+    // ignore: discarded_futures
     WakelockPlus.disable().catchError((_) {});
     _composerController.dispose();
     _scrollController.dispose();
@@ -169,6 +169,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
+        // ignore: discarded_futures
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
           duration: const Duration(milliseconds: 180),
@@ -362,9 +363,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
           VerticalDivider(width: 1, color: Theme.of(context).dividerColor.withValues(alpha: 0.2)),
           Expanded(
             child: selectedPeer == null
-                ? Center(
-                    child: Text(ModStrings.noChatDevices, style: const TextStyle(color: Colors.grey)),
-                  )
+                ? Center(child: Text(ModStrings.noChatDevices, style: const TextStyle(color: Colors.grey)))
                 : _buildConversationView(context, selectedPeer, threads[selectedPeer.id] ?? const [], showBackButton: false),
           ),
         ],
@@ -654,8 +653,11 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   if (msg.isEdited) ...[
                                     Text(
                                       ModStrings.editedLabel,
-                                      style: Theme.of(context).textTheme.bodySmall
-                                          ?.copyWith(fontSize: 10, color: Colors.grey, fontStyle: FontStyle.italic),
+                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        fontSize: 10,
+                                        color: Colors.grey,
+                                        fontStyle: FontStyle.italic,
+                                      ),
                                     ),
                                     const SizedBox(width: 4),
                                   ],
@@ -693,7 +695,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
           ),
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _composerController,
-          builder: (_, value, __) {
+          builder: (_, value, _) {
             if (value.text.trim().isEmpty) return const SizedBox.shrink();
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),

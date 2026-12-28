@@ -31,6 +31,7 @@ class _PulseRadarState extends State<PulseRadar> with SingleTickerProviderStateM
       duration: const Duration(milliseconds: 2400),
     );
     if (widget.active) {
+      // ignore: discarded_futures
       _controller.repeat();
     }
   }
@@ -40,6 +41,7 @@ class _PulseRadarState extends State<PulseRadar> with SingleTickerProviderStateM
     super.didUpdateWidget(oldWidget);
     if (widget.active != oldWidget.active) {
       if (widget.active) {
+        // ignore: discarded_futures
         _controller.repeat();
       } else {
         _controller.stop();

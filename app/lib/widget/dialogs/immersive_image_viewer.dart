@@ -15,8 +15,8 @@ class ImmersiveImageViewer extends StatefulWidget {
       PageRouteBuilder<void>(
         opaque: true,
         barrierColor: Colors.black,
-        pageBuilder: (_, __, ___) => ImmersiveImageViewer(filePath: filePath, title: title),
-        transitionsBuilder: (_, anim, __, child) => FadeTransition(opacity: anim, child: child),
+        pageBuilder: (_, _, _) => ImmersiveImageViewer(filePath: filePath, title: title),
+        transitionsBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
       ),
     );
   }
@@ -39,7 +39,7 @@ class _ImmersiveImageViewerState extends State<ImmersiveImageViewer> {
     if (_transformController.value != Matrix4.identity()) {
       _transformController.value = Matrix4.identity();
     } else {
-      _transformController.value = Matrix4.identity()..scale(2.2);
+      _transformController.value = Matrix4.identity()..scaleByDouble(2.2, 2.2, 1.0, 1.0);
     }
   }
 

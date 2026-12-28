@@ -57,7 +57,7 @@ class _LiveGroupPresenceBarState extends State<LiveGroupPresenceBar> with Single
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         itemCount: widget.members.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (_, i) {
           final m = widget.members[i];
           final initial = m.alias.isNotEmpty ? m.alias.characters.first.toUpperCase() : '?';
@@ -151,7 +151,7 @@ class AnimatedChatStatsCard extends StatelessWidget {
             tween: Tween(begin: 0, end: value.toDouble()),
             duration: const Duration(milliseconds: 550),
             curve: Curves.easeOutCubic,
-            builder: (_, v, __) => Text('${v.round()}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            builder: (_, v, _) => Text('${v.round()}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           ),
           Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
         ],

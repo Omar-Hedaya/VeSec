@@ -40,7 +40,8 @@ enum _EntryOption {
   open,
   showInFolder,
   info,
-  delete;
+  delete
+  ;
 
   String get label {
     return switch (this) {
@@ -58,7 +59,8 @@ enum _HistoryFilter {
   documents,
   apks,
   videos,
-  others;
+  others
+  ;
 
   String get label => switch (this) {
     _HistoryFilter.all => ModStrings.filterAll,
@@ -125,69 +127,6 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
         SnackBar(content: Text(ModStrings.pathCopied)),
       );
     }
-  }
-
-  Future<void> _showSha256Dialog(BuildContext context, ReceiveHistoryEntry entry) async {
-    final filePath = entry.path;
-    if (filePath == null) return;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(ModStrings.sha256Checksum),
-          content: FutureBuilder<String>(
-            future: () async {
-              final file = File(filePath);
-              if (!await file.exists()) {
-                return ModStrings.fileNotFound;
-              }
-              final digest = await sha256.bind(file.openRead()).first;
-              return digest.toString();
-            }(),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const SizedBox(
-                  height: 64,
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              final hash = snapshot.data ?? ModStrings.checksumError;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(entry.fileName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 10),
-                  SelectableText(hash, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-                ],
-              );
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                final file = File(filePath);
-                if (await file.exists()) {
-                  final digest = await sha256.bind(file.openRead()).first;
-                  await Clipboard.setData(ClipboardData(text: digest.toString()));
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(ModStrings.sha256Copied)),
-                    );
-                  }
-                }
-              },
-              child: Text(ModStrings.copy),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(t.general.close),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   Future<void> _deleteFileFromStorage(
@@ -632,6 +571,7 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                                       final f = File(entry.path!);
                                       if (!await f.exists()) return;
                                       final cross = await CrossFileConverters.convertFile(f);
+                                      if (!context.mounted) return;
                                       await context
                                           .redux(selectedSendingFilesProvider)
                                           .dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));

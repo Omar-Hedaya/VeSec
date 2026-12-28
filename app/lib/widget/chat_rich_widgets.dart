@@ -34,7 +34,7 @@ class _TypingIndicatorDotsState extends State<TypingIndicatorDots> with SingleTi
         const SizedBox(width: 6),
         AnimatedBuilder(
           animation: _controller,
-          builder: (_, __) {
+          builder: (_, _) {
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: List.generate(3, (i) {
