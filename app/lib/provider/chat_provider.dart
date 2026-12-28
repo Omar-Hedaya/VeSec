@@ -30,6 +30,7 @@ class ChatMessage {
   final String? transferId;
   final bool isEdited;
   final bool isSpoiler;
+  final bool isDeleted;
 
   const ChatMessage({
     required this.id,
@@ -47,6 +48,7 @@ class ChatMessage {
     this.transferId,
     this.isEdited = false,
     this.isSpoiler = false,
+    this.isDeleted = false,
   });
 
   ChatMessage copyWith({
@@ -57,6 +59,7 @@ class ChatMessage {
     List<String>? reactions,
     bool? isEdited,
     bool? isSpoiler,
+    bool? isDeleted,
   }) => ChatMessage(
     id: id,
     peerId: peerId,
@@ -73,6 +76,7 @@ class ChatMessage {
     transferId: transferId,
     isEdited: isEdited ?? this.isEdited,
     isSpoiler: isSpoiler ?? this.isSpoiler,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
 
   Map<String, dynamic> toJson() => {
@@ -91,6 +95,7 @@ class ChatMessage {
     'transferId': transferId,
     'isEdited': isEdited,
     'isSpoiler': isSpoiler,
+    'isDeleted': isDeleted,
   };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -109,6 +114,7 @@ class ChatMessage {
     transferId: json['transferId'] as String?,
     isEdited: json['isEdited'] as bool? ?? false,
     isSpoiler: json['isSpoiler'] as bool? ?? false,
+    isDeleted: json['isDeleted'] as bool? ?? false,
   );
 }
 
@@ -207,8 +213,12 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     });
     await _save(updated);
     state = updated;
-    if (!isMe && _persistence.isChatMessageSound()) {
-      unawaited(SystemSound.play(SystemSoundType.click));
+    if (!isMe) {
+      final currentUnread = _persistence.getChatUnreadCounts()[peerId] ?? 0;
+      await _persistence.setChatUnreadCount(peerId, currentUnread + 1);
+      if (_persistence.isChatMessageSound()) {
+        unawaited(SystemSound.play(SystemSoundType.click));
+      }
     }
   }
 
@@ -329,10 +339,40 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     state = updated;
   }
 
+  /// Replaces a message locally with a subtle "This message was deleted" placeholder.
+  Future<void> markMessageDeleted(String peerId, String messageId) async {
+    final thread = state[peerId];
+    if (thread == null) return;
+    final updatedThread = List<ChatMessage>.unmodifiable(
+      thread.map(
+        (m) => m.id == messageId
+            ? ChatMessage(
+                id: m.id,
+                peerId: m.peerId,
+                peerAlias: m.peerAlias,
+                isMe: m.isMe,
+                text: '',
+                timestampMs: m.timestampMs,
+                transferId: m.transferId,
+                isDeleted: true,
+              )
+            : m,
+      ),
+    );
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({...state, peerId: updatedThread});
+    await _save(updated);
+    state = updated;
+  }
+
+  Future<void> markThreadRead(String peerId) async {
+    await _persistence.setChatUnreadCount(peerId, 0);
+  }
+
   Future<void> clearThread(String peerId) async {
     final updated = Map<String, List<ChatMessage>>.from(state)..remove(peerId);
     final unmodifiable = Map<String, List<ChatMessage>>.unmodifiable(updated);
     await _save(unmodifiable);
+    await _persistence.setChatUnreadCount(peerId, 0);
     state = unmodifiable;
   }
 

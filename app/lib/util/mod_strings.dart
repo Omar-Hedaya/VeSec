@@ -223,6 +223,19 @@ class ModStrings {
   static String get chatAttachmentMissing => _isAr
       ? 'تم حذف الملف المؤقت من ذاكرة الجهاز، أعد إرساله أو افتحه من مجلد التنزيلات'
       : 'The temporary file was cleared from device cache. Resend it or open it from your Downloads folder.';
+  static String get chatThemeTitle => _isAr ? 'مظهر الدردشة' : 'Chat Theme & Style';
+  static String get bgDoodle => _isAr ? 'نمط زخرفي' : 'Doodle';
+  static String get chatLivePreview => _isAr ? 'معاينة مباشرة' : 'Live Preview';
+  static String get mediaLinksDocs => _isAr ? 'الوسائط والروابط والمستندات' : 'Media, Links & Docs';
+  static String get threadStorageUsage => _isAr ? 'المساحة المستخدمة' : 'Storage used';
+  static String get chatLockLabel => _isAr ? 'قفل وإخفاء المحادثة' : 'Lock / hide chat';
+  static String get chatLockSub => _isAr ? 'إخفاء المحادثة من القائمة الرئيسية' : 'Hide this thread from the main chat list';
+  static String get showHiddenChats => _isAr ? 'عرض المخفية' : 'Show hidden';
+  static String get messageDeletedPlaceholder => _isAr ? 'تم حذف هذه الرسالة' : 'This message was deleted';
+  static String get deleteAsPlaceholder => _isAr ? 'حذف مع إشعار' : 'Delete (keep notice)';
+  static String get jumpToLatest => _isAr ? 'الانتقال للأحدث' : 'Jump to latest';
+  static String get sampleIncomingMsg => _isAr ? 'مرحباً! وصلتك الملفات؟' : 'Hey! Did you get the files?';
+  static String get sampleOutgoingMsg => _isAr ? 'أيوه، وصلت بسرعة جداً' : 'Yes, arrived super fast!';
   static String get updaterLaunchFailed => _isAr ? 'تعذر تشغيل أداة التحديث' : 'Could not launch updater';
   static String get alwaysTrustDevice => _isAr ? 'الوثوق بهذا الجهاز دائماً' : 'Always trust this device';
   static String get alwaysTrustEnabled => _isAr ? 'تم تفعيل الثقة الدائمة بهذا الجهاز' : 'Device marked as always trusted';

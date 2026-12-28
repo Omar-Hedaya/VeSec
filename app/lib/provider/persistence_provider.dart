@@ -1272,6 +1272,41 @@ class PersistenceService {
 
   Future<void> setPinnedChatMessagesJson(String value) async => _prefs.setString(_pinnedChatMessagesJsonKey, value);
 
+  Set<String> getLockedChatPeers() => (_prefs.getStringList('ls_locked_chat_peers_v1') ?? const []).toSet();
+
+  bool isChatLocked(String peerId) => getLockedChatPeers().contains(peerId);
+
+  Future<void> setChatLocked(String peerId, bool locked) async {
+    final set = getLockedChatPeers();
+    if (locked) {
+      set.add(peerId);
+    } else {
+      set.remove(peerId);
+    }
+    await _prefs.setStringList('ls_locked_chat_peers_v1', List<String>.from(set));
+  }
+
+  Map<String, int> getChatUnreadCounts() {
+    final raw = _prefs.getString('ls_chat_unread_counts_v1');
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> setChatUnreadCount(String peerId, int count) async {
+    final map = getChatUnreadCounts();
+    if (count <= 0) {
+      map.remove(peerId);
+    } else {
+      map[peerId] = count;
+    }
+    await _prefs.setString('ls_chat_unread_counts_v1', jsonEncode(map));
+  }
+
   // Phase 23-25 Preferences
   double getGlobalUiScale() => _prefs.getDouble(_globalUiScaleKey) ?? 1.0;
 
