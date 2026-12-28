@@ -230,3 +230,65 @@ Future<void> cancelVoiceRecording() async {
     await _channel.invokeMethod<void>('cancelVoiceRecording');
   } catch (_) {}
 }
+
+/// Returns `true` when native inline audio playback is supported on the current platform (Android or Windows).
+bool get isAudioPlaybackSupported => Platform.isAndroid || Platform.isWindows;
+
+/// Starts playing the local audio file at [path]. Returns the track duration in milliseconds.
+Future<int> playAudioFile(String path) async {
+  if (!isAudioPlaybackSupported) return 0;
+  return await _channel.invokeMethod<int>('playAudio', {'path': path}) ?? 0;
+}
+
+/// Pauses the active audio playback.
+Future<void> pauseAudioFile() async {
+  if (!isAudioPlaybackSupported) return;
+  try {
+    await _channel.invokeMethod<void>('pauseAudio');
+  } catch (_) {}
+}
+
+/// Resumes the paused audio playback.
+Future<void> resumeAudioFile() async {
+  if (!isAudioPlaybackSupported) return;
+  try {
+    await _channel.invokeMethod<void>('resumeAudio');
+  } catch (_) {}
+}
+
+/// Seeks the active audio playback to [positionMs].
+Future<void> seekAudioFile(int positionMs) async {
+  if (!isAudioPlaybackSupported) return;
+  try {
+    await _channel.invokeMethod<void>('seekAudio', {'positionMs': positionMs});
+  } catch (_) {}
+}
+
+/// Stops and releases the active audio player.
+Future<void> stopAudioFile() async {
+  if (!isAudioPlaybackSupported) return;
+  try {
+    await _channel.invokeMethod<void>('stopAudio');
+  } catch (_) {}
+}
+
+/// Returns the current audio playback state (`playing`, `completed`, `positionMs`, `durationMs`).
+Future<({bool playing, bool completed, int positionMs, int durationMs})> getAudioPlaybackState() async {
+  if (!isAudioPlaybackSupported) {
+    return (playing: false, completed: false, positionMs: 0, durationMs: 0);
+  }
+  try {
+    final map = await _channel.invokeMapMethod<String, dynamic>('getAudioState');
+    if (map == null) {
+      return (playing: false, completed: false, positionMs: 0, durationMs: 0);
+    }
+    return (
+      playing: map['playing'] == true,
+      completed: map['completed'] == true,
+      positionMs: (map['positionMs'] as num?)?.toInt() ?? 0,
+      durationMs: (map['durationMs'] as num?)?.toInt() ?? 0,
+    );
+  } catch (_) {
+    return (playing: false, completed: false, positionMs: 0, durationMs: 0);
+  }
+}

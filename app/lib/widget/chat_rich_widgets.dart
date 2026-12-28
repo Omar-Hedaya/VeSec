@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const quickReactionEmojis = ['👍', '❤️', '😂', '✅', '🔥'];
 
@@ -194,20 +197,71 @@ class LightweightMarkdownText extends StatelessWidget {
   }
 
   Widget _buildInline(BuildContext context, String raw) {
-    final inlineRegex = RegExp(r'(`[^`]+`|\*[^*]+\*|_[^_]+_)');
-    final matches = inlineRegex.allMatches(raw);
+    return _InlineFormattedText(raw: raw, style: style);
+  }
+}
+
+class _InlineFormattedText extends StatefulWidget {
+  final String raw;
+  final TextStyle? style;
+
+  const _InlineFormattedText({required this.raw, this.style});
+
+  @override
+  State<_InlineFormattedText> createState() => _InlineFormattedTextState();
+}
+
+class _InlineFormattedTextState extends State<_InlineFormattedText> {
+  static final _tokenRegex = RegExp(
+    r'(`[^`]+`|\*[^*]+\*|_[^_]+_|(?:https?://|www\.)[^\s<>"]+)',
+    caseSensitive: false,
+  );
+  static final _trailingPunctuation = RegExp(r'[.,;!?\)\]]+$');
+
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+    super.dispose();
+  }
+
+  Future<void> _openUrl(String rawUrl) async {
+    final normalized = rawUrl.toLowerCase().startsWith('www.') ? 'https://$rawUrl' : rawUrl;
+    final uri = Uri.tryParse(normalized);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+
+    final raw = widget.raw;
+    final matches = _tokenRegex.allMatches(raw).toList();
     if (matches.isEmpty) {
-      return BidiAutoText(raw, style: style);
+      return BidiAutoText(raw, style: widget.style);
     }
 
-    final baseStyle = style ?? DefaultTextStyle.of(context).style;
+    final baseStyle = widget.style ?? DefaultTextStyle.of(context).style;
+    final linkColor = Theme.of(context).brightness == Brightness.dark ? const Color(0xFF00E5FF) : Theme.of(context).colorScheme.primary;
     final spans = <TextSpan>[];
     var cursor = 0;
+
     for (final m in matches) {
       if (m.start > cursor) {
         spans.add(TextSpan(text: raw.substring(cursor, m.start)));
       }
       final tok = m.group(0)!;
+      final lowerTok = tok.toLowerCase();
       if (tok.startsWith('`')) {
         spans.add(
           TextSpan(
@@ -229,12 +283,34 @@ class LightweightMarkdownText extends StatelessWidget {
             style: const TextStyle(fontStyle: FontStyle.italic),
           ),
         );
+      } else if (lowerTok.startsWith('http://') || lowerTok.startsWith('https://') || lowerTok.startsWith('www.')) {
+        final trimmed = tok.replaceFirst(_trailingPunctuation, '');
+        final trailing = tok.substring(trimmed.length);
+        final recognizer = TapGestureRecognizer()..onTap = () => unawaited(_openUrl(trimmed));
+        _recognizers.add(recognizer);
+        spans.add(
+          TextSpan(
+            text: trimmed,
+            style: TextStyle(
+              color: linkColor,
+              decoration: TextDecoration.underline,
+              decorationColor: linkColor,
+            ),
+            recognizer: recognizer,
+          ),
+        );
+        if (trailing.isNotEmpty) {
+          spans.add(TextSpan(text: trailing));
+        }
+      } else {
+        spans.add(TextSpan(text: tok));
       }
       cursor = m.end;
     }
     if (cursor < raw.length) {
       spans.add(TextSpan(text: raw.substring(cursor)));
     }
+
     return Directionality(
       textDirection: detectLineDirection(raw),
       child: RichText(

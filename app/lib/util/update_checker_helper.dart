@@ -18,6 +18,7 @@ class UpdateCheckResult {
   final String? assetFileName;
   final String? expectedSha256;
   final String? sha256AssetUrl;
+  final String? buildSha;
   final int? statusCode;
 
   const UpdateCheckResult({
@@ -30,6 +31,7 @@ class UpdateCheckResult {
     this.assetFileName,
     this.expectedSha256,
     this.sha256AssetUrl,
+    this.buildSha,
     this.statusCode,
   });
 }
@@ -38,10 +40,13 @@ class UpdateCheckResult {
 class UpdateCheckerHelper {
   UpdateCheckerHelper._();
 
+  static const compiledBuildSha = String.fromEnvironment('VESEC_BUILD_SHA');
   static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases/latest';
   static const _releasesListUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases?per_page=10';
   static const _releasesPageUrl = 'https://github.com/Omar-Hedaya/localsend/releases';
   static final _sha256Regex = RegExp(r'\b([a-fA-F0-9]{64})\b');
+  static final _buildShaRegex = RegExp(r'build[\s_-]*sha\s*[:=]\s*([a-fA-F0-9]{7,40})', caseSensitive: false);
+  static final _hexShaRegex = RegExp(r'^[a-fA-F0-9]{7,40}$');
 
   /// Returns a normalized `<os>-<arch>` tag for the current device (e.g., `android-arm64`, `windows-x64`).
   static String detectTargetPlatformTag() {
@@ -149,8 +154,29 @@ class UpdateCheckerHelper {
       }
     }
 
+    String? remoteBuildSha;
+    final bodyShaMatch = _buildShaRegex.firstMatch(releaseNotes);
+    if (bodyShaMatch != null) {
+      remoteBuildSha = bodyShaMatch.group(1)!.toLowerCase();
+    } else {
+      final targetCommitish = (json['target_commitish'] as String? ?? '').trim();
+      if (_hexShaRegex.hasMatch(targetCommitish)) {
+        remoteBuildSha = targetCommitish.toLowerCase();
+      }
+    }
+
     final isRollingTag = rawTag.toLowerCase() == 'rolling-main' || latest.toLowerCase().startsWith('rolling');
-    final hasUpdate = isRollingTag || (latest.isNotEmpty && _isNewerVersion(latest, current));
+    final bool hasUpdate;
+    if (isRollingTag) {
+      if (compiledBuildSha.isNotEmpty && remoteBuildSha != null) {
+        hasUpdate = !_isSameBuildSha(compiledBuildSha, remoteBuildSha);
+      } else {
+        hasUpdate = true;
+      }
+    } else {
+      hasUpdate = latest.isNotEmpty && _isNewerVersion(latest, current);
+    }
+
     return UpdateCheckResult(
       status: hasUpdate ? UpdateCheckStatus.updateAvailable : UpdateCheckStatus.upToDate,
       currentVersion: current,
@@ -161,8 +187,16 @@ class UpdateCheckerHelper {
       assetFileName: assetName,
       expectedSha256: expectedSha256,
       sha256AssetUrl: sha256AssetUrl,
+      buildSha: remoteBuildSha,
       statusCode: 200,
     );
+  }
+
+  static bool _isSameBuildSha(String a, String b) {
+    final la = a.trim().toLowerCase();
+    final lb = b.trim().toLowerCase();
+    if (la.length < 7 || lb.length < 7) return false;
+    return la == lb || la.startsWith(lb) || lb.startsWith(la);
   }
 
   static Future<UpdateCheckResult> checkLatest() async {

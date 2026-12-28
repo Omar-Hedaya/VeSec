@@ -843,6 +843,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                           padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
                                           child: WaveformAudioBubble(
                                             label: msg.attachmentName!,
+                                            filePath: msg.attachmentPath,
                                             onPlay: msg.attachmentPath == null
                                                 ? null
                                                 : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),

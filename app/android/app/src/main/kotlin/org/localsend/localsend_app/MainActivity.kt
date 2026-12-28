@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -69,6 +70,8 @@ class MainActivity : FlutterActivity() {
     private var pendingAudioPermissionResult: MethodChannel.Result? = null
     private var voiceRecorder: MediaRecorder? = null
     private var voiceOutputPath: String? = null
+    private var audioPlayer: MediaPlayer? = null
+    private var audioCompleted = false
 
     /// share_handler drops share intents arriving via onNewIntent while the Dart side
     /// is not subscribed to its media stream yet, which happens when this singleTask
@@ -268,6 +271,59 @@ class MainActivity : FlutterActivity() {
                 "cancelVoiceRecording" -> {
                     cancelVoiceRecording()
                     result.success(null)
+                }
+
+                "playAudio" -> handlePlayAudio(call, result)
+
+                "pauseAudio" -> {
+                    try {
+                        audioPlayer?.takeIf { it.isPlaying }?.pause()
+                    } catch (_: Exception) {
+                    }
+                    result.success(null)
+                }
+
+                "resumeAudio" -> {
+                    try {
+                        audioCompleted = false
+                        audioPlayer?.start()
+                    } catch (_: Exception) {
+                    }
+                    result.success(null)
+                }
+
+                "seekAudio" -> {
+                    val posMs = call.argument<Int>("positionMs") ?: 0
+                    try {
+                        audioCompleted = false
+                        audioPlayer?.seekTo(posMs.coerceAtLeast(0))
+                    } catch (_: Exception) {
+                    }
+                    result.success(null)
+                }
+
+                "stopAudio" -> {
+                    stopAudioPlayer()
+                    result.success(null)
+                }
+
+                "getAudioState" -> {
+                    val player = audioPlayer
+                    val state = if (player == null) {
+                        mapOf("playing" to false, "completed" to audioCompleted, "positionMs" to 0, "durationMs" to 0)
+                    } else {
+                        try {
+                            mapOf(
+                                "playing" to player.isPlaying,
+                                "completed" to audioCompleted,
+                                "positionMs" to player.currentPosition,
+                                "durationMs" to player.duration.coerceAtLeast(0),
+                            )
+                        } catch (_: Exception) {
+                            mapOf("playing" to false, "completed" to true, "positionMs" to 0, "durationMs" to 0)
+                        }
+                    }
+                    result.success(state)
                 }
 
                 "requestLocalNetworkPermission" -> {
@@ -533,6 +589,7 @@ class MainActivity : FlutterActivity() {
                 wifiLock?.release()
             }
             cancelVoiceRecording()
+            stopAudioPlayer()
         } catch (_: Exception) {
         }
         super.onDestroy()
@@ -703,6 +760,53 @@ class MainActivity : FlutterActivity() {
             try {
                 val f = File(outPath)
                 if (f.exists()) f.delete()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun handlePlayAudio(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path")
+        if (path.isNullOrBlank()) {
+            result.error("INVALID_PATH", "Audio file path is empty", null)
+            return
+        }
+        val file = File(path)
+        if (!file.exists()) {
+            result.error("FILE_NOT_FOUND", "Audio file not found", null)
+            return
+        }
+        stopAudioPlayer()
+        try {
+            audioCompleted = false
+            val player = MediaPlayer().apply {
+                setDataSource(path)
+                setOnCompletionListener {
+                    audioCompleted = true
+                }
+                prepare()
+                start()
+            }
+            audioPlayer = player
+            result.success(player.duration.coerceAtLeast(0))
+        } catch (e: Exception) {
+            stopAudioPlayer()
+            result.error("AUDIO_PLAY_FAILED", e.message ?: "Could not play audio", null)
+        }
+    }
+
+    private fun stopAudioPlayer() {
+        val player = audioPlayer
+        audioPlayer = null
+        if (player != null) {
+            try {
+                if (player.isPlaying) {
+                    player.stop()
+                }
+            } catch (_: Exception) {
+            }
+            try {
+                player.release()
             } catch (_: Exception) {
             }
         }

@@ -1,71 +1,220 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 
-/// Lightweight waveform audio bubble with tap-to-seek bar and playback speed toggle (`1x`, `1.5x`, `2x`).
+/// Inline voice note bubble with Play/Pause toggle, interactive seek bar,
+/// current/total duration, automatic reset on completion, and single-active-player behavior.
 class WaveformAudioBubble extends StatefulWidget {
   final String label;
+  final String? filePath;
   final VoidCallback? onPlay;
 
-  const WaveformAudioBubble({required this.label, this.onPlay, super.key});
+  const WaveformAudioBubble({required this.label, this.filePath, this.onPlay, super.key});
 
   @override
   State<WaveformAudioBubble> createState() => _WaveformAudioBubbleState();
 }
 
 class _WaveformAudioBubbleState extends State<WaveformAudioBubble> {
+  static _WaveformAudioBubbleState? _activePlayer;
+
   static const _bars = [0.3, 0.7, 0.5, 0.95, 0.6, 0.4, 0.85, 1.0, 0.55, 0.35, 0.75, 0.45, 0.65, 0.3];
   static const _speeds = [1.0, 1.5, 2.0];
+
+  Timer? _pollTimer;
   int _speedIndex = 0;
-  double _seek = 0.0;
+  bool _isPlaying = false;
+  bool _isLoaded = false;
+  int _positionMs = 0;
+  int _durationMs = 0;
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    if (_activePlayer == this) {
+      _activePlayer = null;
+      unawaited(stopAudioFile());
+    }
+    super.dispose();
+  }
+
+  void _resetUi() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    if (mounted) {
+      setState(() {
+        _isPlaying = false;
+        _isLoaded = false;
+        _positionMs = 0;
+      });
+    }
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 200), (_) async {
+      if (!mounted || _activePlayer != this) {
+        _pollTimer?.cancel();
+        return;
+      }
+      final state = await getAudioPlaybackState();
+      if (!mounted || _activePlayer != this) return;
+      if (state.completed || (!state.playing && state.durationMs > 0 && state.positionMs >= state.durationMs)) {
+        _activePlayer = null;
+        unawaited(stopAudioFile());
+        _resetUi();
+        return;
+      }
+      setState(() {
+        _isPlaying = state.playing;
+        _positionMs = state.positionMs;
+        if (state.durationMs > 0) {
+          _durationMs = state.durationMs;
+        }
+      });
+    });
+  }
+
+  Future<void> _togglePlayPause() async {
+    final path = widget.filePath;
+    if (path == null || !isAudioPlaybackSupported) {
+      widget.onPlay?.call();
+      return;
+    }
+
+    if (!await File(path).exists()) {
+      widget.onPlay?.call();
+      return;
+    }
+
+    if (_activePlayer == this && _isLoaded) {
+      if (_isPlaying) {
+        await pauseAudioFile();
+        _pollTimer?.cancel();
+        if (mounted) setState(() => _isPlaying = false);
+      } else {
+        await resumeAudioFile();
+        if (mounted) setState(() => _isPlaying = true);
+        _startPolling();
+      }
+      return;
+    }
+
+    // Stop any previously active player before starting this one.
+    if (_activePlayer != null && _activePlayer != this) {
+      final previous = _activePlayer!;
+      _activePlayer = null;
+      await stopAudioFile();
+      previous._resetUi();
+    }
+
+    try {
+      final durationMs = await playAudioFile(path);
+      if (!mounted) {
+        await stopAudioFile();
+        return;
+      }
+      _activePlayer = this;
+      setState(() {
+        _isLoaded = true;
+        _isPlaying = true;
+        _positionMs = 0;
+        if (durationMs > 0) {
+          _durationMs = durationMs;
+        }
+      });
+      _startPolling();
+    } catch (_) {
+      widget.onPlay?.call();
+    }
+  }
+
+  Future<void> _seekToFraction(double fraction) async {
+    final clamped = fraction.clamp(0.0, 1.0);
+    if (_activePlayer == this && _isLoaded && _durationMs > 0) {
+      final targetMs = (clamped * _durationMs).round();
+      await seekAudioFile(targetMs);
+      if (mounted) {
+        setState(() => _positionMs = targetMs);
+      }
+    }
+  }
+
+  String _formatDuration(int ms) {
+    final totalSeconds = (ms / 1000).floor().clamp(0, 35999);
+    final minutes = totalSeconds ~/ 60;
+    final seconds = totalSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     final speed = _speeds[_speedIndex];
     final speedLabel = speed == speed.roundToDouble() ? '${speed.toInt()}x' : '${speed}x';
+    final progress = _durationMs > 0 ? (_positionMs / _durationMs).clamp(0.0, 1.0) : 0.0;
+    final durationLabel = _durationMs > 0 ? '${_formatDuration(_positionMs)} / ${_formatDuration(_durationMs)}' : _formatDuration(_positionMs);
 
-    return Row(
+    return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        IconButton(
-          icon: const Icon(Icons.play_circle_fill, size: 28),
-          color: primary,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-          tooltip: ModStrings.playVoiceNote,
-          onPressed: widget.onPlay,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: Icon(_isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill, size: 30),
+              color: primary,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              tooltip: _isPlaying ? ModStrings.stopRecording : ModStrings.playVoiceNote,
+              onPressed: _togglePlayPause,
+            ),
+            const SizedBox(width: 4),
+            GestureDetector(
+              onTapDown: (d) => unawaited(_seekToFraction(d.localPosition.dx / 98.0)),
+              onHorizontalDragUpdate: (d) => unawaited(_seekToFraction(d.localPosition.dx / 98.0)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(_bars.length, (i) {
+                  final active = _durationMs > 0 && ((i + 0.5) / _bars.length) <= progress;
+                  return Container(
+                    width: 3,
+                    height: 22 * _bars[i],
+                    margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                    decoration: BoxDecoration(
+                      color: active ? primary : Colors.grey.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  );
+                }),
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => setState(() => _speedIndex = (_speedIndex + 1) % _speeds.length),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                child: Text(speedLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 4),
-        GestureDetector(
-          onTapDown: (d) {
-            final next = (d.localPosition.dx / 98.0).clamp(0.0, 1.0);
-            setState(() => _seek = next);
-          },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(_bars.length, (i) {
-              final active = (i / _bars.length) <= _seek;
-              return Container(
-                width: 3,
-                height: 22 * _bars[i],
-                margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                decoration: BoxDecoration(
-                  color: active ? primary : Colors.grey.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              );
-            }),
+        if (_isLoaded || _durationMs > 0)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 38, top: 2),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                durationLabel,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
+              ),
+            ),
           ),
-        ),
-        const SizedBox(width: 6),
-        InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => setState(() => _speedIndex = (_speedIndex + 1) % _speeds.length),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            child: Text(speedLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-          ),
-        ),
       ],
     );
   }

@@ -15,7 +15,21 @@
 namespace {
 
 constexpr wchar_t kVoiceMciAlias[] = L"vesec_voice_rec";
+constexpr wchar_t kPlayMciAlias[] = L"vesec_voice_play";
 constexpr char kModChannelName[] = "org.localsend.localsend_app/localsend";
+
+std::wstring Utf16FromUtf8(const std::string& utf8_string) {
+  if (utf8_string.empty()) {
+    return L"";
+  }
+  const int size = MultiByteToWideChar(CP_UTF8, 0, utf8_string.c_str(), -1, nullptr, 0);
+  if (size <= 1) {
+    return L"";
+  }
+  std::wstring result(static_cast<size_t>(size - 1), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, utf8_string.c_str(), -1, result.data(), size);
+  return result;
+}
 
 std::string MciErrorMessage(MCIERROR err) {
   wchar_t buffer[256] = {};
@@ -45,6 +59,7 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
 
 FlutterWindow::~FlutterWindow() {
   CancelVoiceRecording();
+  StopAudioFile();
 }
 
 void FlutterWindow::SetupModChannel() {
@@ -82,6 +97,63 @@ void FlutterWindow::SetupModChannel() {
         if (method == "cancelVoiceRecording") {
           CancelVoiceRecording();
           result->Success();
+          return;
+        }
+        if (method == "playAudio") {
+          const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+          std::string path;
+          if (args != nullptr) {
+            const auto it = args->find(flutter::EncodableValue("path"));
+            if (it != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it->second)) {
+                path = *s;
+              }
+            }
+          }
+          int duration_ms = 0;
+          std::string error_code;
+          std::string error_message;
+          if (PlayAudioFile(path, duration_ms, error_code, error_message)) {
+            result->Success(flutter::EncodableValue(duration_ms));
+          } else {
+            result->Error(error_code, error_message);
+          }
+          return;
+        }
+        if (method == "pauseAudio") {
+          PauseAudioFile();
+          result->Success();
+          return;
+        }
+        if (method == "resumeAudio") {
+          ResumeAudioFile();
+          result->Success();
+          return;
+        }
+        if (method == "seekAudio") {
+          const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+          int pos_ms = 0;
+          if (args != nullptr) {
+            const auto it = args->find(flutter::EncodableValue("positionMs"));
+            if (it != args->end()) {
+              if (const auto* v = std::get_if<int32_t>(&it->second)) {
+                pos_ms = *v;
+              } else if (const auto* v64 = std::get_if<int64_t>(&it->second)) {
+                pos_ms = static_cast<int>(*v64);
+              }
+            }
+          }
+          SeekAudioFile(pos_ms);
+          result->Success();
+          return;
+        }
+        if (method == "stopAudio") {
+          StopAudioFile();
+          result->Success();
+          return;
+        }
+        if (method == "getAudioState") {
+          result->Success(flutter::EncodableValue(GetAudioState()));
           return;
         }
         result->NotImplemented();
@@ -181,6 +253,125 @@ void FlutterWindow::CancelVoiceRecording() {
   voice_recording_ = false;
 }
 
+bool FlutterWindow::PlayAudioFile(const std::string& path_utf8,
+                                  int& duration_ms,
+                                  std::string& error_code,
+                                  std::string& error_message) {
+  StopAudioFile();
+  const std::wstring path = Utf16FromUtf8(path_utf8);
+  if (path.empty()) {
+    error_code = "INVALID_PATH";
+    error_message = "Empty audio file path.";
+    return false;
+  }
+
+  const std::wstring open_cmd =
+      L"open \"" + path + L"\" alias " + kPlayMciAlias;
+  MCIERROR err = mciSendStringW(open_cmd.c_str(), nullptr, 0, nullptr);
+  if (err != 0) {
+    error_code = "AUDIO_OPEN_FAILED";
+    error_message = MciErrorMessage(err);
+    return false;
+  }
+
+  const std::wstring fmt_cmd = std::wstring(L"set ") + kPlayMciAlias + L" time format ms";
+  mciSendStringW(fmt_cmd.c_str(), nullptr, 0, nullptr);
+
+  wchar_t len_buf[64] = {};
+  const std::wstring len_cmd = std::wstring(L"status ") + kPlayMciAlias + L" length";
+  if (mciSendStringW(len_cmd.c_str(), len_buf, static_cast<UINT>(std::size(len_buf)), nullptr) == 0) {
+    audio_duration_ms_ = _wtoi(len_buf);
+  } else {
+    audio_duration_ms_ = 0;
+  }
+
+  const std::wstring play_cmd = std::wstring(L"play ") + kPlayMciAlias + L" from 0";
+  err = mciSendStringW(play_cmd.c_str(), nullptr, 0, nullptr);
+  if (err != 0) {
+    const std::wstring close_cmd = std::wstring(L"close ") + kPlayMciAlias;
+    mciSendStringW(close_cmd.c_str(), nullptr, 0, nullptr);
+    audio_duration_ms_ = 0;
+    error_code = "AUDIO_PLAY_FAILED";
+    error_message = MciErrorMessage(err);
+    return false;
+  }
+
+  audio_open_ = true;
+  audio_completed_ = false;
+  duration_ms = audio_duration_ms_;
+  return true;
+}
+
+void FlutterWindow::PauseAudioFile() {
+  if (!audio_open_) return;
+  const std::wstring pause_cmd = std::wstring(L"pause ") + kPlayMciAlias;
+  mciSendStringW(pause_cmd.c_str(), nullptr, 0, nullptr);
+}
+
+void FlutterWindow::ResumeAudioFile() {
+  if (!audio_open_) return;
+  audio_completed_ = false;
+  const std::wstring resume_cmd = std::wstring(L"resume ") + kPlayMciAlias;
+  if (mciSendStringW(resume_cmd.c_str(), nullptr, 0, nullptr) != 0) {
+    const std::wstring play_cmd = std::wstring(L"play ") + kPlayMciAlias;
+    mciSendStringW(play_cmd.c_str(), nullptr, 0, nullptr);
+  }
+}
+
+void FlutterWindow::SeekAudioFile(int position_ms) {
+  if (!audio_open_) return;
+  audio_completed_ = false;
+  const int clamped = position_ms < 0 ? 0 : position_ms;
+  wchar_t mode_buf[64] = {};
+  const std::wstring mode_cmd = std::wstring(L"status ") + kPlayMciAlias + L" mode";
+  const bool was_playing =
+      (mciSendStringW(mode_cmd.c_str(), mode_buf, static_cast<UINT>(std::size(mode_buf)), nullptr) == 0 &&
+       std::wstring(mode_buf) == L"playing");
+  const std::wstring seek_cmd =
+      std::wstring(L"seek ") + kPlayMciAlias + L" to " + std::to_wstring(clamped);
+  mciSendStringW(seek_cmd.c_str(), nullptr, 0, nullptr);
+  if (was_playing) {
+    const std::wstring play_cmd = std::wstring(L"play ") + kPlayMciAlias;
+    mciSendStringW(play_cmd.c_str(), nullptr, 0, nullptr);
+  }
+}
+
+void FlutterWindow::StopAudioFile() {
+  const std::wstring stop_cmd = std::wstring(L"stop ") + kPlayMciAlias;
+  mciSendStringW(stop_cmd.c_str(), nullptr, 0, nullptr);
+  const std::wstring close_cmd = std::wstring(L"close ") + kPlayMciAlias;
+  mciSendStringW(close_cmd.c_str(), nullptr, 0, nullptr);
+  audio_open_ = false;
+  audio_completed_ = false;
+  audio_duration_ms_ = 0;
+}
+
+flutter::EncodableMap FlutterWindow::GetAudioState() {
+  bool playing = false;
+  int pos_ms = 0;
+  if (audio_open_) {
+    wchar_t mode_buf[64] = {};
+    const std::wstring mode_cmd = std::wstring(L"status ") + kPlayMciAlias + L" mode";
+    if (mciSendStringW(mode_cmd.c_str(), mode_buf, static_cast<UINT>(std::size(mode_buf)), nullptr) == 0) {
+      playing = (std::wstring(mode_buf) == L"playing");
+    }
+    wchar_t pos_buf[64] = {};
+    const std::wstring pos_cmd = std::wstring(L"status ") + kPlayMciAlias + L" position";
+    if (mciSendStringW(pos_cmd.c_str(), pos_buf, static_cast<UINT>(std::size(pos_buf)), nullptr) == 0) {
+      pos_ms = _wtoi(pos_buf);
+    }
+    if (!playing && audio_duration_ms_ > 0 && pos_ms >= audio_duration_ms_) {
+      audio_completed_ = true;
+    }
+  }
+  return flutter::EncodableMap{
+      {flutter::EncodableValue("playing"), flutter::EncodableValue(playing)},
+      {flutter::EncodableValue("completed"), flutter::EncodableValue(audio_completed_)},
+      {flutter::EncodableValue("positionMs"), flutter::EncodableValue(pos_ms)},
+      {flutter::EncodableValue("durationMs"), flutter::EncodableValue(audio_duration_ms_)},
+  };
+}
+
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
@@ -204,6 +395,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   CancelVoiceRecording();
+  StopAudioFile();
   mod_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

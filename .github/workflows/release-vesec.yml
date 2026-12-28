@@ -113,7 +113,7 @@ jobs:
 
       - name: Build Android APK (arm64-v8a)
         working-directory: app
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64 --dart-define=VESEC_BUILD_SHA=${{ github.sha }}
 
       - name: Stage Android release asset
         run: |
@@ -170,7 +170,7 @@ jobs:
 
       - name: Build Windows x64 release binary
         working-directory: app
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define=VESEC_BUILD_SHA=${{ github.sha }}
 
       - name: Stage Windows release archive
         shell: pwsh
@@ -216,7 +216,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-tag.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: VeSec ${{ needs.prepare-tag.outputs.tag }}
+          body: |
+            Build SHA: ${{ github.sha }}
           prerelease: ${{ needs.prepare-tag.outputs.prerelease == 'true' }}
           make_latest: ${{ needs.prepare-tag.outputs.prerelease != 'true' && 'true' || 'false' }}
           generate_release_notes: true
