@@ -27,7 +27,7 @@ import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 
-/// Compact LocalSend Mod quick-action bar mounted inside the Send tab:
+/// Compact VeSec quick-action bar mounted inside the Send tab:
 /// - VPN warning banner, Images-to-PDF merge, Extension count chips
 /// - Last screenshot, Send presets, Batch URL Sender, Quick Connect, Batch Rename,
 ///   Schedule Send, Hotspot QR, Scratchpad, Camera Snap, vCard Share, Saved Links, Favorites QR

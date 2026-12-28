@@ -626,13 +626,6 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  tooltip: ModStrings.openWith,
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.open_in_new),
-                                  onPressed: () async => _openFile(context, entry, historyDispatcher),
-                                ),
-                                IconButton(
                                   tooltip: ModStrings.forwardToDevice,
                                   iconSize: 18,
                                   visualDensity: VisualDensity.compact,
@@ -695,13 +688,6 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                                   visualDensity: VisualDensity.compact,
                                   icon: const Icon(Icons.copy),
                                   onPressed: () async => _copyFilePath(context, entry.path!),
-                                ),
-                                IconButton(
-                                  tooltip: ModStrings.sha256Checksum,
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.verified_user_outlined),
-                                  onPressed: () async => _showSha256Dialog(context, entry),
                                 ),
                                 IconButton(
                                   tooltip: ModStrings.deleteFromStorage,

@@ -37,7 +37,7 @@ import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Modular settings section for LocalSend Mod Phases 5, 6, and 7.
+/// Modular settings section for VeSec Phases 5, 6, and 7.
 class SettingsModExtrasSection extends StatefulWidget {
   const SettingsModExtrasSection({super.key});
 
@@ -1078,7 +1078,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
               trailing: const Icon(Icons.chevron_right),
               onTap: () async {
                 final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
-                final zipPath = picked?.files.single.path;
+                final zipPath = picked?.files.firstOrNull?.path;
                 if (zipPath == null) return;
                 final out = await AutoExtractZipHelper.extractIfZip(zipPath, deleteZipAfter: false);
                 if (context.mounted) {

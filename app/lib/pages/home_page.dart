@@ -89,19 +89,25 @@ class _HomePageState extends State<HomePage> with Refena {
   void initState() {
     super.initState();
 
+    if (widget.appStart) {
+      Future<void>.delayed(const Duration(milliseconds: 700), () {
+        if (mounted && _showSplash) {
+          setState(() => _showSplash = false);
+        }
+      });
+    }
+
     ensureRef((ref) async {
       ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(widget.initialTab));
       await postInit(context, ref, widget.appStart);
       final persistence = ref.read(persistenceProvider);
-      await SchemaHealthCheckHelper.run(persistence);
+      try {
+        await SchemaHealthCheckHelper.run(persistence);
+      } catch (_) {}
       if (Platform.isAndroid) {
-        await _handleDirectSendIntent(ref);
-      }
-      if (widget.appStart && mounted) {
-        await Future<void>.delayed(const Duration(milliseconds: 700));
-        if (mounted) {
-          setState(() => _showSplash = false);
-        }
+        try {
+          await _handleDirectSendIntent(ref);
+        } catch (_) {}
       }
       if (widget.openHistoryOnStart && mounted) {
         // ignore: unawaited_futures

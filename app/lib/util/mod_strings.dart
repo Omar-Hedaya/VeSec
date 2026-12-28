@@ -1,6 +1,6 @@
 import 'package:localsend_app/gen/strings.g.dart';
 
-/// Lightweight English/Arabic string helper for LocalSend Mod additions.
+/// Lightweight English/Arabic string helper for VeSec additions.
 class ModStrings {
   ModStrings._();
 
