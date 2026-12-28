@@ -109,11 +109,22 @@ Future<void> openInstallPermissionSettingsAndroid() async {
 
 /// Launches the Android package installer for a downloaded APK using FileProvider.
 Future<bool> installApkAndroid(String path) async {
+  final res = await installApkWithErrorAndroid(path);
+  return res.ok;
+}
+
+/// Launches the Android package installer and returns the exact platform error message if it fails.
+Future<({bool ok, String? error})> installApkWithErrorAndroid(String path) async {
   try {
-    return await _methodChannel.invokeMethod<bool>('installApk', {'path': path}) ?? false;
+    final ok = await _methodChannel.invokeMethod<bool>('installApk', {'path': path}) ?? false;
+    return (ok: ok, error: ok ? null : 'Installer returned false');
+  } on PlatformException catch (e) {
+    final detail = e.message != null && e.message!.isNotEmpty ? '${e.code}: ${e.message}' : e.code;
+    _logger.warning('Could not launch APK installer ($detail)', e);
+    return (ok: false, error: detail);
   } catch (e) {
     _logger.warning('Could not launch APK installer', e);
-    return false;
+    return (ok: false, error: e.toString());
   }
 }
 

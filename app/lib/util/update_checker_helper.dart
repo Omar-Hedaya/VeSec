@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 
 enum UpdateCheckStatus { updateAvailable, upToDate, noReleasePublished, rateLimited, networkError, invalidResponse }
 
@@ -339,6 +340,7 @@ class UpdateCheckerHelper {
   static Future<String?> downloadFile(
     String url, {
     required String fileName,
+    Directory? targetDir,
     void Function(double progress)? onProgress,
     void Function(int received, int total)? onBytesProgress,
     bool Function()? isCancelled,
@@ -351,7 +353,11 @@ class UpdateCheckerHelper {
       final response = await request.close();
       if (response.statusCode != 200) return null;
 
-      outFile = File('${Directory.systemTemp.path}/$fileName');
+      final dir = targetDir ?? Directory.systemTemp;
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      outFile = File('${dir.path}/$fileName');
       if (await outFile.exists()) {
         await outFile.delete();
       }
@@ -404,7 +410,7 @@ class UpdateCheckerHelper {
     }
   }
 
-  /// Streams an APK download into [Directory.systemTemp] (covered by Android FileProvider cache-path).
+  /// Streams an APK download into app cache (`getTemporaryDirectory()` -> covered by Android FileProvider cache-path).
   static Future<String?> downloadApk(
     String url, {
     void Function(double progress)? onProgress,
@@ -412,9 +418,16 @@ class UpdateCheckerHelper {
     bool Function()? isCancelled,
   }) async {
     await cleanupDownloadedApks();
+    Directory? cacheDir;
+    try {
+      cacheDir = await getTemporaryDirectory();
+    } catch (_) {
+      cacheDir = Directory.systemTemp;
+    }
     return downloadFile(
       url,
       fileName: 'vesec_update.apk',
+      targetDir: cacheDir,
       onProgress: onProgress,
       onBytesProgress: onBytesProgress,
       isCancelled: isCancelled,

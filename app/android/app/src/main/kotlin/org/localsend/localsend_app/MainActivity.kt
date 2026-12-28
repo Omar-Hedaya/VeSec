@@ -8,6 +8,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -640,23 +641,39 @@ class MainActivity : FlutterActivity() {
             return
         }
 
-        val apkFile = File(path)
-        if (!apkFile.exists() || !apkFile.isFile) {
+        val rawFile = File(path)
+        if (!rawFile.exists() || !rawFile.isFile) {
             result.error("FILE_NOT_FOUND", "APK file not found at $path", null)
             return
         }
 
         try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+            val authority = "$packageName.fileprovider"
+            var apkFile = rawFile.canonicalFile
+            val uri = try {
+                FileProvider.getUriForFile(this, authority, apkFile)
+            } catch (_: IllegalArgumentException) {
+                // Stage into app cacheDir (guaranteed covered by <cache-path path="." /> in file_paths.xml)
+                // to handle symlink mismatches (/data/user/0 vs /data/data) or alternate temp directories.
+                val staged = File(cacheDir, "vesec_update.apk")
+                if (apkFile.absolutePath != staged.absolutePath) {
+                    apkFile.copyTo(staged, overwrite = true)
+                }
+                apkFile = staged
+                FileProvider.getUriForFile(this, authority, apkFile)
+            }
+
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
+                clipData = ClipData.newRawUri("", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
             result.success(true)
         } catch (e: Exception) {
-            result.error("INSTALL_FAILED", e.message ?: "Failed to launch APK installer", null)
+            val detail = "${e.javaClass.simpleName}: ${e.message ?: "Failed to launch APK installer"}"
+            result.error("INSTALL_FAILED", detail, null)
         }
     }
 

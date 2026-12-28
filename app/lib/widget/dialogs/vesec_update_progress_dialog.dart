@@ -189,8 +189,8 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
           return;
         }
 
-        final launched = await installApkAndroid(downloadedPath);
-        if (launched) {
+        final installResult = await installApkWithErrorAndroid(downloadedPath);
+        if (installResult.ok) {
           if (mounted) {
             setState(() => _done = true);
             Navigator.of(context).pop();
@@ -198,10 +198,11 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
           return;
         }
 
-        // Fallback to browser only if direct install fails
-        await _openInBrowserFallback();
         if (mounted) {
-          setState(() => _error = ModStrings.updateInstallFailed);
+          final detail = installResult.error;
+          setState(
+            () => _error = detail != null && detail.isNotEmpty ? '${ModStrings.updateInstallFailed}\n$detail' : ModStrings.updateInstallFailed,
+          );
         }
         return;
       }
