@@ -14,7 +14,10 @@ import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/util/usb_tethering_helper.dart';
 import 'package:localsend_app/widget/arabic_font_preview_card.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
+import 'package:localsend_app/widget/dialogs/group_chat_rooms_dialog.dart';
 import 'package:localsend_app/widget/dialogs/session_inspector_dialog.dart';
+import 'package:localsend_app/widget/mesh_topology_view.dart';
+import 'package:localsend_app/widget/theme_accent_carousel.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -645,6 +648,79 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.resetDone)));
                   }
                 }
+              },
+            ),
+            const Divider(height: 1),
+            // Phase 20: Group Chat Rooms
+            ListTile(
+              leading: const Icon(Icons.forum_outlined),
+              title: Text(ModStrings.groupChatRooms),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async => GroupChatRoomsDialog.open(context, persistence, favorites),
+            ),
+            // Phase 21: Mesh Topology View
+            ListTile(
+              leading: const Icon(Icons.hub_outlined),
+              title: Text(ModStrings.meshTopologyTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MeshTopologyView()));
+              },
+            ),
+            // Phase 19: Chat Gradient Sent Bubbles
+            SwitchListTile(
+              secondary: const Icon(Icons.gradient),
+              title: Text(ModStrings.chatGradientSent),
+              value: persistence.isChatGradientSent(),
+              onChanged: (val) async {
+                await persistence.setChatGradientSent(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 19: Chat Background Style
+            ListTile(
+              leading: const Icon(Icons.wallpaper_outlined),
+              title: Text(ModStrings.chatBackgroundStyle),
+              trailing: DropdownButton<String>(
+                value: persistence.getChatBackgroundStyle(),
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: 'plain', child: Text(ModStrings.bgPlain)),
+                  DropdownMenuItem(value: 'dotted', child: Text(ModStrings.bgDotted)),
+                  DropdownMenuItem(value: 'lines', child: Text(ModStrings.bgLines)),
+                  DropdownMenuItem(value: 'gradient', child: Text(ModStrings.bgGradient)),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setChatBackgroundStyle(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 21: Chat Density (Cozy vs Compact)
+            ListTile(
+              leading: const Icon(Icons.view_agenda_outlined),
+              title: Text(ModStrings.chatDensity),
+              trailing: DropdownButton<String>(
+                value: persistence.getChatDensity(),
+                underline: const SizedBox.shrink(),
+                items: [
+                  DropdownMenuItem(value: 'cozy', child: Text(ModStrings.densityCozy)),
+                  DropdownMenuItem(value: 'compact', child: Text(ModStrings.densityCompact)),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setChatDensity(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 21: Swipe-to-Preview Theme & Accent Carousel
+            ThemeAccentCarousel(
+              activeStyle: persistence.getChatBubbleStyle(),
+              onSelectStyle: (style) async {
+                await persistence.setChatBubbleStyle(style);
+                if (mounted) setState(() {});
               },
             ),
             // Phase 17: Live Arabic Font Preview Card

@@ -21,6 +21,10 @@ class ChatMessage {
   final String? attachmentName;
   final String? attachmentPath;
   final int? attachmentSize;
+  final List<String> reactions;
+  final String? replyToText;
+  final bool isEdited;
+  final bool isSpoiler;
 
   const ChatMessage({
     required this.id,
@@ -32,7 +36,32 @@ class ChatMessage {
     this.attachmentName,
     this.attachmentPath,
     this.attachmentSize,
+    this.reactions = const [],
+    this.replyToText,
+    this.isEdited = false,
+    this.isSpoiler = false,
   });
+
+  ChatMessage copyWith({
+    String? text,
+    List<String>? reactions,
+    bool? isEdited,
+    bool? isSpoiler,
+  }) => ChatMessage(
+    id: id,
+    peerId: peerId,
+    peerAlias: peerAlias,
+    isMe: isMe,
+    text: text ?? this.text,
+    timestampMs: timestampMs,
+    attachmentName: attachmentName,
+    attachmentPath: attachmentPath,
+    attachmentSize: attachmentSize,
+    reactions: reactions ?? this.reactions,
+    replyToText: replyToText,
+    isEdited: isEdited ?? this.isEdited,
+    isSpoiler: isSpoiler ?? this.isSpoiler,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -44,6 +73,10 @@ class ChatMessage {
     'attachmentName': attachmentName,
     'attachmentPath': attachmentPath,
     'attachmentSize': attachmentSize,
+    'reactions': reactions,
+    'replyToText': replyToText,
+    'isEdited': isEdited,
+    'isSpoiler': isSpoiler,
   };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -56,6 +89,10 @@ class ChatMessage {
     attachmentName: json['attachmentName'] as String?,
     attachmentPath: json['attachmentPath'] as String?,
     attachmentSize: json['attachmentSize'] as int?,
+    reactions: (json['reactions'] as List?)?.whereType<String>().toList() ?? const [],
+    replyToText: json['replyToText'] as String?,
+    isEdited: json['isEdited'] as bool? ?? false,
+    isSpoiler: json['isSpoiler'] as bool? ?? false,
   );
 }
 
@@ -100,6 +137,8 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     String? attachmentName,
     String? attachmentPath,
     int? attachmentSize,
+    String? replyToText,
+    bool isSpoiler = false,
   }) async {
     final msg = ChatMessage(
       id: _uuid.v4(),
@@ -111,12 +150,54 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
       attachmentName: attachmentName,
       attachmentPath: attachmentPath,
       attachmentSize: attachmentSize,
+      replyToText: replyToText,
+      isSpoiler: isSpoiler,
     );
     final updatedThread = List<ChatMessage>.unmodifiable([...(state[peerId] ?? const []), msg]);
     final updated = Map<String, List<ChatMessage>>.unmodifiable({
       ...state,
       peerId: updatedThread,
     });
+    await _save(updated);
+    state = updated;
+  }
+
+  Future<void> toggleReaction(String peerId, String messageId, String emoji) async {
+    final thread = state[peerId];
+    if (thread == null) return;
+    final updatedThread = List<ChatMessage>.unmodifiable(
+      thread.map((m) {
+        if (m.id != messageId) return m;
+        final list = List<String>.from(m.reactions);
+        if (list.contains(emoji)) {
+          list.remove(emoji);
+        } else {
+          list.add(emoji);
+        }
+        return m.copyWith(reactions: List.unmodifiable(list));
+      }),
+    );
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({...state, peerId: updatedThread});
+    await _save(updated);
+    state = updated;
+  }
+
+  Future<void> editMessage(String peerId, String messageId, String newText) async {
+    final thread = state[peerId];
+    if (thread == null) return;
+    final updatedThread = List<ChatMessage>.unmodifiable(
+      thread.map((m) => m.id == messageId ? m.copyWith(text: newText, isEdited: true) : m),
+    );
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({...state, peerId: updatedThread});
+    await _save(updated);
+    state = updated;
+  }
+
+  Future<void> deleteMessage(String peerId, String messageId) async {
+    final thread = state[peerId];
+    if (thread == null) return;
+    final updatedThread = List<ChatMessage>.unmodifiable(thread.where((m) => m.id != messageId));
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({...state, peerId: updatedThread});
     await _save(updated);
     state = updated;
   }

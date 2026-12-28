@@ -18,6 +18,9 @@ import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
+import 'package:localsend_app/widget/chat_rich_widgets.dart';
+import 'package:localsend_app/widget/dialogs/chat_checklist_dialog.dart';
+import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
 import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
 import 'package:localsend_app/widget/quick_tip_banner.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
@@ -560,17 +563,48 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                       ),
                                     ),
                             if (msg.text.isNotEmpty)
-                              BidiAutoText(
-                                msg.text,
-                                style: TextStyle(
-                                  decoration: isUrl ? TextDecoration.underline : null,
-                                  color: isUrl ? colors.primary : null,
-                                ),
+                              msg.isSpoiler
+                                  ? SpoilerBlurText(
+                                      child: LightweightMarkdownText(
+                                        msg.text,
+                                        style: TextStyle(
+                                          decoration: isUrl ? TextDecoration.underline : null,
+                                          color: isUrl ? colors.primary : null,
+                                        ),
+                                      ),
+                                    )
+                                  : LightweightMarkdownText(
+                                      msg.text,
+                                      style: TextStyle(
+                                        decoration: isUrl ? TextDecoration.underline : null,
+                                        color: isUrl ? colors.primary : null,
+                                      ),
+                                    ),
+                            if (msg.reactions.isNotEmpty)
+                              EmojiReactionPills(
+                                reactions: msg.reactions,
+                                onTapEmoji: (emoji) async => ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji),
                               ),
                             const SizedBox(height: 3),
-                            Text(
-                              _formatTime(msg.timestampMs),
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (msg.isEdited) ...[
+                                  Text(
+                                    ModStrings.editedLabel,
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey, fontStyle: FontStyle.italic),
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Text(
+                                  _formatTime(msg.timestampMs),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
+                                ),
+                                if (msg.isMe) ...[
+                                  const SizedBox(width: 4),
+                                  MessageStatusTicks(isDelivered: true, isRead: isOnline),
+                                ],
+                              ],
                             ),
                           ],
                         ),
@@ -591,11 +625,35 @@ class _ChatTabState extends State<ChatTab> with Refena {
                 IconButton(
                   tooltip: ModStrings.attachFile,
                   icon: const Icon(Icons.attach_file),
+                  visualDensity: VisualDensity.compact,
                   onPressed: () async => _sendAttachment(peer),
+                ),
+                IconButton(
+                  tooltip: ModStrings.createPoll,
+                  icon: const Icon(Icons.poll_outlined),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    final pollText = await ChatPollDialog.open(context);
+                    if (pollText == null || !mounted) return;
+                    _composerController.text = pollText;
+                    await _sendTextMessage(peer);
+                  },
+                ),
+                IconButton(
+                  tooltip: ModStrings.createChecklist,
+                  icon: const Icon(Icons.checklist_outlined),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    final listText = await ChatChecklistDialog.open(context);
+                    if (listText == null || !mounted) return;
+                    _composerController.text = listText;
+                    await _sendTextMessage(peer);
+                  },
                 ),
                 IconButton(
                   tooltip: _isRecording ? ModStrings.stopRecording : ModStrings.recordVoiceNote,
                   icon: Icon(_isRecording ? Icons.stop_circle : Icons.mic_none, color: _isRecording ? Colors.red : null),
+                  visualDensity: VisualDensity.compact,
                   onPressed: () async => _toggleVoiceNote(peer),
                 ),
                 Expanded(

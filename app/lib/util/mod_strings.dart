@@ -413,4 +413,44 @@ class ModStrings {
   static String get tipSend => _isAr ? 'نصيحة: اضغط Ctrl+K لفتح لوحة الأوامر السريعة' : 'Tip: Press Ctrl+K to open the quick command palette';
   static String get tipChat => _isAr ? 'نصيحة: اضغط على أي رسالة لنسخها أو رابط لمعاينته' : 'Tip: Tap any message to copy or URL to preview safely';
   static String get tipHistory => _isAr ? 'نصيحة: اضغط مطولاً أو استخدم أيقونة الدرع لفحص SHA-256' : 'Tip: Use the shield icon to verify SHA-256 / MD5';
+
+  // Phase 19: Reactions, Quote Reply, Typing, Bubble Styles, Markdown
+  static String get typingIndicator => _isAr ? 'يكتب الآن...' : 'Typing...';
+  static String get replyAction => _isAr ? 'رد' : 'Reply';
+  static String get replyingTo => _isAr ? 'الرد على' : 'Replying to';
+  static String get chatBubbleStyle => _isAr ? 'شكل فقاعات الدردشة' : 'Chat bubble style';
+  static String get styleRounded => _isAr ? 'دائري' : 'Rounded';
+  static String get styleSharp => _isAr ? 'حاد' : 'Sharp';
+  static String get styleGlass => _isAr ? 'زجاجي (Glass)' : 'Glassmorphism';
+  static String get chatGradientSent => _isAr ? 'تدرج لوني للرسائل المرسلة' : 'Gradient sent bubbles';
+  static String get chatBackgroundStyle => _isAr ? 'خلفية الدردشة' : 'Chat background';
+  static String get bgPlain => _isAr ? 'سادة (AMOLED)' : 'Plain AMOLED';
+  static String get bgDotted => _isAr ? 'منقّط' : 'Dotted';
+  static String get bgLines => _isAr ? 'خطوط خفيفة' : 'Subtle lines';
+  static String get bgGradient => _isAr ? 'تدرج داكن' : 'Soft gradient';
+
+  // Phase 20: Group Chat Rooms, Edit/Unsend, Pinned Messages, Scroll to Bottom
+  static String get groupChatRooms => _isAr ? 'غرف الدردشة الجماعية' : 'Group chat rooms';
+  static String get createRoom => _isAr ? 'إنشاء غرفة' : 'Create room';
+  static String get roomNameHint => _isAr ? 'اسم الغرفة...' : 'Room name...';
+  static String get noRoomsYet => _isAr ? 'لا توجد غرف دردشة بعد' : 'No group rooms yet';
+  static String get editMessage => _isAr ? 'تعديل' : 'Edit';
+  static String get editedLabel => _isAr ? 'مُعدّلة' : 'edited';
+  static String get deleteForEveryone => _isAr ? 'حذف للجميع' : 'Delete for everyone';
+  static String get pinMessage => _isAr ? 'تثبيت الرسالة' : 'Pin message';
+  static String get pinnedMessage => _isAr ? 'رسالة مثبّتة' : 'Pinned';
+
+  // Phase 21: Polls, Mesh Topology, Spoiler, Density, Checklists, Theme Carousel
+  static String get createPoll => _isAr ? 'استطلاع رأي' : 'Create poll';
+  static String get pollQuestionHint => _isAr ? 'اكتب سؤال الاستطلاع...' : 'Poll question...';
+  static String get pollOptionHint => _isAr ? 'خيار' : 'Option';
+  static String get meshTopologyTitle => _isAr ? 'خريطة الشبكة (Mesh)' : 'Mesh topology view';
+  static String get spoilerLabel => _isAr ? 'إخفاء (Spoiler)' : 'Spoiler';
+  static String get tapToRevealSpoiler => _isAr ? 'اضغط لإظهار المحتوى المخفي' : 'Tap to reveal spoiler';
+  static String get chatDensity => _isAr ? 'كثافة الدردشة' : 'Chat density';
+  static String get densityCozy => _isAr ? 'مريح (Cozy)' : 'Cozy';
+  static String get densityCompact => _isAr ? 'مدمج (Compact)' : 'Compact';
+  static String get createChecklist => _isAr ? 'قائمة مهام' : 'Shared checklist';
+  static String get checklistTitleHint => _isAr ? 'عنوان القائمة...' : 'Checklist title...';
+  static String get themeCarouselTitle => _isAr ? 'معاينة السمات والألوان' : 'Theme & style preview';
 }

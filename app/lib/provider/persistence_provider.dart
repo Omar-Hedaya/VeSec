@@ -178,6 +178,12 @@ const _moveInsteadOfCopyKey = 'ls_move_instead_of_copy_v1';
 const _skipEmptyFoldersKey = 'ls_skip_empty_folders_v1';
 const _autoSleepAfterTransferKey = 'ls_auto_sleep_after_transfer_v1';
 const _dismissedTipsKey = 'ls_dismissed_tips_v1';
+const _chatBubbleStyleKey = 'ls_chat_bubble_style_v1';
+const _chatGradientSentKey = 'ls_chat_gradient_sent_v1';
+const _chatBackgroundStyleKey = 'ls_chat_bg_style_v1';
+const _chatDensityKey = 'ls_chat_density_v1';
+const _chatRoomsJsonKey = 'ls_chat_rooms_json_v1';
+const _pinnedChatMessagesJsonKey = 'ls_pinned_chat_messages_json_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -1178,6 +1184,31 @@ class PersistenceService {
     final set = {...(_prefs.getStringList(_dismissedTipsKey) ?? const []), tipKey};
     await _prefs.setStringList(_dismissedTipsKey, set.toList());
   }
+
+  // Phase 19-21 Preferences
+  String getChatBubbleStyle() => _prefs.getString(_chatBubbleStyleKey) ?? 'rounded';
+
+  Future<void> setChatBubbleStyle(String style) async => _prefs.setString(_chatBubbleStyleKey, style);
+
+  bool isChatGradientSent() => _prefs.getBool(_chatGradientSentKey) ?? true;
+
+  Future<void> setChatGradientSent(bool value) async => _prefs.setBool(_chatGradientSentKey, value);
+
+  String getChatBackgroundStyle() => _prefs.getString(_chatBackgroundStyleKey) ?? 'plain';
+
+  Future<void> setChatBackgroundStyle(String style) async => _prefs.setString(_chatBackgroundStyleKey, style);
+
+  String getChatDensity() => _prefs.getString(_chatDensityKey) ?? 'cozy';
+
+  Future<void> setChatDensity(String density) async => _prefs.setString(_chatDensityKey, density);
+
+  String? getChatRoomsJson() => _prefs.getString(_chatRoomsJsonKey);
+
+  Future<void> setChatRoomsJson(String value) async => _prefs.setString(_chatRoomsJsonKey, value);
+
+  String? getPinnedChatMessagesJson() => _prefs.getString(_pinnedChatMessagesJsonKey);
+
+  Future<void> setPinnedChatMessagesJson(String value) async => _prefs.setString(_pinnedChatMessagesJsonKey, value);
 
   Future<void> clear() async {
     await _prefs.clear();
