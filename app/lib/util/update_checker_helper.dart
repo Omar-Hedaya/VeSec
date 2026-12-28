@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+enum UpdateCheckStatus { updateAvailable, upToDate, noReleasePublished, rateLimited, networkError, invalidResponse }
+
 class UpdateCheckResult {
+  final UpdateCheckStatus status;
   final String currentVersion;
   final String latestVersion;
   final bool hasUpdate;
@@ -13,8 +17,10 @@ class UpdateCheckResult {
   final String? assetFileName;
   final String? expectedSha256;
   final String? sha256AssetUrl;
+  final int? statusCode;
 
   const UpdateCheckResult({
+    this.status = UpdateCheckStatus.updateAvailable,
     required this.currentVersion,
     required this.latestVersion,
     required this.hasUpdate,
@@ -23,6 +29,7 @@ class UpdateCheckResult {
     this.assetFileName,
     this.expectedSha256,
     this.sha256AssetUrl,
+    this.statusCode,
   });
 }
 
@@ -31,25 +38,47 @@ class UpdateCheckerHelper {
   UpdateCheckerHelper._();
 
   static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases/latest';
+  static const _releasesPageUrl = 'https://github.com/Omar-Hedaya/localsend/releases';
   static final _sha256Regex = RegExp(r'\b([a-fA-F0-9]{64})\b');
 
-  static Future<UpdateCheckResult?> checkLatest() async {
+  static UpdateCheckResult _errorResult(UpdateCheckStatus status, String current, {int? statusCode}) {
+    return UpdateCheckResult(
+      status: status,
+      currentVersion: current,
+      latestVersion: current,
+      hasUpdate: false,
+      releaseUrl: _releasesPageUrl,
+      statusCode: statusCode,
+    );
+  }
+
+  static Future<UpdateCheckResult> checkLatest() async {
+    String current = '';
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final info = await PackageInfo.fromPlatform();
-      final current = info.version.trim();
+      current = info.version.trim();
 
-      final request = await client.getUrl(Uri.parse(_apiUrl));
+      final request = await client.getUrl(Uri.parse(_apiUrl)).timeout(const Duration(seconds: 10));
       request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
       request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
-      final response = await request.close();
-      if (response.statusCode != 200) return null;
+      final response = await request.close().timeout(const Duration(seconds: 10));
 
-      final body = await response.transform(utf8.decoder).join();
+      if (response.statusCode == 404) {
+        return _errorResult(UpdateCheckStatus.noReleasePublished, current, statusCode: 404);
+      }
+      if (response.statusCode == 403 || response.statusCode == 429) {
+        return _errorResult(UpdateCheckStatus.rateLimited, current, statusCode: response.statusCode);
+      }
+      if (response.statusCode != 200) {
+        return _errorResult(UpdateCheckStatus.invalidResponse, current, statusCode: response.statusCode);
+      }
+
+      final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
       final json = jsonDecode(body) as Map<String, dynamic>;
       final rawTag = (json['tag_name'] as String? ?? '').trim();
       final latest = rawTag.startsWith('v') ? rawTag.substring(1) : rawTag;
-      final releaseUrl = json['html_url'] as String? ?? 'https://github.com/Omar-Hedaya/localsend/releases';
+      final releaseUrl = json['html_url'] as String? ?? _releasesPageUrl;
       final releaseNotes = json['body'] as String? ?? '';
 
       String? assetUrl;
@@ -120,6 +149,7 @@ class UpdateCheckerHelper {
 
       final hasUpdate = latest.isNotEmpty && _isNewerVersion(latest, current);
       return UpdateCheckResult(
+        status: hasUpdate ? UpdateCheckStatus.updateAvailable : UpdateCheckStatus.upToDate,
         currentVersion: current,
         latestVersion: latest.isEmpty ? current : latest,
         hasUpdate: hasUpdate,
@@ -128,9 +158,20 @@ class UpdateCheckerHelper {
         assetFileName: assetName,
         expectedSha256: expectedSha256,
         sha256AssetUrl: sha256AssetUrl,
+        statusCode: 200,
       );
+    } on SocketException {
+      return _errorResult(UpdateCheckStatus.networkError, current);
+    } on TimeoutException {
+      return _errorResult(UpdateCheckStatus.networkError, current);
+    } on HttpException {
+      return _errorResult(UpdateCheckStatus.networkError, current);
+    } on FormatException {
+      return _errorResult(UpdateCheckStatus.invalidResponse, current);
+    } on TypeError {
+      return _errorResult(UpdateCheckStatus.invalidResponse, current);
     } catch (_) {
-      return null;
+      return _errorResult(UpdateCheckStatus.networkError, current);
     } finally {
       client.close(force: true);
     }

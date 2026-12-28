@@ -69,16 +69,30 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
     if (!mounted) return;
     setState(() => _checkingUpdates = false);
 
-    if (result == null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateCheckFailed)));
-      return;
-    }
-
-    if (!result.hasUpdate) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${ModStrings.upToDate} (${result.currentVersion})')),
-      );
-      return;
+    switch (result.status) {
+      case UpdateCheckStatus.updateAvailable:
+        break;
+      case UpdateCheckStatus.upToDate:
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${ModStrings.upToDate} (${result.currentVersion})')));
+        return;
+      case UpdateCheckStatus.noReleasePublished:
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.noPublishedRelease)));
+        return;
+      case UpdateCheckStatus.rateLimited:
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateRateLimited)));
+        return;
+      case UpdateCheckStatus.invalidResponse:
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.statusCode != null ? '${ModStrings.updateInvalidResponse} (${result.statusCode})' : ModStrings.updateInvalidResponse,
+            ),
+          ),
+        );
+        return;
+      case UpdateCheckStatus.networkError:
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateCheckFailed)));
+        return;
     }
 
     final url = result.assetDownloadUrl ?? result.releaseUrl;

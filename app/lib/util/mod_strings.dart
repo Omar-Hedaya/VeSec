@@ -164,6 +164,9 @@ class ModStrings {
   static String get checkingUpdates => _isAr ? 'جاري التحقق من التحديثات...' : 'Checking for updates...';
   static String updateAvailable(String version) => _isAr ? 'يتوفر تحديث جديد: $version' : 'Update available: $version';
   static String get upToDate => _isAr ? 'أنت تستخدم أحدث إصدار' : 'You are up to date';
+  static String get noPublishedRelease => _isAr ? 'لا يوجد إصدار منشور بعد' : 'No published release yet';
+  static String get updateRateLimited => _isAr ? 'تم تجاوز حد طلبات GitHub، حاول لاحقاً' : 'GitHub rate limit reached. Try again later.';
+  static String get updateInvalidResponse => _isAr ? 'استجابة غير متوقعة من خادم التحديثات' : 'Unexpected response from update server';
   static String get updateCheckFailed => _isAr ? 'تعذر التحقق من التحديثات' : 'Could not check for updates';
   static String get downloadUpdate => _isAr ? 'تنزيل التحديث' : 'Download update';
   static String get downloadingUpdate => _isAr ? 'جاري تنزيل التحديث...' : 'Downloading update...';

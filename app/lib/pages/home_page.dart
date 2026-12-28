@@ -148,8 +148,12 @@ class _HomePageState extends State<HomePage> with Refena {
         return;
       }
       final result = await UpdateCheckerHelper.checkLatest();
-      await persistence.setLastUpdateCheckMs(nowMs);
-      if (!mounted || result == null || !result.hasUpdate) {
+      if (result.status == UpdateCheckStatus.updateAvailable ||
+          result.status == UpdateCheckStatus.upToDate ||
+          result.status == UpdateCheckStatus.noReleasePublished) {
+        await persistence.setLastUpdateCheckMs(nowMs);
+      }
+      if (!mounted || result.status != UpdateCheckStatus.updateAvailable || !result.hasUpdate) {
         return;
       }
       if (persistence.getDismissedUpdateVersion() == result.latestVersion) {

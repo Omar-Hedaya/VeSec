@@ -53,15 +53,26 @@ class _ReceiveTabState extends State<ReceiveTab> {
       final result = await UpdateCheckerHelper.checkLatest();
       if (!mounted) return;
       setState(() => _checkingUpdates = false);
-      if (result == null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateCheckFailed)));
-        return;
+      switch (result.status) {
+        case UpdateCheckStatus.updateAvailable:
+          setState(() => _manualUpdateResult = result);
+        case UpdateCheckStatus.upToDate:
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${ModStrings.upToDate} (${result.currentVersion})')));
+        case UpdateCheckStatus.noReleasePublished:
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.noPublishedRelease)));
+        case UpdateCheckStatus.rateLimited:
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateRateLimited)));
+        case UpdateCheckStatus.invalidResponse:
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                result.statusCode != null ? '${ModStrings.updateInvalidResponse} (${result.statusCode})' : ModStrings.updateInvalidResponse,
+              ),
+            ),
+          );
+        case UpdateCheckStatus.networkError:
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.updateCheckFailed)));
       }
-      if (!result.hasUpdate) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${ModStrings.upToDate} (${result.currentVersion})')));
-        return;
-      }
-      setState(() => _manualUpdateResult = result);
     } catch (_) {
       if (mounted) {
         setState(() => _checkingUpdates = false);
