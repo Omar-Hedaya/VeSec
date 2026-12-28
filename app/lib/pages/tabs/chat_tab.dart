@@ -1062,8 +1062,8 @@ class _ChatTabState extends State<ChatTab> with Refena {
                       itemCount: filteredMessages.length,
                       itemBuilder: (context, index) {
                         final msg = filteredMessages[index];
-                        final isUrl =
-                            Uri.tryParse(msg.text.trim())?.let((u) => (u.scheme == 'http' || u.scheme == 'https') && u.host.isNotEmpty) ?? false;
+                        final parsedUri = Uri.tryParse(msg.text.trim());
+                        final isUrl = parsedUri != null && (parsedUri.scheme == 'http' || parsedUri.scheme == 'https') && parsedUri.host.isNotEmpty;
 
                         BoxDecoration bubbleDecoration;
                         if (bubbleStyle == 'glass') {
@@ -1257,13 +1257,11 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                       borderRadius: BorderRadius.circular(10),
                                                       onTap: msg.attachmentPath == null
                                                           ? null
-                                                          : () async => _openChatAttachment(
-                                                              context,
-                                                              msg,
-                                                              fileType: _isVideoAttachment(msg.attachmentName)
-                                                                  ? ls.FileType.video
-                                                                  : ls.FileType.other,
-                                                            ),
+                                                          : () async {
+                                                              final isVideo = _isVideoAttachment(msg.attachmentName);
+                                                              final type = isVideo ? ls.FileType.video : ls.FileType.other;
+                                                              await _openChatAttachment(context, msg, fileType: type);
+                                                            },
                                                       child: Container(
                                                         margin: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
                                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1619,10 +1617,6 @@ class _ChatTabState extends State<ChatTab> with Refena {
   }
 }
 
-extension _LetExt<T> on T {
-  R let<R>(R Function(T) block) => block(this);
-}
-
 class _ChatBackgroundPainter extends CustomPainter {
   final String style;
   final bool isDark;
@@ -1631,10 +1625,10 @@ class _ChatBackgroundPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final alpha = isDark ? (style == 'dotted' ? 0.09 : 0.06) : (style == 'dotted' ? 0.07 : 0.05);
+    final baseColor = isDark ? Colors.white : Colors.black;
     final paint = Paint()
-      ..color = isDark
-          ? Colors.white.withValues(alpha: style == 'dotted' ? 0.09 : 0.06)
-          : Colors.black.withValues(alpha: style == 'dotted' ? 0.07 : 0.05)
+      ..color = baseColor.withValues(alpha: alpha)
       ..strokeWidth = 1;
 
     if (style == 'dotted') {
