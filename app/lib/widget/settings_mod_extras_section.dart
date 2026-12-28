@@ -462,6 +462,25 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                 if (mounted) setState(() {});
               },
             ),
+            const Divider(height: 1),
+            // Phase 14: Quick Snooze (Mute 1 Hour)
+            SwitchListTile(
+              secondary: const Icon(Icons.nights_stay_outlined),
+              title: Text(ModStrings.snoozeOneHour),
+              subtitle: persistence.isCurrentlySnoozed() ? Text(ModStrings.snoozeActive, style: const TextStyle(color: Colors.amber)) : null,
+              value: persistence.isCurrentlySnoozed(),
+              onChanged: (val) async {
+                final until = val ? DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch : 0;
+                await persistence.setSnoozeUntilMs(until);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 14: Wi-Fi Allowlist for Large Transfers
+            ListTile(
+              leading: const Icon(Icons.wifi_protected_setup),
+              title: Text(ModStrings.wifiAllowlistTitle),
+              subtitle: Text(ModStrings.wifiAllowlistLimit(persistence.getLargeTransferLimitMb())),
+            ),
           ],
         ),
       ),

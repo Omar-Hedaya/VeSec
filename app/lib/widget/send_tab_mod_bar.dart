@@ -6,8 +6,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
+import 'package:localsend_app/util/images_to_pdf_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/vpn_detector_helper.dart';
 import 'package:localsend_app/widget/dialogs/batch_rename_dialog.dart';
 import 'package:localsend_app/widget/dialogs/batch_url_dialog.dart';
 import 'package:localsend_app/widget/dialogs/bookmarks_dialog.dart';
@@ -23,11 +25,10 @@ import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 
 /// Compact LocalSend Mod quick-action bar mounted inside the Send tab:
+/// - VPN warning banner, Images-to-PDF merge, Extension count chips
 /// - Batch URL Sender, Quick Connect, Batch Rename, Schedule Send, Hotspot QR, Scratchpad,
 ///   Camera Snap, vCard Share, Saved Links, Favorites QR
-/// - Pinned Quick Files (up to 4)
-/// - Device Groups manager
-/// - Pre-send file count / total size / estimated ETA summary
+/// - Pinned Quick Files (up to 4), Device Groups manager, Pre-send Summary & ETA
 class SendTabModBar extends StatefulWidget {
   const SendTabModBar({super.key});
 
@@ -36,6 +37,42 @@ class SendTabModBar extends StatefulWidget {
 }
 
 class _SendTabModBarState extends State<SendTabModBar> with Refena {
+  bool _vpnActive = false;
+  bool _mergingPdf = false;
+
+  @override
+  void initState() {
+    super.initState();
+    VpnDetectorHelper.isVpnActive().then((active) {
+      if (mounted && active) setState(() => _vpnActive = true);
+    });
+  }
+
+  static const _imageExts = {'.jpg', '.jpeg', '.png', '.webp'};
+
+  Future<void> _mergeSelectedImagesToPdf(List files) async {
+    setState(() => _mergingPdf = true);
+    try {
+      final imageFiles = <File>[];
+      for (final f in files) {
+        final fp = f.path as String?;
+        if (fp != null && _imageExts.contains(p.extension(fp).toLowerCase())) {
+          imageFiles.add(File(fp));
+        }
+      }
+      final pdf = await ImagesToPdfHelper.mergeImagesToPdf(imageFiles);
+      if (pdf != null && mounted) {
+        final cross = await CrossFileConverters.convertFile(pdf);
+        ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.pdfMergedReady)));
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.pdfMergeFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => _mergingPdf = false);
+    }
+  }
+
   String _formatEta(int bytes, int bps) {
     if (bps <= 0 || bytes <= 0) return '1s';
     final secs = (bytes / bps).ceil();
@@ -98,16 +135,51 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     final pinned = persistence.getPinnedQuickFiles();
     final totalBytes = selectedFiles.fold<int>(0, (sum, f) => sum + f.size);
     final etaStr = _formatEta(totalBytes, persistence.getRecentAvgSpeedBps());
+    final selectedImageCount = selectedFiles.where((f) => f.path != null && _imageExts.contains(p.extension(f.path!).toLowerCase())).length;
+
+    final extCounts = <String, int>{};
+    for (final f in selectedFiles) {
+      final ext = p.extension(f.name).toLowerCase();
+      if (ext.isNotEmpty) extCounts[ext] = (extCounts[ext] ?? 0) + 1;
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_vpnActive)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.vpn_lock, size: 16, color: Colors.amber),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(ModStrings.vpnWarningTitle, style: const TextStyle(fontSize: 12, color: Colors.amber)),
+                  ),
+                ],
+              ),
+            ),
           Wrap(
             spacing: 8,
             runSpacing: 6,
             children: [
+              if (selectedImageCount >= 2)
+                ActionChip(
+                  avatar: _mergingPdf
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                  label: Text('${ModStrings.mergeAsPdf} ($selectedImageCount)'),
+                  onPressed: _mergingPdf ? null : () async => _mergeSelectedImagesToPdf(selectedFiles),
+                ),
               if (Platform.isAndroid || Platform.isIOS)
                 ActionChip(
                   avatar: const Icon(Icons.camera_alt_outlined, size: 16),
@@ -217,6 +289,30 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
               ModStrings.preSendSummary(selectedFiles.length, totalBytes.asReadableFileSize, etaStr),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
             ),
+            if (extCounts.length > 1) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: extCounts.entries.map((entry) {
+                  return Chip(
+                    label: Text('${entry.key} (${entry.value})', style: const TextStyle(fontSize: 11)),
+                    visualDensity: VisualDensity.compact,
+                    onDeleted: () {
+                      final indicesToRemove = <int>[];
+                      for (var i = selectedFiles.length - 1; i >= 0; i--) {
+                        if (p.extension(selectedFiles[i].name).toLowerCase() == entry.key) {
+                          indicesToRemove.add(i);
+                        }
+                      }
+                      for (final idx in indicesToRemove) {
+                        ref.redux(selectedSendingFilesProvider).dispatch(RemoveSelectedFileAction(idx));
+                      }
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
           ],
         ],
       ),

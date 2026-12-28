@@ -10,9 +10,11 @@ import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/persistence/receive_history_entry.dart';
 import 'package:localsend_app/pages/receive_page.dart';
 import 'package:localsend_app/provider/receive_history_provider.dart';
+import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/util/native/open_folder.dart';
@@ -21,6 +23,7 @@ import 'package:localsend_app/widget/animations/staggered_entry.dart';
 import 'package:localsend_app/widget/dialogs/checksum_verify_dialog.dart';
 import 'package:localsend_app/widget/dialogs/file_info_dialog.dart';
 import 'package:localsend_app/widget/dialogs/history_clear_dialog.dart';
+import 'package:localsend_app/widget/dialogs/immersive_image_viewer.dart';
 import 'package:localsend_app/widget/dialogs/text_code_viewer_dialog.dart';
 import 'package:localsend_app/widget/dialogs/zip_preview_dialog.dart';
 import 'package:localsend_app/widget/file_thumbnail.dart';
@@ -491,6 +494,15 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                             return;
                           }
 
+                          if (const {'.jpg', '.jpeg', '.png', '.webp', '.gif'}.contains(path.extension(entry.fileName).toLowerCase())) {
+                            await ImmersiveImageViewer.open(
+                              context,
+                              filePath: entry.path!,
+                              title: entry.fileName,
+                            );
+                            return;
+                          }
+
                           if (isExecutableOrApkFile(entry.fileName)) {
                             final ok = await showDialog<bool>(
                               context: context,
@@ -619,6 +631,21 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                                   visualDensity: VisualDensity.compact,
                                   icon: const Icon(Icons.open_in_new),
                                   onPressed: () async => _openFile(context, entry, historyDispatcher),
+                                ),
+                                IconButton(
+                                  tooltip: ModStrings.forwardToDevice,
+                                  iconSize: 18,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.forward_to_inbox_outlined),
+                                  onPressed: () async {
+                                    final f = File(entry.path!);
+                                    if (!await f.exists()) return;
+                                    final cross = await CrossFileConverters.convertFile(f);
+                                    context.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.forwardedToSendTab)));
+                                    }
+                                  },
                                 ),
                                 IconButton(
                                   tooltip: ModStrings.checksumVerifyTitle,

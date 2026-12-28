@@ -350,4 +350,19 @@ class ModStrings {
   static String get pinChat => _isAr ? 'تثبيت المحادثة' : 'Pin chat';
   static String get unpinChat => _isAr ? 'إلغاء التثبيت' : 'Unpin chat';
   static String get maxPinnedChats => _isAr ? 'يمكن تثبيت 3 محادثات كحد أقصى' : 'Up to 3 chats can be pinned';
+
+  // Phase 14: Wi-Fi Allowlist, Images-to-PDF, Immersive Viewer, Forward, VPN Warning, Ext Filter, Snooze, Diff Viewer
+  static String get wifiAllowlistTitle => _isAr ? 'القائمة البيضاء لشبكات Wi-Fi الكبيرة' : 'Wi-Fi allowlist for large transfers';
+  static String wifiAllowlistLimit(int mb) => _isAr ? 'الحد الأقصى خارج الشبكات المعتمدة: $mb MB' : 'Limit outside approved Wi-Fi: $mb MB';
+  static String get mergeAsPdf => _isAr ? 'دمج كملف PDF' : 'Merge as PDF';
+  static String get pdfMergedReady => _isAr ? 'تم دمج الصور في ملف PDF جاهز للإرسال' : 'Images merged into PDF and queued for send';
+  static String get pdfMergeFailed => _isAr ? 'تعذر دمج الصور في ملف PDF' : 'Could not merge images into PDF';
+  static String get forwardToDevice => _isAr ? 'تحويل لجهاز آخر' : 'Forward';
+  static String get forwardedToSendTab => _isAr ? 'تم تجهيز الملف للتحويل في تبويب الإرسال' : 'File added to Send tab for forwarding';
+  static String get vpnWarningTitle =>
+      _isAr ? 'تم اكتشاف VPN — قد يحجب اكتشاف الأجهزة على الشبكة المحلية' : 'VPN detected — may block LAN device discovery';
+  static String get snoozeOneHour => _isAr ? 'كتم الإشعارات لمدة ساعة' : 'Snooze (mute 1 hour)';
+  static String get snoozeActive => _isAr ? 'الوضع الصامت نشط' : 'Snooze active';
+  static String get compareDiff => _isAr ? 'مقارنة (Diff)' : 'Compare (Diff)';
+  static String get filterExcludeHint => _isAr ? 'اضغط على الامتداد لاستبعاده' : 'Tap extension to exclude';
 }

@@ -164,6 +164,9 @@ const _scratchpadDraftKey = 'ls_scratchpad_draft_v1';
 const _autoPauseOnCallKey = 'ls_auto_pause_on_call_v1';
 const _strictOriginalFilenameKey = 'ls_strict_original_filename_v1';
 const _pinnedChatPeerIdsKey = 'ls_pinned_chat_peer_ids_v1';
+const _wifiAllowlistSsidsKey = 'ls_wifi_allowlist_ssids_v1';
+const _largeTransferLimitMbKey = 'ls_large_transfer_limit_mb_v1';
+const _snoozeUntilMsKey = 'ls_snooze_until_ms_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -1100,6 +1103,21 @@ class PersistenceService {
   List<String> getPinnedChatPeerIds() => _prefs.getStringList(_pinnedChatPeerIdsKey) ?? const [];
 
   Future<void> setPinnedChatPeerIds(List<String> ids) async => _prefs.setStringList(_pinnedChatPeerIdsKey, ids.take(3).toList());
+
+  // Phase 14 Preferences
+  List<String> getWifiAllowlistSsids() => _prefs.getStringList(_wifiAllowlistSsidsKey) ?? const [];
+
+  Future<void> setWifiAllowlistSsids(List<String> ssids) async => _prefs.setStringList(_wifiAllowlistSsidsKey, ssids);
+
+  int getLargeTransferLimitMb() => _prefs.getInt(_largeTransferLimitMbKey) ?? 500;
+
+  Future<void> setLargeTransferLimitMb(int mb) async => _prefs.setInt(_largeTransferLimitMbKey, mb);
+
+  int getSnoozeUntilMs() => _prefs.getInt(_snoozeUntilMsKey) ?? 0;
+
+  Future<void> setSnoozeUntilMs(int ms) async => _prefs.setInt(_snoozeUntilMsKey, ms);
+
+  bool isCurrentlySnoozed() => DateTime.now().millisecondsSinceEpoch < getSnoozeUntilMs();
 
   Future<void> clear() async {
     await _prefs.clear();
