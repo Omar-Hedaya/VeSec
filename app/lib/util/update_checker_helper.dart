@@ -450,8 +450,9 @@ class UpdateCheckerHelper {
     );
   }
 
-  /// Locates `vesec-updater.ps1` and launches it detached with `-ZipPath`, `-Relaunch`, and `-NoWipeUserData`.
-  static Future<bool> launchWindowsUpdater(String zipPath) async {
+  /// Locates `vesec-updater.ps1`, stages a copy in temp (so overwriting the install copy is safe),
+  /// and launches it detached with `-ZipPath`, `-InstallDir`, `-ParentPid`, `-Relaunch`, and `-NoWipeUserData`.
+  static Future<bool> launchWindowsUpdater(String zipPath, {String? expectedSha256}) async {
     if (!Platform.isWindows) return false;
     try {
       final installDir = File(Platform.resolvedExecutable).parent.path;
@@ -468,21 +469,33 @@ class UpdateCheckerHelper {
       }
       if (scriptPath == null) return false;
 
+      // Run from a temp copy so in-place extraction can safely replace InstallDir\vesec-updater.ps1.
+      final stagedScript = '${Directory.systemTemp.path}\\vesec-updater-run.ps1';
+      await File(scriptPath).copy(stagedScript);
+
+      final args = <String>[
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        stagedScript,
+        '-ZipPath',
+        zipPath,
+        '-InstallDir',
+        installDir,
+        '-ParentPid',
+        pid.toString(),
+        if (expectedSha256 != null && expectedSha256.trim().isNotEmpty) ...[
+          '-ExpectedSha256',
+          expectedSha256.trim().toLowerCase(),
+        ],
+        '-Relaunch',
+        '-NoWipeUserData',
+      ];
+
       await Process.start(
         'powershell.exe',
-        [
-          '-NoProfile',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-File',
-          scriptPath,
-          '-ZipPath',
-          zipPath,
-          '-InstallDir',
-          installDir,
-          '-Relaunch',
-          '-NoWipeUserData',
-        ],
+        args,
         mode: ProcessStartMode.detached,
       );
       return true;

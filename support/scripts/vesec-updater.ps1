@@ -13,6 +13,8 @@ param(
     [string]$InstallDir = $PSScriptRoot,
     [string]$Repo = "Omar-Hedaya/localsend",
     [string]$ZipPath = "",
+    [int]$ParentPid = 0,
+    [string]$ExpectedSha256 = "",
     [int]$WaitTimeoutSeconds = 30,
     [switch]$Relaunch,
     [switch]$NoWipeUserData
@@ -139,12 +141,27 @@ try {
         $ActiveZip = $DownloadedZip
     }
 
-    # Wait for running app instances to exit before overwriting binaries
+    # Verify archive SHA-256 digest when supplied by the app
+    if ($ExpectedSha256 -and $ExpectedSha256.Trim().Length -eq 64) {
+        Show-UpdaterStatus -Message "Verifying update integrity..." -Percent 25
+        $ActualHash = (Get-FileHash -Path $ActiveZip -Algorithm SHA256).Hash.ToLower()
+        $ExpectedHash = $ExpectedSha256.Trim().ToLower()
+        if ($ActualHash -ne $ExpectedHash) {
+            throw "SHA-256 verification failed! Expected $ExpectedHash but got $ActualHash. Aborting update."
+        }
+        Write-Host "[VeSec Updater] SHA-256 verified OK." -ForegroundColor Green
+    }
+
+    # Wait for the launching PID and any running app instances to exit before overwriting binaries
     $ProcessNames = @("VeSec", "localsend_app")
     $Deadline = (Get-Date).AddSeconds($WaitTimeoutSeconds)
     while ($true) {
+        $ParentRunning = $null
+        if ($ParentPid -gt 0) {
+            $ParentRunning = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
+        }
         $Running = Get-Process -Name $ProcessNames -ErrorAction SilentlyContinue
-        if (-not $Running) {
+        if (-not $ParentRunning -and -not $Running) {
             break
         }
         if ((Get-Date) -gt $Deadline) {

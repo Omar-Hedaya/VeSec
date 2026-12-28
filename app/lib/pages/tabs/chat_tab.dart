@@ -1608,8 +1608,9 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                       if (msg.reactions.isNotEmpty)
                                                         EmojiReactionPills(
                                                           reactions: msg.reactions,
-                                                          onTapEmoji: (emoji) async =>
-                                                              ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji),
+                                                          onTapEmoji: (emoji) async {
+                                                            await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji);
+                                                          },
                                                         ),
                                                       const SizedBox(height: 3),
                                                       Directionality(
@@ -1620,24 +1621,20 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                             if (msg.isEdited) ...[
                                                               Text(
                                                                 ModStrings.editedLabel,
-                                                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                                                  fontSize: 10,
-                                                                  color: Colors.grey,
-                                                                  fontStyle: FontStyle.italic,
-                                                                ),
+                                                                style: attachmentMetaStyle?.copyWith(fontSize: 10, fontStyle: FontStyle.italic),
                                                               ),
                                                               const SizedBox(width: 4),
                                                             ],
                                                             Text(
                                                               _formatTime(msg.timestampMs),
-                                                              style: Theme.of(context).textTheme.bodySmall
-                                                                  ?.copyWith(fontSize: 10, color: Colors.grey),
+                                                              style: attachmentMetaStyle?.copyWith(fontSize: 10),
                                                             ),
                                                             if (msg.isMe) ...[
                                                               const SizedBox(width: 4),
-                                                              isOnline
-                                                                  ? MessageStatusTicks(isDelivered: true, isRead: true)
-                                                                  : const OfflineQueueIndicator(),
+                                                              if (isOnline)
+                                                                MessageStatusTicks(isDelivered: true, isRead: true)
+                                                              else
+                                                                const OfflineQueueIndicator(),
                                                             ],
                                                           ],
                                                         ),

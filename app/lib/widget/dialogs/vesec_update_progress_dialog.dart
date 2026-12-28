@@ -207,7 +207,16 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
         return;
       }
 
-      // Windows: Stage 3 & 4 — Launch vesec-updater.ps1 and exit VeSec.exe
+      // Windows: Stage 3 & 4 — Verify archive integrity, launch vesec-updater.ps1 with PID, and exit VeSec.exe
+      final validZip = await UpdateCheckerHelper.verifyApkIntegrity(downloadedPath);
+      if (!validZip) {
+        await _deleteTempQuietly(downloadedPath);
+        if (mounted) {
+          setState(() => _error = ModStrings.updateIncompleteDownload);
+        }
+        return;
+      }
+
       if (mounted) {
         setState(() {
           _stageText = ModStrings.updateStageInstalling;
@@ -215,7 +224,10 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
         });
       }
 
-      final launched = await UpdateCheckerHelper.launchWindowsUpdater(downloadedPath);
+      final launched = await UpdateCheckerHelper.launchWindowsUpdater(
+        downloadedPath,
+        expectedSha256: expectedSha,
+      );
       if (!launched) {
         if (mounted) {
           setState(() => _error = ModStrings.updaterLaunchFailed);
