@@ -24,6 +24,7 @@ import 'package:localsend_app/widget/custom_progress_bar.dart';
 import 'package:localsend_app/widget/dialogs/cancel_session_dialog.dart';
 import 'package:localsend_app/widget/dialogs/error_dialog.dart';
 import 'package:localsend_app/widget/file_thumbnail.dart';
+import 'package:localsend_app/widget/speed_sparkline.dart';
 import 'package:localsend_isolates/model/dto/file_dto.dart';
 import 'package:localsend_isolates/model/file_status.dart';
 import 'package:localsend_isolates/model/session_status.dart';
@@ -57,6 +58,7 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
   int _totalBytes = double.maxFinite.toInt();
   int _lastRemainingTimeUpdate = 0; // millis since epoch
   String? _remainingTime;
+  final List<double> _speedSamples = [];
   List<FileDto> _files = []; // also contains declined files (files without token)
   Set<String> _selectedFiles = {};
   SessionStatus? _lastStatus;
@@ -273,6 +275,10 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
       if (now - _lastRemainingTimeUpdate >= 1000) {
         _remainingTime = getRemainingTime(bytesPerSeconds: speedInBytes, remainingBytes: _totalBytes - currBytes, strings: notificationStrings);
         _lastRemainingTimeUpdate = now;
+        _speedSamples.add(speedInBytes.toDouble());
+        if (_speedSamples.length > 30) {
+          _speedSamples.removeAt(0);
+        }
       }
     }
 
@@ -589,6 +595,11 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
                                       t.progressPage.total.speed(
                                         speed: speedInBytes.asReadableFileSize,
                                       ),
+                                    ),
+                                  if (_speedSamples.length >= 2)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: SpeedSparkline(samples: _speedSamples, height: 28),
                                     ),
                                 ],
                               ),

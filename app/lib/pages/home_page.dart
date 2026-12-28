@@ -26,9 +26,11 @@ import 'package:localsend_app/util/schema_health_check_helper.dart';
 import 'package:localsend_app/widget/dialogs/command_palette_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_app/widget/dialogs/shortcuts_cheat_sheet_dialog.dart';
+import 'package:localsend_app/widget/dialogs/vesec_onboarding_dialog.dart';
 import 'package:localsend_app/widget/responsive_builder.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
 import 'package:localsend_app/widget/tv_side_menu_focus.dart';
+import 'package:localsend_app/widget/vesec_splash_screen.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
 
@@ -81,6 +83,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with Refena {
   bool _dragAndDropIndicator = false;
   DateTime? _lastBackPressed;
+  late bool _showSplash = widget.appStart;
 
   @override
   void initState() {
@@ -89,13 +92,26 @@ class _HomePageState extends State<HomePage> with Refena {
     ensureRef((ref) async {
       ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(widget.initialTab));
       await postInit(context, ref, widget.appStart);
-      await SchemaHealthCheckHelper.run(ref.read(persistenceProvider));
+      final persistence = ref.read(persistenceProvider);
+      await SchemaHealthCheckHelper.run(persistence);
       if (Platform.isAndroid) {
         await _handleDirectSendIntent(ref);
+      }
+      if (widget.appStart && mounted) {
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        if (mounted) {
+          setState(() => _showSplash = false);
+        }
       }
       if (widget.openHistoryOnStart && mounted) {
         // ignore: unawaited_futures
         context.push(() => const ReceiveHistoryPage());
+      } else if (!persistence.isVesecOnboardingShown() && mounted) {
+        await persistence.setVesecOnboardingShown(true);
+        if (mounted) {
+          // ignore: unawaited_futures
+          VesecOnboardingDialog.open(context);
+        }
       }
     });
   }
@@ -160,7 +176,9 @@ class _HomePageState extends State<HomePage> with Refena {
     Translations.of(context); // rebuild on locale change
     final vm = context.watch(homePageControllerProvider);
 
-    return PopScope(
+    return Stack(
+      children: [
+        PopScope(
       canPop: !checkPlatform([TargetPlatform.android]),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || !checkPlatform([TargetPlatform.android])) {
@@ -357,6 +375,17 @@ class _HomePageState extends State<HomePage> with Refena {
       ),
     ),
     ),
+    ),
+        Positioned.fill(
+          child: IgnorePointer(
+            ignoring: !_showSplash,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              child: _showSplash ? const VesecSplashScreen(key: ValueKey('vesec_splash')) : const SizedBox.shrink(key: ValueKey('vesec_done')),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

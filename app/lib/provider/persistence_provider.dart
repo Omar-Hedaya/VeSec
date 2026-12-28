@@ -1326,6 +1326,10 @@ class PersistenceService {
     await _prefs.setStringList(_starredHistoryIdsKey, list);
   }
 
+  bool isVesecOnboardingShown() => _prefs.getBool('ls_vesec_onboarding_shown_v1') ?? false;
+
+  Future<void> setVesecOnboardingShown(bool value) async => _prefs.setBool('ls_vesec_onboarding_shown_v1', value);
+
   Future<void> clear() async {
     await _prefs.clear();
   }

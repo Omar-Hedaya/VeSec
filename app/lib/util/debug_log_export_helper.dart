@@ -19,7 +19,7 @@ class DebugLogExportHelper {
 
     final interfaces = await NetworkInterface.list(includeLoopback: false).catchError((_) => <NetworkInterface>[]);
     final buf = StringBuffer()
-      ..writeln('LocalSend Mod Diagnostic Log')
+      ..writeln('VeSec Diagnostic Log')
       ..writeln('Timestamp: ${now.toIso8601String()}')
       ..writeln('OS: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}')
       ..writeln('Profile: ${persistence.getActiveProfile()}')

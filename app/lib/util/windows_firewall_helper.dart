@@ -9,11 +9,11 @@ class WindowsFirewallHelper {
     try {
       final r1 = await Process.run('netsh', [
         'advfirewall', 'firewall', 'add', 'rule',
-        'name=LocalSend Mod TCP $port', 'dir=in', 'action=allow', 'protocol=TCP', 'localport=$port',
+        'name=VeSec TCP $port', 'dir=in', 'action=allow', 'protocol=TCP', 'localport=$port',
       ]);
       final r2 = await Process.run('netsh', [
         'advfirewall', 'firewall', 'add', 'rule',
-        'name=LocalSend Mod UDP $port', 'dir=in', 'action=allow', 'protocol=UDP', 'localport=$port',
+        'name=VeSec UDP $port', 'dir=in', 'action=allow', 'protocol=UDP', 'localport=$port',
       ]);
       return r1.exitCode == 0 && r2.exitCode == 0;
     } catch (_) {

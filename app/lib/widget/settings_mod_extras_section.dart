@@ -8,8 +8,12 @@ import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/auto_backup_helper.dart';
+import 'package:localsend_app/util/auto_extract_zip_helper.dart';
+import 'package:localsend_app/util/bandwidth_tracker_helper.dart';
 import 'package:localsend_app/util/cache_cleaner_helper.dart';
+import 'package:localsend_app/util/conflict_suffix_helper.dart';
 import 'package:localsend_app/util/debug_log_export_helper.dart';
+import 'package:localsend_app/util/duplicate_detection_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/network_troubleshooter_helper.dart';
 import 'package:localsend_app/util/transfer_report_helper.dart';
@@ -1019,6 +1023,92 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                 if (mounted) setState(() {});
               },
             ),
+            // Wired Helper Actions: ConflictSuffixHelper, BandwidthTrackerHelper, AutoExtractZipHelper, DuplicateDetectionHelper
+            ListTile(
+              leading: const Icon(Icons.drive_file_rename_outline),
+              title: Text(ModStrings.previewConflictSuffix),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final style = persistence.getConflictSuffixStyle();
+                final sample = await ConflictSuffixHelper.resolveUniquePath(
+                  '${Directory.systemTemp.path}/vesec_sample.pdf',
+                  style: style,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$style → $sample')));
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.data_usage_outlined),
+              title: Text(ModStrings.bandwidthOverview),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final stats = BandwidthTrackerHelper.loadAll(persistence);
+                if (!context.mounted) return;
+                if (stats.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.bandwidthOverviewEmpty)));
+                  return;
+                }
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(ModStrings.bandwidthOverview),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final e in stats.entries)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text('${e.key}: ↑ ${e.value.sentBytes.asReadableFileSize} • ↓ ${e.value.receivedBytes.asReadableFileSize}'),
+                          ),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK')),
+                    ],
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_zip_outlined),
+              title: Text(ModStrings.extractZipFile),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+                final zipPath = picked?.files.single.path;
+                if (zipPath == null) return;
+                final out = await AutoExtractZipHelper.extractIfZip(zipPath, deleteZipAfter: false);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(out != null ? ModStrings.zipExtractedTo(out) : ModStrings.zipExtractFailed)),
+                  );
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.find_in_page_outlined),
+              title: Text(ModStrings.checkRecentDuplicate),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                final history = ref.read(receiveHistoryProvider);
+                if (history.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.noRecentDuplicate)));
+                  return;
+                }
+                final latest = history.first;
+                final dup = DuplicateDetectionHelper.findRecentDuplicate(
+                  history: history.skip(1).toList(),
+                  fileName: latest.fileName,
+                  fileSize: latest.fileSize,
+                );
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(dup != null ? ModStrings.recentDuplicateFound(dup.fileName) : ModStrings.noRecentDuplicate)),
+                );
+              },
+            ),
             // Phase 24: Panic / Stop All
             ListTile(
               leading: const Icon(Icons.stop_circle_outlined, color: Colors.redAccent),
@@ -1036,7 +1126,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
             InkWell(
               onTap: () async {
                 final settings = ref.read(settingsProvider);
-                final line = 'LocalSend Mod • ${Platform.operatingSystem} • Port ${settings.port} • Profile: ${persistence.getActiveProfile()}';
+                final line = 'VeSec • ${Platform.operatingSystem} • Port ${settings.port} • Profile: ${persistence.getActiveProfile()}';
                 await Clipboard.setData(ClipboardData(text: line));
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.diagnosticsCopied)));

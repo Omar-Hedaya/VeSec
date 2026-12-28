@@ -21,7 +21,7 @@ class ArabicFontPreviewCard extends StatelessWidget {
             Text(ModStrings.fontPreviewTitle, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey)),
             const SizedBox(height: 6),
             Text(
-              'مرحباً بك في LocalSend Mod — نقل ملفات سريع وآمن 123456',
+              'مرحباً بك في VeSec — نقل ملفات سريع وآمن 123456',
               textDirection: TextDirection.rtl,
               style: style,
             ),

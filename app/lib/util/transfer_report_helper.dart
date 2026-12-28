@@ -22,7 +22,7 @@ class TransferReportHelper {
     final file = File(p.join(outDir.path, 'localsend_report_$stamp.pdf'));
 
     final lines = <String>[
-      'LocalSend Mod - Transfer Report',
+      'VeSec - Transfer Report',
       'Generated: ${now.toIso8601String()}',
       'Total entries: ${entries.length}',
       '------------------------------------------------------------',

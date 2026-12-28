@@ -540,6 +540,13 @@ class _ChatTabState extends State<ChatTab> with Refena {
             ),
           ),
         ),
+        LiveGroupPresenceBar(
+          members: [
+            (alias: peer.alias, online: isOnline),
+            for (final d in ref.watch(nearbyDevicesProvider).devices.values)
+              if (d.fingerprint != peer.id) (alias: d.alias, online: true),
+          ],
+        ),
         Expanded(
           child: ListView.builder(
             controller: _scrollController,
@@ -681,6 +688,19 @@ class _ChatTabState extends State<ChatTab> with Refena {
             },
             onDismiss: () => setState(() => _clipboardSuggestion = null),
           ),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _composerController,
+          builder: (_, value, __) {
+            if (value.text.trim().isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: const TypingIndicatorDots(),
+              ),
+            );
+          },
+        ),
         SafeArea(
           top: false,
           child: Padding(

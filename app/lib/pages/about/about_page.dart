@@ -9,6 +9,7 @@ import 'package:localsend_app/pages/debug/debug_page.dart';
 import 'package:localsend_app/util/i18n.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/widget/dialogs/share_vesec_dialog.dart';
+import 'package:localsend_app/widget/dialogs/vesec_onboarding_dialog.dart';
 import 'package:localsend_app/widget/local_send_logo.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:routerino/routerino.dart';
@@ -74,6 +75,11 @@ class AboutPage extends StatelessWidget {
                 onPressed: () async => ShareVesecDialog.open(context),
                 icon: const Icon(Icons.qr_code_2, size: 16),
                 label: Text(ModStrings.shareVesec),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async => VesecOnboardingDialog.open(context),
+                icon: const Icon(Icons.auto_awesome_outlined, size: 16),
+                label: Text(ModStrings.showOnboarding),
               ),
             ],
           ),

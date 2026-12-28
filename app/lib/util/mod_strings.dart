@@ -556,4 +556,16 @@ class ModStrings {
   static String get onboardingDesc3 =>
       _isAr ? 'واجهة سوداء نقية لـ Android و Windows مع دعم كامل للعربية.' : 'Pure black AMOLED interface for Android & Windows with full RTL.';
   static String get getStarted => _isAr ? 'ابدأ الآن' : 'Get started';
+  static String get showOnboarding => _isAr ? 'جولة التعريف' : 'Intro tour';
+  static String get previewConflictSuffix => _isAr ? 'معاينة التسمية التلقائية' : 'Preview conflict suffix';
+  static String get bandwidthOverview => _isAr ? 'إحصائيات استهلاك الأجهزة' : 'Per-device bandwidth stats';
+  static String get bandwidthOverviewEmpty => _isAr ? 'لا توجد بيانات نقل مسجلة بعد' : 'No tracked device transfers yet';
+  static String get extractZipFile => _isAr ? 'فك ضغط ملف ZIP' : 'Extract a ZIP archive';
+  static String get checkRecentDuplicate => _isAr ? 'فحص أحدث ملف مكرر (24 ساعة)' : 'Check latest file for duplicates (24h)';
+  static String get noRecentDuplicate => _isAr ? 'لا توجد تكرارات خلال آخر 24 ساعة' : 'No duplicate found in last 24h';
+  static String recentDuplicateFound(String name) => _isAr ? 'تم العثور على تكرار: $name' : 'Recent duplicate found: $name';
+  static String zipExtractedTo(String path) => _isAr ? 'تم فك الضغط إلى: $path' : 'Extracted to: $path';
+  static String get zipExtractFailed => _isAr ? 'تعذر فك ضغط الملف' : 'Failed to extract ZIP archive';
+  static String get typingNow => _isAr ? 'يكتب الآن...' : 'Typing...';
+  static String get liveSpeedGraph => _isAr ? 'السرعة المباشرة' : 'Live speed';
 }
