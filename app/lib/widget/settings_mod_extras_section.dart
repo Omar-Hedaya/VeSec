@@ -2,11 +2,16 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/provider/receive_history_provider.dart';
+import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/auto_backup_helper.dart';
 import 'package:localsend_app/util/cache_cleaner_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/network_troubleshooter_helper.dart';
+import 'package:localsend_app/util/transfer_report_helper.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
+import 'package:localsend_app/widget/dialogs/session_inspector_dialog.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -345,6 +350,115 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
               value: persistence.isReadOnlySafeMode(),
               onChanged: (val) async {
                 await persistence.setReadOnlySafeMode(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            const Divider(height: 1),
+            // Phase 11: Session Inspector
+            ListTile(
+              leading: const Icon(Icons.monitor_heart_outlined),
+              title: Text(ModStrings.sessionInspector),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async => SessionInspectorDialog.open(context),
+            ),
+            // Phase 11: Export PDF Transfer Report
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf_outlined),
+              title: Text(ModStrings.exportPdfReport),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final history = ref.read(receiveHistoryProvider);
+                final saved = await TransferReportHelper.exportPdfReport(history);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.reportExported(saved))));
+                }
+              },
+            ),
+            // Phase 12: One-Tap Network Troubleshooter
+            ListTile(
+              leading: const Icon(Icons.troubleshoot),
+              title: Text(ModStrings.checkConnection),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final settings = ref.read(settingsProvider);
+                final items = await NetworkTroubleshooterHelper.runChecks(
+                  port: settings.port,
+                  destinationPath: settings.destination,
+                );
+                if (!context.mounted) return;
+                await showDialog<void>(
+                  context: context,
+                  builder: (dCtx) => AlertDialog(
+                    title: Text(ModStrings.networkTroubleshooter),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: items
+                          .map(
+                            (it) => ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                it.passed ? Icons.check_circle : Icons.error_outline,
+                                color: it.passed ? Colors.green : Colors.orange,
+                              ),
+                              title: Text(it.label),
+                              subtitle: Text(it.detail),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    actions: [TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing))],
+                  ),
+                );
+              },
+            ),
+            // Phase 12: Lightweight Performance Strip
+            SwitchListTile(
+              secondary: const Icon(Icons.speed),
+              title: Text(ModStrings.performanceStrip),
+              value: persistence.isShowPerfStrip(),
+              onChanged: (val) async {
+                await persistence.setShowPerfStrip(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 12: Mute Video by Default
+            SwitchListTile(
+              secondary: const Icon(Icons.volume_off_outlined),
+              title: Text(ModStrings.muteVideoDefault),
+              value: persistence.isMuteVideoByDefault(),
+              onChanged: (val) async {
+                await persistence.setMuteVideoByDefault(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 13: Quiet Small Files
+            SwitchListTile(
+              secondary: const Icon(Icons.notifications_paused_outlined),
+              title: Text(ModStrings.quietSmallFiles),
+              value: persistence.isQuietSmallFilesEnabled(),
+              onChanged: (val) async {
+                await persistence.setQuietSmallFilesEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 13: Auto-Pause on Phone Call (Android)
+            SwitchListTile(
+              secondary: const Icon(Icons.phone_paused_outlined),
+              title: Text(ModStrings.autoPauseOnCall),
+              value: persistence.isAutoPauseOnCall(),
+              onChanged: (val) async {
+                await persistence.setAutoPauseOnCall(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 13: Strict Original Filename Preservation
+            SwitchListTile(
+              secondary: const Icon(Icons.text_fields),
+              title: Text(ModStrings.strictOriginalFilename),
+              value: persistence.isStrictOriginalFilename(),
+              onChanged: (val) async {
+                await persistence.setStrictOriginalFilename(val);
                 if (mounted) setState(() {});
               },
             ),

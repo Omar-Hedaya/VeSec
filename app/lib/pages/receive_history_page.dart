@@ -18,6 +18,7 @@ import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/util/native/open_folder.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
+import 'package:localsend_app/widget/dialogs/checksum_verify_dialog.dart';
 import 'package:localsend_app/widget/dialogs/file_info_dialog.dart';
 import 'package:localsend_app/widget/dialogs/history_clear_dialog.dart';
 import 'package:localsend_app/widget/dialogs/text_code_viewer_dialog.dart';
@@ -618,6 +619,17 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                                   visualDensity: VisualDensity.compact,
                                   icon: const Icon(Icons.open_in_new),
                                   onPressed: () async => _openFile(context, entry, historyDispatcher),
+                                ),
+                                IconButton(
+                                  tooltip: ModStrings.checksumVerifyTitle,
+                                  iconSize: 18,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.verified_user_outlined),
+                                  onPressed: () async => ChecksumVerifyDialog.open(
+                                    context,
+                                    fileName: entry.fileName,
+                                    filePath: entry.path!,
+                                  ),
                                 ),
                                 if (path.extension(entry.fileName).toLowerCase() == '.zip')
                                   IconButton(

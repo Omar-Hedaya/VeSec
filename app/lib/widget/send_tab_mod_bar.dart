@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
@@ -9,17 +10,21 @@ import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/widget/dialogs/batch_rename_dialog.dart';
 import 'package:localsend_app/widget/dialogs/batch_url_dialog.dart';
+import 'package:localsend_app/widget/dialogs/bookmarks_dialog.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
+import 'package:localsend_app/widget/dialogs/favorites_qr_dialog.dart';
 import 'package:localsend_app/widget/dialogs/hotspot_qr_dialog.dart';
 import 'package:localsend_app/widget/dialogs/quick_connect_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scratchpad_dialog.dart';
+import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 
 /// Compact LocalSend Mod quick-action bar mounted inside the Send tab:
-/// - Batch URL Sender, Quick Connect, Batch Rename, Schedule Send, Hotspot QR, Scratchpad
+/// - Batch URL Sender, Quick Connect, Batch Rename, Schedule Send, Hotspot QR, Scratchpad,
+///   Camera Snap, vCard Share, Saved Links, Favorites QR
 /// - Pinned Quick Files (up to 4)
 /// - Device Groups manager
 /// - Pre-send file count / total size / estimated ETA summary
@@ -48,6 +53,24 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
 
   Future<void> _openScratchpad() async {
     final file = await ScratchpadDialog.open(context);
+    if (file == null || !mounted) return;
+    final cross = await CrossFileConverters.convertFile(file);
+    ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+  }
+
+  Future<void> _snapCameraPhoto() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    try {
+      final picker = ImagePicker();
+      final photo = await picker.pickImage(source: ImageSource.camera, imageQuality: 90);
+      if (photo == null || !mounted) return;
+      final cross = await CrossFileConverters.convertFile(File(photo.path));
+      ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+    } catch (_) {}
+  }
+
+  Future<void> _shareVcard() async {
+    final file = await VcardShareDialog.open(context);
     if (file == null || !mounted) return;
     final cross = await CrossFileConverters.convertFile(file);
     ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
@@ -85,6 +108,12 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
             spacing: 8,
             runSpacing: 6,
             children: [
+              if (Platform.isAndroid || Platform.isIOS)
+                ActionChip(
+                  avatar: const Icon(Icons.camera_alt_outlined, size: 16),
+                  label: Text(ModStrings.directCameraSnap),
+                  onPressed: _snapCameraPhoto,
+                ),
               ActionChip(
                 avatar: const Icon(Icons.wifi_tethering, size: 16),
                 label: Text(ModStrings.createLocalNetwork),
@@ -94,6 +123,21 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                 avatar: const Icon(Icons.edit_note, size: 16),
                 label: Text(ModStrings.scratchpadTitle),
                 onPressed: _openScratchpad,
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.contact_page_outlined, size: 16),
+                label: Text(ModStrings.shareVcard),
+                onPressed: _shareVcard,
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.bookmarks_outlined, size: 16),
+                label: Text(ModStrings.savedLinks),
+                onPressed: () async => BookmarksDialog.open(context, persistence),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.qr_code_2, size: 16),
+                label: Text(ModStrings.favoritesQrTitle),
+                onPressed: () async => FavoritesQrDialog.open(context, favorites),
               ),
               ActionChip(
                 avatar: const Icon(Icons.link, size: 16),

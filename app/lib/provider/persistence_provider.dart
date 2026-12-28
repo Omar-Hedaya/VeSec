@@ -152,6 +152,18 @@ const _watchFolderTargetIdKey = 'ls_watch_folder_target_id_v1';
 const _deviceBandwidthJsonKey = 'ls_device_bandwidth_json_v1';
 const _safeSsidGuardEnabledKey = 'ls_safe_ssid_guard_enabled_v1';
 const _readOnlySafeModeKey = 'ls_read_only_safe_mode_v1';
+const _blocklistPatternsKey = 'ls_blocklist_patterns_v1';
+const _expiryTimersJsonKey = 'ls_expiry_timers_json_v1';
+const _wolMacsJsonKey = 'ls_wol_macs_json_v1';
+const _savedBookmarksJsonKey = 'ls_saved_bookmarks_json_v1';
+const _showPerfStripKey = 'ls_show_perf_strip_v1';
+const _muteVideoByDefaultKey = 'ls_mute_video_default_v1';
+const _quietSmallFilesEnabledKey = 'ls_quiet_small_files_v1';
+const _chatDraftsJsonKey = 'ls_chat_drafts_json_v1';
+const _scratchpadDraftKey = 'ls_scratchpad_draft_v1';
+const _autoPauseOnCallKey = 'ls_auto_pause_on_call_v1';
+const _strictOriginalFilenameKey = 'ls_strict_original_filename_v1';
+const _pinnedChatPeerIdsKey = 'ls_pinned_chat_peer_ids_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -1039,6 +1051,55 @@ class PersistenceService {
   bool isReadOnlySafeMode() => _prefs.getBool(_readOnlySafeModeKey) ?? false;
 
   Future<void> setReadOnlySafeMode(bool value) async => _prefs.setBool(_readOnlySafeModeKey, value);
+
+  // Phase 11-13 Preferences
+  List<String> getBlocklistPatterns() => _prefs.getStringList(_blocklistPatternsKey) ?? const ['.tmp', '.part', 'Thumbs.db', '.DS_Store'];
+
+  Future<void> setBlocklistPatterns(List<String> patterns) async => _prefs.setStringList(_blocklistPatternsKey, patterns);
+
+  String? getExpiryTimersJson() => _prefs.getString(_expiryTimersJsonKey);
+
+  Future<void> setExpiryTimersJson(String value) async => _prefs.setString(_expiryTimersJsonKey, value);
+
+  String? getWolMacsJson() => _prefs.getString(_wolMacsJsonKey);
+
+  Future<void> setWolMacsJson(String value) async => _prefs.setString(_wolMacsJsonKey, value);
+
+  String? getSavedBookmarksJson() => _prefs.getString(_savedBookmarksJsonKey);
+
+  Future<void> setSavedBookmarksJson(String value) async => _prefs.setString(_savedBookmarksJsonKey, value);
+
+  bool isShowPerfStrip() => _prefs.getBool(_showPerfStripKey) ?? false;
+
+  Future<void> setShowPerfStrip(bool value) async => _prefs.setBool(_showPerfStripKey, value);
+
+  bool isMuteVideoByDefault() => _prefs.getBool(_muteVideoByDefaultKey) ?? true;
+
+  Future<void> setMuteVideoByDefault(bool value) async => _prefs.setBool(_muteVideoByDefaultKey, value);
+
+  bool isQuietSmallFilesEnabled() => _prefs.getBool(_quietSmallFilesEnabledKey) ?? false;
+
+  Future<void> setQuietSmallFilesEnabled(bool value) async => _prefs.setBool(_quietSmallFilesEnabledKey, value);
+
+  String? getChatDraftsJson() => _prefs.getString(_chatDraftsJsonKey);
+
+  Future<void> setChatDraftsJson(String value) async => _prefs.setString(_chatDraftsJsonKey, value);
+
+  String getScratchpadDraft() => _prefs.getString(_scratchpadDraftKey) ?? '';
+
+  Future<void> setScratchpadDraft(String value) async => _prefs.setString(_scratchpadDraftKey, value);
+
+  bool isAutoPauseOnCall() => _prefs.getBool(_autoPauseOnCallKey) ?? false;
+
+  Future<void> setAutoPauseOnCall(bool value) async => _prefs.setBool(_autoPauseOnCallKey, value);
+
+  bool isStrictOriginalFilename() => _prefs.getBool(_strictOriginalFilenameKey) ?? true;
+
+  Future<void> setStrictOriginalFilename(bool value) async => _prefs.setBool(_strictOriginalFilenameKey, value);
+
+  List<String> getPinnedChatPeerIds() => _prefs.getStringList(_pinnedChatPeerIdsKey) ?? const [];
+
+  Future<void> setPinnedChatPeerIds(List<String> ids) async => _prefs.setStringList(_pinnedChatPeerIdsKey, ids.take(3).toList());
 
   Future<void> clear() async {
     await _prefs.clear();

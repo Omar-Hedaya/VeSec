@@ -297,4 +297,57 @@ class ModStrings {
   static String get exportChatToFile => _isAr ? 'حفظ المحادثة كملف' : 'Save as .txt / .md';
   static String chatExported(String path) => _isAr ? 'تم حفظ المحادثة في: $path' : 'Chat saved to: $path';
   static String get noMessagesToExport => _isAr ? 'لا توجد رسائل للحفظ' : 'No messages to save';
+
+  // Phase 11: Benchmark, Checksum Verify, Camera, Expiry, Inspector, Blocklist, PDF Report
+  static String get lanSpeedTest => _isAr ? 'اختبار سرعة الشبكة' : 'LAN speed test';
+  static String get checksumVerifyTitle => _isAr ? 'التحقق من البصمة (SHA-256 / MD5)' : 'Checksum Verification (SHA-256 / MD5)';
+  static String get expectedHashHint => _isAr ? 'الصق البصمة المتوقعة للمقارنة...' : 'Paste expected hash to compare...';
+  static String get hashMatch => _isAr ? 'متطابق ✓' : 'Match ✓';
+  static String get hashMismatch => _isAr ? 'غير متطابق ✗' : 'Mismatch ✗';
+  static String get directCameraSnap => _isAr ? 'كاميرا مباشرة' : 'Camera snap';
+  static String get autoExpiry => _isAr ? 'مؤقت الحذف التلقائي' : 'Auto-expiry timer';
+  static String get expiryNone => _isAr ? 'بدون' : 'None';
+  static String get expiry1h => _isAr ? 'ساعة واحدة' : '1 hour';
+  static String get expiry24h => _isAr ? '24 ساعة' : '24 hours';
+  static String get expiry7d => _isAr ? '7 أيام' : '7 days';
+  static String get sessionInspector => _isAr ? 'فاحص الاتصالات النشطة' : 'Active session inspector';
+  static String get noActiveSessions => _isAr ? 'لا توجد جلسات نقل نشطة حالياً' : 'No active transfer sessions right now';
+  static String get blocklistPatterns => _isAr ? 'قائمة التجاهل (الامتدادات المحجوبة)' : 'Ignore patterns (blocklist)';
+  static String get blocklistHint => '.tmp, .part, Thumbs.db';
+  static String get exportPdfReport => _isAr ? 'تقرير النقل (PDF)' : 'Export report (PDF)';
+  static String reportExported(String path) => _isAr ? 'تم حفظ التقرير في: $path' : 'Report saved: $path';
+
+  // Phase 12: Wake-on-LAN, Perf Strip, vCard, Content Search, Bookmarks, Context Alias, Troubleshooter
+  static String get wakeDevice => _isAr ? 'إيقاظ الجهاز (WoL)' : 'Wake device (WoL)';
+  static String get wolSent => _isAr ? 'تم إرسال حزمة الإيقاظ (Magic Packet)' : 'Wake-on-LAN packet sent';
+  static String get wolInvalidMac => _isAr ? 'عنوان MAC غير صالح' : 'Invalid MAC address';
+  static String get performanceStrip => _isAr ? 'شريط الأداء أثناء النقل' : 'Show performance strip';
+  static String get shareVcard => _isAr ? 'مشاركة جهة اتصال (.vcf)' : 'Share contact (.vcf)';
+  static String get contactNameLabel => _isAr ? 'الاسم' : 'Full name';
+  static String get contactPhoneLabel => _isAr ? 'رقم الهاتف' : 'Phone number';
+  static String get contactEmailLabel => _isAr ? 'البريد الإلكتروني (اختياري)' : 'Email (optional)';
+  static String get searchChatHint => _isAr ? 'ابحث في الرسائل...' : 'Search messages...';
+  static String get savedLinks => _isAr ? 'مفضلة الروابط' : 'Saved links';
+  static String get noSavedLinks => _isAr ? 'لا توجد روابط محفوظة بعد' : 'No saved links yet';
+  static String get saveBookmark => _isAr ? 'حفظ الرابط' : 'Save bookmark';
+  static String get bookmarkSaved => _isAr ? 'تم حفظ الرابط في المفضلة' : 'Link saved to bookmarks';
+  static String get muteVideoDefault => _isAr ? 'كتم صوت الفيديو افتراضياً' : 'Mute video by default';
+  static String get retryFailedOnly => _isAr ? 'إعادة إرسال الفاشل فقط' : 'Retry failed only';
+  static String get sendCopiedImage => _isAr ? 'إرسال الصورة المنسوخة' : 'Send copied image';
+  static String get checkConnection => _isAr ? 'فحص الاتصال والشبكة' : 'Check connection';
+  static String get networkTroubleshooter => _isAr ? 'فاحص الشبكة والاتصال' : 'Network troubleshooter';
+
+  // Phase 13: Quiet Small Files, Target Folder Check, Gallery Grid, Invert Selection, Drafts, Call Pause, Favorites QR, Strict Filename, Pin Chat
+  static String get quietSmallFiles => _isAr ? 'كتم إشعارات الملفات الصغيرة (< 500 KB)' : 'Quiet small files (< 500 KB)';
+  static String get folderWritable => _isAr ? 'مجلد الحفظ جاهز وقابل للكتابة' : 'Save folder ready & writable';
+  static String get folderNotWritable => _isAr ? 'تعذر الكتابة في مجلد الحفظ' : 'Save folder not writable';
+  static String get galleryView => _isAr ? 'المعرض' : 'Gallery';
+  static String get listView => _isAr ? 'القائمة' : 'List';
+  static String get invertSelection => _isAr ? 'عكس التحديد' : 'Invert selection';
+  static String get autoPauseOnCall => _isAr ? 'إيقاف مؤقت أثناء المكالمات (Android)' : 'Auto-pause on phone call (Android)';
+  static String get favoritesQrTitle => _isAr ? 'تصدير المفضلة عبر QR' : 'Export favorites via QR';
+  static String get strictOriginalFilename => _isAr ? 'الحفاظ على حالة أحرف اسم الملف' : 'Strict original filename casing';
+  static String get pinChat => _isAr ? 'تثبيت المحادثة' : 'Pin chat';
+  static String get unpinChat => _isAr ? 'إلغاء التثبيت' : 'Unpin chat';
+  static String get maxPinnedChats => _isAr ? 'يمكن تثبيت 3 محادثات كحد أقصى' : 'Up to 3 chats can be pinned';
 }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/syntax_highlight_helper.dart';
 import 'package:path/path.dart' as p;
 
 const _textCodeExtensions = {
@@ -98,11 +99,13 @@ class TextCodeViewerDialog extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: SingleChildScrollView(
-                child: BidiAutoText(
-                  content,
-                  selectable: true,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                ),
+                child: const {'.txt', '.md', '.log'}.contains(p.extension(fileName).toLowerCase())
+                    ? BidiAutoText(
+                        content,
+                        selectable: true,
+                        style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                      )
+                    : SelectableText.rich(SyntaxHighlightHelper.buildSpan(content)),
               ),
             );
           },
