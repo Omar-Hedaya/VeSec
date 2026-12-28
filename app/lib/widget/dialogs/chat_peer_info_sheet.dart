@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:localsend_app/provider/avatar_provider.dart';
 import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/widget/vesec_avatar.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
+import 'package:refena_flutter/refena_flutter.dart';
 
 /// Deterministic accent color derived from a peer ID or alias.
 Color peerAvatarColor(String seed) {
@@ -102,7 +105,6 @@ class _ChatPeerInfoSheetState extends State<ChatPeerInfoSheet> {
   Widget build(BuildContext context) {
     final isOnline = widget.onlineDevice != null;
     final dev = widget.onlineDevice;
-    final avatarBg = peerAvatarColor(widget.peerId);
     final isTrusted = widget.persistence.isPeerAlwaysTrusted(widget.peerId);
     final isLocked = widget.persistence.isChatLocked(widget.peerId);
 
@@ -124,35 +126,46 @@ class _ChatPeerInfoSheetState extends State<ChatPeerInfoSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Avatar & Alias header
+              // Avatar & Alias header (supports drag-drop image override on desktop)
               Center(
-                child: Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 38,
-                      backgroundColor: avatarBg,
-                      child: Text(
-                        peerInitials(widget.peerAlias),
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white),
-                      ),
-                    ),
-                    Positioned(
-                      right: 2,
-                      bottom: 2,
-                      child: Container(
-                        width: 16,
-                        height: 16,
-                        decoration: BoxDecoration(
-                          color: isOnline ? Colors.green : Colors.grey,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 2.5),
-                        ),
-                      ),
-                    ),
-                  ],
+                child: VesecAvatarDropTarget(
+                  onImageDropped: (file) => context.ref.notifier(avatarProvider).setPeerAvatarFromFile(widget.peerId, file),
+                  child: VesecAvatar(
+                    peerId: widget.peerId,
+                    alias: widget.peerAlias,
+                    radius: 38,
+                    fontSize: 24,
+                    showOnlineDot: true,
+                    isOnline: isOnline,
+                    onTap: () async {
+                      await context.ref.notifier(avatarProvider).pickAndSetPeerAvatar(widget.peerId);
+                    },
+                  ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: () async {
+                      await context.ref.notifier(avatarProvider).pickAndSetPeerAvatar(widget.peerId);
+                    },
+                    icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                    label: Text(ModStrings.changeAvatar),
+                  ),
+                  if (context.watch(avatarProvider).avatarForPeer(widget.peerId) != null)
+                    TextButton.icon(
+                      onPressed: () async {
+                        await context.ref.notifier(avatarProvider).clearPeerAvatar(widget.peerId);
+                      },
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: Text(ModStrings.removeAvatar),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
               SelectableText(
                 widget.peerAlias,
                 textAlign: TextAlign.center,

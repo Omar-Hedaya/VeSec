@@ -8,6 +8,7 @@ import 'package:localsend_app/pages/home_page_controller.dart';
 import 'package:localsend_app/pages/receive_history_page.dart';
 import 'package:localsend_app/pages/web_share_page.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
+import 'package:localsend_app/provider/avatar_provider.dart';
 import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
@@ -23,6 +24,7 @@ import 'package:localsend_app/widget/dialogs/whats_new_dialog.dart';
 import 'package:localsend_app/widget/local_send_logo.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/rotating_widget.dart';
+import 'package:localsend_app/widget/vesec_avatar.dart';
 import 'package:localsend_app/widget/vesec_update_banner.dart';
 import 'package:localsend_isolates/util/sleep.dart';
 import 'package:refena_flutter/addons.dart';
@@ -155,6 +157,24 @@ class _ReceiveTabState extends State<ReceiveTab> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              Consumer(
+                                builder: (context, ref) {
+                                  final displayAlias = serverState?.alias ?? alias;
+                                  return VesecAvatarDropTarget(
+                                    onImageDropped: (file) => ref.notifier(avatarProvider).setSelfAvatarFromFile(file),
+                                    child: VesecAvatar(
+                                      isSelf: true,
+                                      alias: displayAlias,
+                                      radius: 28,
+                                      fontSize: 18,
+                                      onTap: () async {
+                                        await ref.notifier(avatarProvider).pickAndSetSelfAvatar();
+                                      },
+                                    ),
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 10),
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(

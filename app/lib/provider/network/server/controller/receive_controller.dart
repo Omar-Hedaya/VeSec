@@ -10,6 +10,7 @@ import 'package:localsend_app/pages/home_page.dart';
 import 'package:localsend_app/pages/progress_page.dart';
 import 'package:localsend_app/pages/receive_page.dart';
 import 'package:localsend_app/provider/app_arguments_provider.dart';
+import 'package:localsend_app/provider/avatar_provider.dart';
 import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
@@ -237,12 +238,19 @@ class ReceiveController {
     }
 
     final message = server.getState().session?.message;
-    final isChatMessage = message != null && message.startsWith(chatMessagePrefix);
-    final cleanMessage = isChatMessage ? message.substring(chatMessagePrefix.length) : message;
     final chatSession = server.getState().session;
     final chatPeerId = chatSession == null
         ? null
         : (senderFavorite?.fingerprint ?? (chatSession.sender.fingerprint.isNotEmpty ? chatSession.sender.fingerprint : chatSession.senderAlias));
+    if (message != null && message.startsWith(avatarMessagePrefix)) {
+      if (chatPeerId != null) {
+        final b64 = message.substring(avatarMessagePrefix.length);
+        unawaited(server.ref.notifier(avatarProvider).setPeerAvatarFromBase64(chatPeerId, b64));
+      }
+      return;
+    }
+    final isChatMessage = message != null && message.startsWith(chatMessagePrefix);
+    final cleanMessage = isChatMessage ? message.substring(chatMessagePrefix.length) : message;
     if (message != null && cleanMessage != null) {
       // Message already received
       await server.ref

@@ -37,6 +37,8 @@ import 'package:localsend_app/widget/local_send_logo.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/settings_mod_extras_section.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
+import 'package:localsend_app/widget/vesec_avatar.dart';
+import 'package:localsend_app/provider/avatar_provider.dart';
 import 'package:localsend_isolates/constants.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:refena_flutter/refena_flutter.dart';
@@ -65,6 +67,60 @@ class SettingsTab extends StatelessWidget {
               sectionKey: 'general',
               defaultExpanded: true,
               children: [
+                Consumer(
+                  builder: (context, ref) {
+                    final hasAvatar = ref.watch(avatarProvider).selfAvatar != null;
+                    final displayAlias = vm.settings.alias;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          VesecAvatarDropTarget(
+                            onImageDropped: (file) => ref.notifier(avatarProvider).setSelfAvatarFromFile(file),
+                            child: VesecAvatar(
+                              isSelf: true,
+                              alias: displayAlias,
+                              radius: 22,
+                              fontSize: 14,
+                              onTap: () async {
+                                await ref.notifier(avatarProvider).pickAndSetSelfAvatar();
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(ModStrings.profileAvatar, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                                Text(
+                                  ModStrings.subProfileAvatar,
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              await ref.notifier(avatarProvider).pickAndSetSelfAvatar();
+                            },
+                            child: Text(ModStrings.changeAvatar),
+                          ),
+                          if (hasAvatar)
+                            IconButton(
+                              tooltip: ModStrings.removeAvatar,
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              onPressed: () async {
+                                await ref.notifier(avatarProvider).clearSelfAvatar();
+                              },
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 _SettingsEntry(
                   label: t.settingsTab.general.brightness,
                   description: ModStrings.descBrightness,

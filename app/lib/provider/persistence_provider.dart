@@ -1461,6 +1461,22 @@ class PersistenceService {
     await _prefs.setString('ls_chat_pending_outbox_v1', json);
   }
 
+  String? getSelfAvatarBase64() => _prefs.getString('ls_self_avatar_b64_v1');
+
+  Future<void> setSelfAvatarBase64(String? b64) async {
+    if (b64 == null || b64.isEmpty) {
+      await _prefs.remove('ls_self_avatar_b64_v1');
+    } else {
+      await _prefs.setString('ls_self_avatar_b64_v1', b64);
+    }
+  }
+
+  String? getPeerAvatarsJson() => _prefs.getString('ls_peer_avatars_map_v1');
+
+  Future<void> setPeerAvatarsJson(String json) async {
+    await _prefs.setString('ls_peer_avatars_map_v1', json);
+  }
+
   Future<void> clear() async {
     await _prefs.clear();
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +34,7 @@ import 'package:localsend_app/widget/dialogs/chat_theme_sheet.dart';
 import 'package:localsend_app/widget/dialogs/immersive_image_viewer.dart';
 import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
+import 'package:localsend_app/widget/vesec_avatar.dart';
 import 'package:localsend_app/widget/waveform_audio_bubble.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/model/file_type.dart' as ls;
@@ -79,6 +81,68 @@ class _ChatTabState extends State<ChatTab> with Refena {
   final _composerController = TextEditingController();
   final _scrollController = ScrollController();
   final _flushingPeers = <String>{};
+  bool _dragHovering = false;
+
+  Future<void> _handleDroppedFiles(_ChatPeer peer, DropDoneDetails event) async {
+    if (mounted) setState(() => _dragHovering = false);
+    if (event.files.isEmpty) return;
+
+    final filesToSend = <CrossFile>[];
+    for (final dropped in event.files) {
+      final path = dropped.path;
+      if (path.isEmpty) continue;
+      if (await Directory(path).exists()) {
+        await for (final entity in Directory(path).list(recursive: true, followLinks: false)) {
+          if (entity is File) {
+            filesToSend.add(await CrossFileConverters.convertFile(entity));
+          }
+        }
+      } else if (await File(path).exists()) {
+        filesToSend.add(await CrossFileConverters.convertFile(File(path)));
+      }
+    }
+    if (filesToSend.isEmpty) return;
+
+    final target = peer.onlineDevice;
+    var limitHit = false;
+    final chatNotifier = ref.notifier(chatProvider);
+    for (final cf in filesToSend) {
+      if (target == null) {
+        final queued = await chatNotifier.queueMessage(
+          peerId: peer.id,
+          peerAlias: peer.alias,
+          text: '',
+          attachmentName: cf.name,
+          attachmentPath: cf.path,
+          attachmentSize: cf.size,
+        );
+        if (queued == null) {
+          limitHit = true;
+          break;
+        }
+      } else {
+        await chatNotifier.addMessage(
+          peerId: peer.id,
+          peerAlias: peer.alias,
+          isMe: true,
+          text: '',
+          attachmentName: cf.name,
+          attachmentPath: cf.path,
+          attachmentSize: cf.size,
+        );
+      }
+    }
+    _scrollToBottom();
+    if (mounted) {
+      final text = limitHit
+          ? ModStrings.outboxLimitReached
+          : (target == null ? ModStrings.msgQueuedWaitingPeer : ModStrings.dropSentToChat(filesToSend.length));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
+    }
+    if (target != null) {
+      await ref.notifier(sendProvider).startSession(target: target, files: filesToSend, background: false);
+    }
+  }
 
   void _onScrollChanged() {
     if (!_scrollController.hasClients) return;
@@ -889,29 +953,12 @@ class _ChatTabState extends State<ChatTab> with Refena {
               child: Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
-                  leading: Stack(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: peerAvatarColor(peer.id),
-                        child: Text(
-                          peerInitials(peer.alias),
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
-                        ),
-                      ),
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: Container(
-                          width: 11,
-                          height: 11,
-                          decoration: BoxDecoration(
-                            color: isOnline ? Colors.green : Colors.grey,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 1.5),
-                          ),
-                        ),
-                      ),
-                    ],
+                  leading: VesecAvatar(
+                    peerId: peer.id,
+                    alias: peer.alias,
+                    radius: 20,
+                    showOnlineDot: true,
+                    isOnline: isOnline,
                   ),
                   title: Row(
                     children: [
@@ -1016,591 +1063,657 @@ class _ChatTabState extends State<ChatTab> with Refena {
       return true;
     }).toList();
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Card(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    if (showBackButton)
-                      IconButton(
-                        icon: const BackButtonIcon(),
-                        onPressed: () {
-                          setState(() {
-                            _activePeerId = null;
-                            _activePeerAlias = null;
-                            _searchActive = false;
-                            _searchQuery = '';
-                            _searchController.clear();
-                            _messageFilter = 'all';
-                          });
-                        },
-                      )
-                    else
-                      const SizedBox(width: 12),
-                    Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () async {
-                          await ChatPeerInfoSheet.open(
-                            context,
-                            peerId: peer.id,
-                            peerAlias: peer.alias,
-                            onlineDevice: peer.onlineDevice,
-                            messages: messages,
-                            persistence: ref.read(persistenceProvider),
-                            onToggleTrust: () => unawaited(_toggleAlwaysTrust(peer)),
-                            onOpenAttachment: (msg) async {
-                              final type = _isImageAttachment(msg.attachmentName)
-                                  ? ls.FileType.image
-                                  : (_isVideoAttachment(msg.attachmentName) ? ls.FileType.video : ls.FileType.other);
-                              await _openChatAttachment(context, msg, fileType: type);
-                            },
-                            onExportTxt: () async {
-                              final savedPath = await ChatExportHelper.saveMessagesToFile(
-                                peerAlias: peer.alias,
-                                messages: messages,
-                              );
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(ModStrings.chatExported(savedPath))),
+    return DropTarget(
+      onDragEntered: (_) {
+        if (mounted) setState(() => _dragHovering = true);
+      },
+      onDragExited: (_) {
+        if (mounted) setState(() => _dragHovering = false);
+      },
+      onDragDone: (event) async => _handleDroppedFiles(peer, event),
+      child: Stack(
+        children: [
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Card(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          if (showBackButton)
+                            IconButton(
+                              icon: const BackButtonIcon(),
+                              onPressed: () {
+                                setState(() {
+                                  _activePeerId = null;
+                                  _activePeerAlias = null;
+                                  _searchActive = false;
+                                  _searchQuery = '';
+                                  _searchController.clear();
+                                  _messageFilter = 'all';
+                                });
+                              },
+                            )
+                          else
+                            const SizedBox(width: 12),
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () async {
+                                await ChatPeerInfoSheet.open(
+                                  context,
+                                  peerId: peer.id,
+                                  peerAlias: peer.alias,
+                                  onlineDevice: peer.onlineDevice,
+                                  messages: messages,
+                                  persistence: ref.read(persistenceProvider),
+                                  onToggleTrust: () => unawaited(_toggleAlwaysTrust(peer)),
+                                  onOpenAttachment: (msg) async {
+                                    final type = _isImageAttachment(msg.attachmentName)
+                                        ? ls.FileType.image
+                                        : (_isVideoAttachment(msg.attachmentName) ? ls.FileType.video : ls.FileType.other);
+                                    await _openChatAttachment(context, msg, fileType: type);
+                                  },
+                                  onExportTxt: () async {
+                                    final savedPath = await ChatExportHelper.saveMessagesToFile(
+                                      peerAlias: peer.alias,
+                                      messages: messages,
+                                    );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text(ModStrings.chatExported(savedPath))),
+                                      );
+                                    }
+                                  },
+                                  onExportHtml: () async {
+                                    final savedPath = await ChatHtmlExportHelper.exportToHtml(
+                                      peerAlias: peer.alias,
+                                      messages: messages,
+                                    );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text(ModStrings.chatHtmlExported(savedPath))),
+                                      );
+                                    }
+                                  },
+                                  onClearChat: () => _confirmClearChat(peer),
                                 );
-                              }
-                            },
-                            onExportHtml: () async {
-                              final savedPath = await ChatHtmlExportHelper.exportToHtml(
-                                peerAlias: peer.alias,
-                                messages: messages,
-                              );
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(ModStrings.chatHtmlExported(savedPath))),
-                                );
-                              }
-                            },
-                            onClearChat: () => _confirmClearChat(peer),
-                          );
-                          if (mounted) setState(() {});
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                          child: Row(
-                            children: [
-                              Stack(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 17,
-                                    backgroundColor: peerAvatarColor(peer.id),
-                                    child: Text(
-                                      peerInitials(peer.alias),
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    right: 0,
-                                    bottom: 0,
-                                    child: Container(
-                                      width: 9,
-                                      height: 9,
-                                      decoration: BoxDecoration(
-                                        color: isOnline ? Colors.green : Colors.grey,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: Theme.of(context).cardColor, width: 1.4),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                if (mounted) setState(() {});
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                                child: Row(
                                   children: [
-                                    Tooltip(
-                                      message: peer.alias,
-                                      child: Text(
-                                        peer.alias,
-                                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                                    VesecAvatar(
+                                      peerId: peer.id,
+                                      alias: peer.alias,
+                                      radius: 17,
+                                      fontSize: 12,
+                                      showOnlineDot: true,
+                                      isOnline: isOnline,
                                     ),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          isOnline ? ModStrings.onlineLabel : ModStrings.offlineLabel,
-                                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: isOnline ? Colors.green : Colors.grey),
-                                        ),
-                                        if (ref.notifier(chatProvider).pendingCountForPeer(peer.id) > 0) ...[
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                            decoration: BoxDecoration(
-                                              color: Colors.amber.withValues(alpha: 0.2),
-                                              borderRadius: BorderRadius.circular(8),
-                                              border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
-                                            ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Tooltip(
+                                            message: peer.alias,
                                             child: Text(
-                                              ModStrings.pendingOutboxCount(ref.notifier(chatProvider).pendingCountForPeer(peer.id)),
-                                              style: const TextStyle(color: Colors.amber, fontSize: 10, fontWeight: FontWeight.w700),
+                                              peer.alias,
+                                              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                isOnline ? ModStrings.onlineLabel : ModStrings.offlineLabel,
+                                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: isOnline ? Colors.green : Colors.grey),
+                                              ),
+                                              if (ref.notifier(chatProvider).pendingCountForPeer(peer.id) > 0) ...[
+                                                const SizedBox(width: 8),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.amber.withValues(alpha: 0.2),
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
+                                                  ),
+                                                  child: Text(
+                                                    ModStrings.pendingOutboxCount(ref.notifier(chatProvider).pendingCountForPeer(peer.id)),
+                                                    style: const TextStyle(color: Colors.amber, fontSize: 10, fontWeight: FontWeight.w700),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
                                         ],
-                                      ],
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: ModStrings.chatSearchTooltip,
-                      icon: Icon(_searchActive ? Icons.search_off : Icons.search),
-                      onPressed: () {
-                        setState(() {
-                          _searchActive = !_searchActive;
-                          if (!_searchActive) {
-                            _searchQuery = '';
-                            _searchController.clear();
-                          }
-                        });
-                      },
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: ModStrings.moreActions,
-                      icon: const Icon(Icons.more_vert),
-                      onSelected: (action) async {
-                        switch (action) {
-                          case 'theme':
-                            await ChatThemeSheet.open(context, ref.read(persistenceProvider));
-                          case 'trust':
-                            await _toggleAlwaysTrust(peer);
-                          case 'pin':
-                            await _toggleMiniChat();
-                          case 'stats':
-                            if (context.mounted) {
-                              await showDialog<void>(
-                                context: context,
-                                builder: (_) => AnimatedChatStatsCard(messages: messages, topPeer: peer.alias),
-                              );
-                            }
-                          case 'export_txt':
-                            final savedPath = await ChatExportHelper.saveMessagesToFile(
-                              peerAlias: peer.alias,
-                              messages: messages,
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(ModStrings.chatExported(savedPath))),
-                              );
-                            }
-                          case 'export_html':
-                            final savedPath = await ChatHtmlExportHelper.exportToHtml(
-                              peerAlias: peer.alias,
-                              messages: messages,
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(ModStrings.chatHtmlExported(savedPath))),
-                              );
-                            }
-                          case 'clear':
-                            await _confirmClearChat(peer);
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'theme',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.palette_outlined),
-                            title: Text(ModStrings.chatThemeTitle),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'trust',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              isAlwaysTrusted ? Icons.verified_user : Icons.shield_outlined,
-                              color: isAlwaysTrusted ? const Color(0xFF00E5FF) : null,
-                            ),
-                            title: Text(ModStrings.alwaysTrustDevice),
-                          ),
-                        ),
-                        if (Platform.isWindows)
-                          PopupMenuItem(
-                            value: 'pin',
-                            child: ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(_alwaysOnTop ? Icons.push_pin : Icons.push_pin_outlined),
-                              title: Text(ModStrings.miniChatToggle),
                             ),
                           ),
-                        PopupMenuItem(
-                          value: 'stats',
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.bar_chart_outlined),
-                            title: Text(ModStrings.chatStatsTitle),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'export_txt',
-                          enabled: messages.isNotEmpty,
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.save_alt),
-                            title: Text(ModStrings.exportChatToFile),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'export_html',
-                          enabled: messages.isNotEmpty,
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.html),
-                            title: Text(ModStrings.exportChatHtml),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'clear',
-                          enabled: messages.isNotEmpty,
-                          child: ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                            title: Text(ModStrings.clearChat, style: const TextStyle(color: Colors.redAccent)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                if (_searchActive)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                    child: TextField(
-                      controller: _searchController,
-                      autofocus: true,
-                      onChanged: (v) => setState(() => _searchQuery = v),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: ModStrings.chatSearchHint,
-                        prefixIcon: const Icon(Icons.search, size: 18),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.close, size: 18),
-                                onPressed: () => setState(() {
+                          IconButton(
+                            tooltip: ModStrings.chatSearchTooltip,
+                            icon: Icon(_searchActive ? Icons.search_off : Icons.search),
+                            onPressed: () {
+                              setState(() {
+                                _searchActive = !_searchActive;
+                                if (!_searchActive) {
                                   _searchQuery = '';
                                   _searchController.clear();
-                                }),
-                              )
-                            : null,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                                }
+                              });
+                            },
+                          ),
+                          PopupMenuButton<String>(
+                            tooltip: ModStrings.moreActions,
+                            icon: const Icon(Icons.more_vert),
+                            onSelected: (action) async {
+                              switch (action) {
+                                case 'theme':
+                                  await ChatThemeSheet.open(context, ref.read(persistenceProvider));
+                                case 'trust':
+                                  await _toggleAlwaysTrust(peer);
+                                case 'pin':
+                                  await _toggleMiniChat();
+                                case 'stats':
+                                  if (context.mounted) {
+                                    await showDialog<void>(
+                                      context: context,
+                                      builder: (_) => AnimatedChatStatsCard(messages: messages, topPeer: peer.alias),
+                                    );
+                                  }
+                                case 'export_txt':
+                                  final savedPath = await ChatExportHelper.saveMessagesToFile(
+                                    peerAlias: peer.alias,
+                                    messages: messages,
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(ModStrings.chatExported(savedPath))),
+                                    );
+                                  }
+                                case 'export_html':
+                                  final savedPath = await ChatHtmlExportHelper.exportToHtml(
+                                    peerAlias: peer.alias,
+                                    messages: messages,
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(ModStrings.chatHtmlExported(savedPath))),
+                                    );
+                                  }
+                                case 'clear':
+                                  await _confirmClearChat(peer);
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: 'theme',
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.palette_outlined),
+                                  title: Text(ModStrings.chatThemeTitle),
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'trust',
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    isAlwaysTrusted ? Icons.verified_user : Icons.shield_outlined,
+                                    color: isAlwaysTrusted ? const Color(0xFF00E5FF) : null,
+                                  ),
+                                  title: Text(ModStrings.alwaysTrustDevice),
+                                ),
+                              ),
+                              if (Platform.isWindows)
+                                PopupMenuItem(
+                                  value: 'pin',
+                                  child: ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: Icon(_alwaysOnTop ? Icons.push_pin : Icons.push_pin_outlined),
+                                    title: Text(ModStrings.miniChatToggle),
+                                  ),
+                                ),
+                              PopupMenuItem(
+                                value: 'stats',
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.bar_chart_outlined),
+                                  title: Text(ModStrings.chatStatsTitle),
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'export_txt',
+                                enabled: messages.isNotEmpty,
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.save_alt),
+                                  title: Text(ModStrings.exportChatToFile),
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'export_html',
+                                enabled: messages.isNotEmpty,
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.html),
+                                  title: Text(ModStrings.exportChatHtml),
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'clear',
+                                enabled: messages.isNotEmpty,
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                                  title: Text(ModStrings.clearChat, style: const TextStyle(color: Colors.redAccent)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 36,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
-              for (final f in [
-                (key: 'all', label: ModStrings.chatFilterAll),
-                (key: 'files', label: ModStrings.chatFilterFiles),
-                (key: 'links', label: ModStrings.chatFilterLinks),
-                (key: 'voice', label: ModStrings.chatFilterVoice),
-              ])
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: ChoiceChip(
-                    label: Text(f.label, style: const TextStyle(fontSize: 12)),
-                    selected: _messageFilter == f.key,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) => setState(() => _messageFilter = f.key),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 4),
-        LiveGroupPresenceBar(
-          members: [
-            (alias: peer.alias, online: isOnline),
-            for (final d in ref.watch(nearbyDevicesProvider).devices.values)
-              if (d.fingerprint != peer.id) (alias: d.alias, online: true),
-          ],
-        ),
-        Expanded(
-          child: ValueListenableBuilder<int>(
-            valueListenable: vesecChatAppearanceVersion,
-            builder: (context, _, _) {
-              final persistence = ref.read(persistenceProvider);
-              final bgStyle = persistence.getChatBackgroundStyle();
-              final bubbleStyle = persistence.getChatBubbleStyle();
-              final useGradientSent = persistence.isChatGradientSent();
-              final isCompact = persistence.getChatDensity() == 'compact';
-              final isDark = Theme.of(context).brightness == Brightness.dark;
-
-              final bubbleRadius = switch (bubbleStyle) {
-                'sharp' => BorderRadius.circular(4),
-                'glass' => BorderRadius.circular(14),
-                _ => BorderRadius.circular(18),
-              };
-              final bubbleMarginV = isCompact ? 2.0 : 5.0;
-              final bubblePadH = isCompact ? 9.0 : 13.0;
-              final bubblePadV = isCompact ? 5.0 : 9.0;
-              final listPadV = isCompact ? 4.0 : 10.0;
-
-              final listWidget = filteredMessages.isEmpty
-                  ? Center(
-                      child: Text(
-                        ModStrings.chatNoMatches,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.grey),
-                      ),
-                    )
-                  : ListView.builder(
-                      controller: _scrollController,
-                      padding: EdgeInsets.symmetric(horizontal: 14, vertical: listPadV),
-                      itemCount: filteredMessages.length,
-                      itemBuilder: (context, index) {
-                        final msg = filteredMessages[index];
-                        final parsedUri = Uri.tryParse(msg.text.trim());
-                        final isUrl = parsedUri != null && (parsedUri.scheme == 'http' || parsedUri.scheme == 'https') && parsedUri.host.isNotEmpty;
-                        final attachmentMetaStyle = Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11, color: Colors.grey);
-
-                        BoxDecoration bubbleDecoration;
-                        if (bubbleStyle == 'glass') {
-                          bubbleDecoration = BoxDecoration(
-                            color: msg.isMe
-                                ? colors.primary.withValues(alpha: isDark ? 0.22 : 0.16)
-                                : (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05)),
-                            borderRadius: bubbleRadius,
-                            border: Border.all(
-                              color: msg.isMe
-                                  ? colors.primary.withValues(alpha: 0.45)
-                                  : (isDark ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.10)),
-                            ),
-                          );
-                        } else if (msg.isMe && useGradientSent) {
-                          bubbleDecoration = BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: isDark
-                                  ? [colors.primary.withValues(alpha: 0.85), const Color(0xFF00B8D4).withValues(alpha: 0.70)]
-                                  : [colors.primaryContainer, colors.secondaryContainer],
-                            ),
-                            borderRadius: bubbleRadius,
-                          );
-                        } else {
-                          bubbleDecoration = BoxDecoration(
-                            color: msg.isMe ? colors.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
-                            borderRadius: bubbleRadius,
-                            border: isDark ? Border.all(color: Colors.white.withValues(alpha: 0.08)) : null,
-                          );
-                        }
-
-                        return Dismissible(
-                          key: ValueKey('swipe-msg-${msg.id}'),
-                          direction: DismissDirection.startToEnd,
-                          dismissThresholds: const {DismissDirection.startToEnd: 0.2},
-                          background: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.only(start: 16),
-                              child: Icon(Icons.reply, color: colors.primary),
+                      if (_searchActive)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                          child: TextField(
+                            controller: _searchController,
+                            autofocus: true,
+                            onChanged: (v) => setState(() => _searchQuery = v),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: ModStrings.chatSearchHint,
+                              prefixIcon: const Icon(Icons.search, size: 18),
+                              suffixIcon: _searchQuery.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.close, size: 18),
+                                      onPressed: () => setState(() {
+                                        _searchQuery = '';
+                                        _searchController.clear();
+                                      }),
+                                    )
+                                  : null,
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
-                          confirmDismiss: (_) async {
-                            ModHaptics.selection(ref);
-                            if (mounted) {
-                              setState(() => _replyingTo = msg);
-                            }
-                            return false;
-                          },
-                          child: Align(
-                            alignment: msg.isMe ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                if (!msg.isMe) ...[
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(end: 6, bottom: 6),
-                                    child: CircleAvatar(
-                                      radius: 13,
-                                      backgroundColor: peerAvatarColor(msg.peerId),
-                                      child: Text(
-                                        peerInitials(msg.peerAlias),
-                                        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700),
-                                      ),
-                                    ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  children: [
+                    for (final f in [
+                      (key: 'all', label: ModStrings.chatFilterAll),
+                      (key: 'files', label: ModStrings.chatFilterFiles),
+                      (key: 'links', label: ModStrings.chatFilterLinks),
+                      (key: 'voice', label: ModStrings.chatFilterVoice),
+                    ])
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: ChoiceChip(
+                          label: Text(f.label, style: const TextStyle(fontSize: 12)),
+                          selected: _messageFilter == f.key,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => setState(() => _messageFilter = f.key),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              LiveGroupPresenceBar(
+                members: [
+                  (alias: peer.alias, online: isOnline),
+                  for (final d in ref.watch(nearbyDevicesProvider).devices.values)
+                    if (d.fingerprint != peer.id) (alias: d.alias, online: true),
+                ],
+              ),
+              Expanded(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: vesecChatAppearanceVersion,
+                  builder: (context, _, _) {
+                    final persistence = ref.read(persistenceProvider);
+                    final bgStyle = persistence.getChatBackgroundStyle();
+                    final bubbleStyle = persistence.getChatBubbleStyle();
+                    final useGradientSent = persistence.isChatGradientSent();
+                    final isCompact = persistence.getChatDensity() == 'compact';
+                    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+                    final bubbleRadius = switch (bubbleStyle) {
+                      'sharp' => BorderRadius.circular(4),
+                      'glass' => BorderRadius.circular(14),
+                      _ => BorderRadius.circular(18),
+                    };
+                    final bubbleMarginV = isCompact ? 2.0 : 5.0;
+                    final bubblePadH = isCompact ? 9.0 : 13.0;
+                    final bubblePadV = isCompact ? 5.0 : 9.0;
+                    final listPadV = isCompact ? 4.0 : 10.0;
+
+                    final listWidget = filteredMessages.isEmpty
+                        ? Center(
+                            child: Text(
+                              ModStrings.chatNoMatches,
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.grey),
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: _scrollController,
+                            padding: EdgeInsets.symmetric(horizontal: 14, vertical: listPadV),
+                            itemCount: filteredMessages.length,
+                            itemBuilder: (context, index) {
+                              final msg = filteredMessages[index];
+                              final parsedUri = Uri.tryParse(msg.text.trim());
+                              final isUrl =
+                                  parsedUri != null && (parsedUri.scheme == 'http' || parsedUri.scheme == 'https') && parsedUri.host.isNotEmpty;
+                              final attachmentMetaStyle = Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11, color: Colors.grey);
+
+                              BoxDecoration bubbleDecoration;
+                              if (bubbleStyle == 'glass') {
+                                bubbleDecoration = BoxDecoration(
+                                  color: msg.isMe
+                                      ? colors.primary.withValues(alpha: isDark ? 0.22 : 0.16)
+                                      : (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05)),
+                                  borderRadius: bubbleRadius,
+                                  border: Border.all(
+                                    color: msg.isMe
+                                        ? colors.primary.withValues(alpha: 0.45)
+                                        : (isDark ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.10)),
                                   ),
-                                ],
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (msg.isMe ? 0.78 : 0.70)),
-                                  child: GestureDetector(
-                                    onDoubleTap: msg.isDeleted
-                                        ? null
-                                        : () async {
-                                            ModHaptics.selection(ref);
-                                            await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, '❤️');
-                                          },
-                                    onLongPress: msg.isDeleted ? null : () async => _showReactionPicker(peer, msg),
-                                    child: Container(
-                                      margin: EdgeInsets.symmetric(vertical: bubbleMarginV),
-                                      decoration: bubbleDecoration,
-                                      clipBehavior: Clip.antiAlias,
-                                      child: Material(
-                                        color: Colors.transparent,
-                                        child: InkWell(
-                                          borderRadius: bubbleRadius,
-                                          onTap: msg.isDeleted
+                                );
+                              } else if (msg.isMe && useGradientSent) {
+                                bubbleDecoration = BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: isDark
+                                        ? [colors.primary.withValues(alpha: 0.85), const Color(0xFF00B8D4).withValues(alpha: 0.70)]
+                                        : [colors.primaryContainer, colors.secondaryContainer],
+                                  ),
+                                  borderRadius: bubbleRadius,
+                                );
+                              } else {
+                                bubbleDecoration = BoxDecoration(
+                                  color: msg.isMe ? colors.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
+                                  borderRadius: bubbleRadius,
+                                  border: isDark ? Border.all(color: Colors.white.withValues(alpha: 0.08)) : null,
+                                );
+                              }
+
+                              return Dismissible(
+                                key: ValueKey('swipe-msg-${msg.id}'),
+                                direction: DismissDirection.startToEnd,
+                                dismissThresholds: const {DismissDirection.startToEnd: 0.2},
+                                background: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Padding(
+                                    padding: const EdgeInsetsDirectional.only(start: 16),
+                                    child: Icon(Icons.reply, color: colors.primary),
+                                  ),
+                                ),
+                                confirmDismiss: (_) async {
+                                  ModHaptics.selection(ref);
+                                  if (mounted) {
+                                    setState(() => _replyingTo = msg);
+                                  }
+                                  return false;
+                                },
+                                child: Align(
+                                  alignment: msg.isMe ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      if (!msg.isMe) ...[
+                                        Padding(
+                                          padding: const EdgeInsetsDirectional.only(end: 6, bottom: 6),
+                                          child: VesecAvatar(
+                                            peerId: msg.peerId,
+                                            alias: msg.peerAlias,
+                                            radius: 13,
+                                            fontSize: 9,
+                                          ),
+                                        ),
+                                      ],
+                                      ConstrainedBox(
+                                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (msg.isMe ? 0.78 : 0.70)),
+                                        child: GestureDetector(
+                                          onDoubleTap: msg.isDeleted
                                               ? null
                                               : () async {
-                                                  if (isUrl) {
-                                                    await UrlPreviewDialog.confirmAndOpen(context, msg.text.trim());
-                                                  } else if (msg.text.isNotEmpty) {
-                                                    await Clipboard.setData(ClipboardData(text: msg.text));
-                                                    ModHaptics.selection(ref);
-                                                    if (context.mounted) {
-                                                      ScaffoldMessenger.of(context).showSnackBar(
-                                                        SnackBar(content: Text(ModStrings.messageCopied), duration: const Duration(seconds: 1)),
-                                                      );
-                                                    }
-                                                  }
+                                                  ModHaptics.selection(ref);
+                                                  await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, '❤️');
                                                 },
-                                          child: Padding(
-                                            padding: EdgeInsets.symmetric(horizontal: bubblePadH, vertical: bubblePadV),
-                                            child: msg.isDeleted
-                                                ? Row(
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    children: [
-                                                      const Icon(Icons.block, size: 15, color: Colors.grey),
-                                                      const SizedBox(width: 6),
-                                                      Flexible(
-                                                        child: Text(
-                                                          ModStrings.messageDeletedPlaceholder,
-                                                          style: const TextStyle(color: Colors.grey, fontStyle: FontStyle.italic, fontSize: 13),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 8),
-                                                      Directionality(
-                                                        textDirection: TextDirection.ltr,
-                                                        child: Text(
-                                                          _formatTime(msg.timestampMs),
-                                                          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  )
-                                                : Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    children: [
-                                                      if (!msg.isMe)
-                                                        Padding(
-                                                          padding: const EdgeInsets.only(bottom: 2),
-                                                          child: Text(
-                                                            msg.peerAlias,
-                                                            maxLines: 1,
-                                                            overflow: TextOverflow.ellipsis,
-                                                            style: TextStyle(
-                                                              fontSize: 11,
-                                                              fontWeight: FontWeight.w700,
-                                                              color: peerAvatarColor(msg.peerId),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      if (msg.replyToText != null && msg.replyToText!.isNotEmpty)
-                                                        InkWell(
-                                                          borderRadius: BorderRadius.circular(8),
-                                                          onTap: msg.replyToId == null
-                                                              ? null
-                                                              : () {
-                                                                  final targetIdx = messages.indexWhere((m) => m.id == msg.replyToId);
-                                                                  _scrollToMessageIndex(targetIdx);
-                                                                },
-                                                          child: Container(
-                                                            margin: const EdgeInsets.only(bottom: 6),
-                                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                                                            decoration: BoxDecoration(
-                                                              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.4),
-                                                              borderRadius: BorderRadius.circular(8),
-                                                              border: BorderDirectional(
-                                                                start: BorderSide(color: colors.primary, width: 3),
-                                                              ),
-                                                            ),
-                                                            child: Directionality(
-                                                              textDirection: detectLineDirection(msg.replyToText!),
+                                          onLongPress: msg.isDeleted ? null : () async => _showReactionPicker(peer, msg),
+                                          child: Container(
+                                            margin: EdgeInsets.symmetric(vertical: bubbleMarginV),
+                                            decoration: bubbleDecoration,
+                                            clipBehavior: Clip.antiAlias,
+                                            child: Material(
+                                              color: Colors.transparent,
+                                              child: InkWell(
+                                                borderRadius: bubbleRadius,
+                                                onTap: msg.isDeleted
+                                                    ? null
+                                                    : () async {
+                                                        if (isUrl) {
+                                                          await UrlPreviewDialog.confirmAndOpen(context, msg.text.trim());
+                                                        } else if (msg.text.isNotEmpty) {
+                                                          await Clipboard.setData(ClipboardData(text: msg.text));
+                                                          ModHaptics.selection(ref);
+                                                          if (context.mounted) {
+                                                            ScaffoldMessenger.of(context).showSnackBar(
+                                                              SnackBar(content: Text(ModStrings.messageCopied), duration: const Duration(seconds: 1)),
+                                                            );
+                                                          }
+                                                        }
+                                                      },
+                                                child: Padding(
+                                                  padding: EdgeInsets.symmetric(horizontal: bubblePadH, vertical: bubblePadV),
+                                                  child: msg.isDeleted
+                                                      ? Row(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            const Icon(Icons.block, size: 15, color: Colors.grey),
+                                                            const SizedBox(width: 6),
+                                                            Flexible(
                                                               child: Text(
-                                                                msg.replyToText!,
-                                                                maxLines: 2,
-                                                                overflow: TextOverflow.ellipsis,
-                                                                style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
+                                                                ModStrings.messageDeletedPlaceholder,
+                                                                style: const TextStyle(color: Colors.grey, fontStyle: FontStyle.italic, fontSize: 13),
                                                               ),
                                                             ),
-                                                          ),
-                                                        ),
-                                                      if (msg.attachmentName != null)
-                                                        _isVoiceAttachment(msg.attachmentName)
-                                                            ? Padding(
-                                                                padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
-                                                                child: WaveformAudioBubble(
-                                                                  label: msg.attachmentName!,
-                                                                  filePath: msg.attachmentPath,
-                                                                  onPlay: msg.attachmentPath == null
-                                                                      ? null
-                                                                      : () async => _openChatAttachment(context, msg, fileType: ls.FileType.other),
+                                                            const SizedBox(width: 8),
+                                                            Directionality(
+                                                              textDirection: TextDirection.ltr,
+                                                              child: Text(
+                                                                _formatTime(msg.timestampMs),
+                                                                style: Theme.of(context).textTheme.bodySmall
+                                                                    ?.copyWith(fontSize: 10, color: Colors.grey),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        )
+                                                      : Column(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            if (!msg.isMe)
+                                                              Padding(
+                                                                padding: const EdgeInsets.only(bottom: 2),
+                                                                child: Text(
+                                                                  msg.peerAlias,
+                                                                  maxLines: 1,
+                                                                  overflow: TextOverflow.ellipsis,
+                                                                  style: TextStyle(
+                                                                    fontSize: 11,
+                                                                    fontWeight: FontWeight.w700,
+                                                                    color: peerAvatarColor(msg.peerId),
+                                                                  ),
                                                                 ),
-                                                              )
-                                                            : (_isImageAttachment(msg.attachmentName) &&
-                                                                  _isAttachmentExistsCached(msg.attachmentPath))
-                                                            ? InkWell(
-                                                                borderRadius: BorderRadius.circular(10),
-                                                                onTap: () async => _openChatAttachment(context, msg, fileType: ls.FileType.image),
-                                                                child: Padding(
-                                                                  padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
-                                                                  child: Column(
-                                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                                    mainAxisSize: MainAxisSize.min,
-                                                                    children: [
-                                                                      ClipRRect(
-                                                                        borderRadius: BorderRadius.circular(10),
-                                                                        child: ConstrainedBox(
-                                                                          constraints: const BoxConstraints(maxHeight: 220, maxWidth: 260),
-                                                                          child: Image.file(
-                                                                            File(msg.attachmentPath!),
-                                                                            fit: BoxFit.cover,
-                                                                            cacheWidth: 520,
-                                                                            errorBuilder: (_, _, _) => Row(
-                                                                              mainAxisSize: MainAxisSize.min,
-                                                                              children: [
-                                                                                const Icon(Icons.broken_image_outlined, size: 16),
-                                                                                const SizedBox(width: 6),
-                                                                                Flexible(
-                                                                                  child: Directionality(
+                                                              ),
+                                                            if (msg.replyToText != null && msg.replyToText!.isNotEmpty)
+                                                              InkWell(
+                                                                borderRadius: BorderRadius.circular(8),
+                                                                onTap: msg.replyToId == null
+                                                                    ? null
+                                                                    : () {
+                                                                        final targetIdx = messages.indexWhere((m) => m.id == msg.replyToId);
+                                                                        _scrollToMessageIndex(targetIdx);
+                                                                      },
+                                                                child: Container(
+                                                                  margin: const EdgeInsets.only(bottom: 6),
+                                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                                                  decoration: BoxDecoration(
+                                                                    color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.4),
+                                                                    borderRadius: BorderRadius.circular(8),
+                                                                    border: BorderDirectional(
+                                                                      start: BorderSide(color: colors.primary, width: 3),
+                                                                    ),
+                                                                  ),
+                                                                  child: Directionality(
+                                                                    textDirection: detectLineDirection(msg.replyToText!),
+                                                                    child: Text(
+                                                                      msg.replyToText!,
+                                                                      maxLines: 2,
+                                                                      overflow: TextOverflow.ellipsis,
+                                                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            if (msg.attachmentName != null)
+                                                              _isVoiceAttachment(msg.attachmentName)
+                                                                  ? Padding(
+                                                                      padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                                                      child: WaveformAudioBubble(
+                                                                        label: msg.attachmentName!,
+                                                                        filePath: msg.attachmentPath,
+                                                                        onPlay: msg.attachmentPath == null
+                                                                            ? null
+                                                                            : () async =>
+                                                                                  _openChatAttachment(context, msg, fileType: ls.FileType.other),
+                                                                      ),
+                                                                    )
+                                                                  : (_isImageAttachment(msg.attachmentName) &&
+                                                                        _isAttachmentExistsCached(msg.attachmentPath))
+                                                                  ? InkWell(
+                                                                      borderRadius: BorderRadius.circular(10),
+                                                                      onTap: () async =>
+                                                                          _openChatAttachment(context, msg, fileType: ls.FileType.image),
+                                                                      child: Padding(
+                                                                        padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                                                        child: Column(
+                                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                                          mainAxisSize: MainAxisSize.min,
+                                                                          children: [
+                                                                            ClipRRect(
+                                                                              borderRadius: BorderRadius.circular(10),
+                                                                              child: ConstrainedBox(
+                                                                                constraints: const BoxConstraints(maxHeight: 220, maxWidth: 260),
+                                                                                child: Image.file(
+                                                                                  File(msg.attachmentPath!),
+                                                                                  fit: BoxFit.cover,
+                                                                                  cacheWidth: 520,
+                                                                                  errorBuilder: (_, _, _) => Row(
+                                                                                    mainAxisSize: MainAxisSize.min,
+                                                                                    children: [
+                                                                                      const Icon(Icons.broken_image_outlined, size: 16),
+                                                                                      const SizedBox(width: 6),
+                                                                                      Flexible(
+                                                                                        child: Directionality(
+                                                                                          textDirection: TextDirection.ltr,
+                                                                                          child: Text(
+                                                                                            msg.attachmentName!,
+                                                                                            maxLines: 1,
+                                                                                            overflow: TextOverflow.ellipsis,
+                                                                                            style: const TextStyle(
+                                                                                              fontWeight: FontWeight.w600,
+                                                                                              fontSize: 13,
+                                                                                            ),
+                                                                                          ),
+                                                                                        ),
+                                                                                      ),
+                                                                                    ],
+                                                                                  ),
+                                                                                ),
+                                                                              ),
+                                                                            ),
+                                                                            const SizedBox(height: 4),
+                                                                            Directionality(
+                                                                              textDirection: TextDirection.ltr,
+                                                                              child: Text(
+                                                                                msg.attachmentSize != null
+                                                                                    ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
+                                                                                    : msg.attachmentName!,
+                                                                                maxLines: 1,
+                                                                                overflow: TextOverflow.ellipsis,
+                                                                                style: attachmentMetaStyle,
+                                                                              ),
+                                                                            ),
+                                                                          ],
+                                                                        ),
+                                                                      ),
+                                                                    )
+                                                                  : (_isDocumentAttachment(msg.attachmentName) ||
+                                                                        _isVideoAttachment(msg.attachmentName))
+                                                                  ? InkWell(
+                                                                      borderRadius: BorderRadius.circular(10),
+                                                                      onTap: msg.attachmentPath == null
+                                                                          ? null
+                                                                          : () async {
+                                                                              final isVideo = _isVideoAttachment(msg.attachmentName);
+                                                                              final type = isVideo ? ls.FileType.video : ls.FileType.other;
+                                                                              await _openChatAttachment(context, msg, fileType: type);
+                                                                            },
+                                                                      child: Container(
+                                                                        margin: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                                                        decoration: BoxDecoration(
+                                                                          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.45),
+                                                                          borderRadius: BorderRadius.circular(10),
+                                                                          border: Border.all(
+                                                                            color: Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                                                                          ),
+                                                                        ),
+                                                                        child: Row(
+                                                                          mainAxisSize: MainAxisSize.min,
+                                                                          children: [
+                                                                            Icon(
+                                                                              _isVideoAttachment(msg.attachmentName)
+                                                                                  ? Icons.play_circle_outline
+                                                                                  : _documentIcon(msg.attachmentName!),
+                                                                              size: 24,
+                                                                              color: colors.primary,
+                                                                            ),
+                                                                            const SizedBox(width: 8),
+                                                                            Flexible(
+                                                                              child: Column(
+                                                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                                                mainAxisSize: MainAxisSize.min,
+                                                                                children: [
+                                                                                  Directionality(
                                                                                     textDirection: TextDirection.ltr,
                                                                                     child: Text(
                                                                                       msg.attachmentName!,
@@ -1612,423 +1725,387 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                                       ),
                                                                                     ),
                                                                                   ),
-                                                                                ),
-                                                                              ],
-                                                                            ),
-                                                                          ),
-                                                                        ),
-                                                                      ),
-                                                                      const SizedBox(height: 4),
-                                                                      Directionality(
-                                                                        textDirection: TextDirection.ltr,
-                                                                        child: Text(
-                                                                          msg.attachmentSize != null
-                                                                              ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
-                                                                              : msg.attachmentName!,
-                                                                          maxLines: 1,
-                                                                          overflow: TextOverflow.ellipsis,
-                                                                          style: attachmentMetaStyle,
-                                                                        ),
-                                                                      ),
-                                                                    ],
-                                                                  ),
-                                                                ),
-                                                              )
-                                                            : (_isDocumentAttachment(msg.attachmentName) || _isVideoAttachment(msg.attachmentName))
-                                                            ? InkWell(
-                                                                borderRadius: BorderRadius.circular(10),
-                                                                onTap: msg.attachmentPath == null
-                                                                    ? null
-                                                                    : () async {
-                                                                        final isVideo = _isVideoAttachment(msg.attachmentName);
-                                                                        final type = isVideo ? ls.FileType.video : ls.FileType.other;
-                                                                        await _openChatAttachment(context, msg, fileType: type);
-                                                                      },
-                                                                child: Container(
-                                                                  margin: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
-                                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                                                  decoration: BoxDecoration(
-                                                                    color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.45),
-                                                                    borderRadius: BorderRadius.circular(10),
-                                                                    border: Border.all(
-                                                                      color: Theme.of(context).dividerColor.withValues(alpha: 0.25),
-                                                                    ),
-                                                                  ),
-                                                                  child: Row(
-                                                                    mainAxisSize: MainAxisSize.min,
-                                                                    children: [
-                                                                      Icon(
-                                                                        _isVideoAttachment(msg.attachmentName)
-                                                                            ? Icons.play_circle_outline
-                                                                            : _documentIcon(msg.attachmentName!),
-                                                                        size: 24,
-                                                                        color: colors.primary,
-                                                                      ),
-                                                                      const SizedBox(width: 8),
-                                                                      Flexible(
-                                                                        child: Column(
-                                                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                                                          mainAxisSize: MainAxisSize.min,
-                                                                          children: [
-                                                                            Directionality(
-                                                                              textDirection: TextDirection.ltr,
-                                                                              child: Text(
-                                                                                msg.attachmentName!,
-                                                                                maxLines: 1,
-                                                                                overflow: TextOverflow.ellipsis,
-                                                                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                                                  if (msg.attachmentSize != null)
+                                                                                    Directionality(
+                                                                                      textDirection: TextDirection.ltr,
+                                                                                      child: Text(
+                                                                                        msg.attachmentSize!.asReadableFileSize,
+                                                                                        maxLines: 1,
+                                                                                        overflow: TextOverflow.ellipsis,
+                                                                                        style: attachmentMetaStyle,
+                                                                                      ),
+                                                                                    ),
+                                                                                ],
                                                                               ),
                                                                             ),
-                                                                            if (msg.attachmentSize != null)
-                                                                              Directionality(
-                                                                                textDirection: TextDirection.ltr,
-                                                                                child: Text(
-                                                                                  msg.attachmentSize!.asReadableFileSize,
-                                                                                  maxLines: 1,
-                                                                                  overflow: TextOverflow.ellipsis,
-                                                                                  style: attachmentMetaStyle,
-                                                                                ),
-                                                                              ),
+                                                                            if (msg.attachmentPath != null) ...[
+                                                                              const SizedBox(width: 6),
+                                                                              const Icon(Icons.open_in_new, size: 16),
+                                                                            ],
                                                                           ],
                                                                         ),
                                                                       ),
-                                                                      if (msg.attachmentPath != null) ...[
-                                                                        const SizedBox(width: 6),
-                                                                        const Icon(Icons.open_in_new, size: 16),
-                                                                      ],
-                                                                    ],
-                                                                  ),
-                                                                ),
-                                                              )
-                                                            : InkWell(
-                                                                onTap: msg.attachmentPath == null
-                                                                    ? null
-                                                                    : () async => _openChatAttachment(context, msg, fileType: ls.FileType.other),
-                                                                child: Padding(
-                                                                  padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
-                                                                  child: Row(
-                                                                    mainAxisSize: MainAxisSize.min,
-                                                                    children: [
-                                                                      const Icon(Icons.attach_file, size: 16),
-                                                                      const SizedBox(width: 6),
-                                                                      Flexible(
-                                                                        child: Directionality(
-                                                                          textDirection: TextDirection.ltr,
-                                                                          child: Text(
-                                                                            msg.attachmentSize != null
-                                                                                ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
-                                                                                : msg.attachmentName!,
-                                                                            maxLines: 1,
-                                                                            overflow: TextOverflow.ellipsis,
-                                                                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                                                          ),
+                                                                    )
+                                                                  : InkWell(
+                                                                      onTap: msg.attachmentPath == null
+                                                                          ? null
+                                                                          : () async =>
+                                                                                _openChatAttachment(context, msg, fileType: ls.FileType.other),
+                                                                      child: Padding(
+                                                                        padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                                                        child: Row(
+                                                                          mainAxisSize: MainAxisSize.min,
+                                                                          children: [
+                                                                            const Icon(Icons.attach_file, size: 16),
+                                                                            const SizedBox(width: 6),
+                                                                            Flexible(
+                                                                              child: Directionality(
+                                                                                textDirection: TextDirection.ltr,
+                                                                                child: Text(
+                                                                                  msg.attachmentSize != null
+                                                                                      ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
+                                                                                      : msg.attachmentName!,
+                                                                                  maxLines: 1,
+                                                                                  overflow: TextOverflow.ellipsis,
+                                                                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                                                ),
+                                                                              ),
+                                                                            ),
+                                                                          ],
                                                                         ),
                                                                       ),
-                                                                    ],
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                      if (msg.text.isNotEmpty)
-                                                        Directionality(
-                                                          textDirection: isUrl ? TextDirection.ltr : detectLineDirection(msg.text),
-                                                          child: msg.isSpoiler
-                                                              ? SpoilerBlurText(
-                                                                  child: LightweightMarkdownText(
-                                                                    msg.text,
-                                                                    style: TextStyle(
-                                                                      decoration: isUrl ? TextDecoration.underline : null,
-                                                                      color: isUrl ? colors.primary : null,
                                                                     ),
-                                                                  ),
-                                                                )
-                                                              : LightweightMarkdownText(
-                                                                  msg.text,
-                                                                  style: TextStyle(
-                                                                    decoration: isUrl ? TextDecoration.underline : null,
-                                                                    color: isUrl ? colors.primary : null,
-                                                                  ),
-                                                                ),
-                                                        ),
-                                                      if (msg.reactions.isNotEmpty)
-                                                        EmojiReactionPills(
-                                                          reactions: msg.reactions,
-                                                          onTapEmoji: (emoji) async {
-                                                            await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji);
-                                                          },
-                                                        ),
-                                                      const SizedBox(height: 3),
-                                                      Directionality(
-                                                        textDirection: TextDirection.ltr,
-                                                        child: Row(
-                                                          mainAxisSize: MainAxisSize.min,
-                                                          children: [
-                                                            if (msg.isEdited) ...[
-                                                              Text(
-                                                                ModStrings.editedLabel,
-                                                                style: attachmentMetaStyle?.copyWith(fontSize: 10, fontStyle: FontStyle.italic),
+                                                            if (msg.text.isNotEmpty)
+                                                              Directionality(
+                                                                textDirection: isUrl ? TextDirection.ltr : detectLineDirection(msg.text),
+                                                                child: msg.isSpoiler
+                                                                    ? SpoilerBlurText(
+                                                                        child: LightweightMarkdownText(
+                                                                          msg.text,
+                                                                          style: TextStyle(
+                                                                            decoration: isUrl ? TextDecoration.underline : null,
+                                                                            color: isUrl ? colors.primary : null,
+                                                                          ),
+                                                                        ),
+                                                                      )
+                                                                    : LightweightMarkdownText(
+                                                                        msg.text,
+                                                                        style: TextStyle(
+                                                                          decoration: isUrl ? TextDecoration.underline : null,
+                                                                          color: isUrl ? colors.primary : null,
+                                                                        ),
+                                                                      ),
                                                               ),
-                                                              const SizedBox(width: 4),
-                                                            ],
-                                                            Text(
-                                                              _formatTime(msg.timestampMs),
-                                                              style: attachmentMetaStyle?.copyWith(fontSize: 10),
+                                                            if (msg.reactions.isNotEmpty)
+                                                              EmojiReactionPills(
+                                                                reactions: msg.reactions,
+                                                                onTapEmoji: (emoji) async {
+                                                                  await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji);
+                                                                },
+                                                              ),
+                                                            const SizedBox(height: 3),
+                                                            Directionality(
+                                                              textDirection: TextDirection.ltr,
+                                                              child: Row(
+                                                                mainAxisSize: MainAxisSize.min,
+                                                                children: [
+                                                                  if (msg.isEdited) ...[
+                                                                    Text(
+                                                                      ModStrings.editedLabel,
+                                                                      style: attachmentMetaStyle?.copyWith(fontSize: 10, fontStyle: FontStyle.italic),
+                                                                    ),
+                                                                    const SizedBox(width: 4),
+                                                                  ],
+                                                                  Text(
+                                                                    _formatTime(msg.timestampMs),
+                                                                    style: attachmentMetaStyle?.copyWith(fontSize: 10),
+                                                                  ),
+                                                                  if (msg.isMe) ...[
+                                                                    const SizedBox(width: 4),
+                                                                    if (msg.deliveryStatus == 'failed') ...[
+                                                                      const Icon(Icons.error_outline, size: 12, color: Colors.redAccent),
+                                                                      const SizedBox(width: 2),
+                                                                      Text(
+                                                                        ModStrings.sendFailedBadge,
+                                                                        style: const TextStyle(color: Colors.redAccent, fontSize: 10),
+                                                                      ),
+                                                                    ] else if (msg.deliveryStatus == 'queued' || msg.deliveryStatus == 'sending') ...[
+                                                                      const Icon(Icons.schedule, size: 12, color: Colors.amber),
+                                                                      const SizedBox(width: 2),
+                                                                      Text(
+                                                                        ModStrings.queuedBadge,
+                                                                        style: const TextStyle(color: Colors.amber, fontSize: 10),
+                                                                      ),
+                                                                    ] else if (isOnline)
+                                                                      MessageStatusTicks(isDelivered: true, isRead: true)
+                                                                    else
+                                                                      const OfflineQueueIndicator(),
+                                                                  ],
+                                                                ],
+                                                              ),
                                                             ),
-                                                            if (msg.isMe) ...[
-                                                              const SizedBox(width: 4),
-                                                              if (msg.deliveryStatus == 'failed') ...[
-                                                                const Icon(Icons.error_outline, size: 12, color: Colors.redAccent),
-                                                                const SizedBox(width: 2),
-                                                                Text(
-                                                                  ModStrings.sendFailedBadge,
-                                                                  style: const TextStyle(color: Colors.redAccent, fontSize: 10),
-                                                                ),
-                                                              ] else if (msg.deliveryStatus == 'queued' || msg.deliveryStatus == 'sending') ...[
-                                                                const Icon(Icons.schedule, size: 12, color: Colors.amber),
-                                                                const SizedBox(width: 2),
-                                                                Text(
-                                                                  ModStrings.queuedBadge,
-                                                                  style: const TextStyle(color: Colors.amber, fontSize: 10),
-                                                                ),
-                                                              ] else if (isOnline)
-                                                                MessageStatusTicks(isDelivered: true, isRead: true)
-                                                              else
-                                                                const OfflineQueueIndicator(),
-                                                            ],
                                                           ],
                                                         ),
-                                                      ),
-                                                    ],
-                                                  ),
+                                                ),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    );
+                              );
+                            },
+                          );
 
-              Widget bgWidget;
-              if (bgStyle == 'dotted' || bgStyle == 'lines' || bgStyle == 'doodle') {
-                bgWidget = CustomPaint(
-                  painter: ChatWallpaperPainter(style: bgStyle, isDark: isDark),
-                  child: listWidget,
-                );
-              } else if (bgStyle == 'gradient') {
-                bgWidget = DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: isDark
-                          ? const [Color(0xFF000000), Color(0xFF041C24), Color(0xFF000000)]
-                          : [colors.surface, colors.primaryContainer.withValues(alpha: 0.25), colors.surface],
-                    ),
-                  ),
-                  child: listWidget,
-                );
-              } else {
-                bgWidget = listWidget;
-              }
-
-              return Stack(
-                children: [
-                  Positioned.fill(child: bgWidget),
-                  if (_showJumpToLatest)
-                    PositionedDirectional(
-                      end: 14,
-                      bottom: 12,
-                      child: FloatingActionButton.small(
-                        heroTag: 'chat_jump_latest',
-                        tooltip: ModStrings.jumpToLatest,
-                        onPressed: _scrollToBottom,
-                        child: const Icon(Icons.keyboard_arrow_down),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        if (_replyingTo != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
-                borderRadius: BorderRadius.circular(12),
-                border: BorderDirectional(
-                  start: BorderSide(color: colors.primary, width: 3),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.reply, size: 16, color: colors.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          ModStrings.chatReplyTo,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
+                    Widget bgWidget;
+                    if (bgStyle == 'dotted' || bgStyle == 'lines' || bgStyle == 'doodle') {
+                      bgWidget = CustomPaint(
+                        painter: ChatWallpaperPainter(style: bgStyle, isDark: isDark),
+                        child: listWidget,
+                      );
+                    } else if (bgStyle == 'gradient') {
+                      bgWidget = DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: isDark
+                                ? const [Color(0xFF000000), Color(0xFF041C24), Color(0xFF000000)]
+                                : [colors.surface, colors.primaryContainer.withValues(alpha: 0.25), colors.surface],
                           ),
                         ),
-                        Directionality(
-                          textDirection: detectLineDirection(
-                            _replyingTo!.text.isNotEmpty ? _replyingTo!.text : (_replyingTo!.attachmentName ?? ''),
+                        child: listWidget,
+                      );
+                    } else {
+                      bgWidget = listWidget;
+                    }
+
+                    return Stack(
+                      children: [
+                        Positioned.fill(child: bgWidget),
+                        if (_showJumpToLatest)
+                          PositionedDirectional(
+                            end: 14,
+                            bottom: 12,
+                            child: FloatingActionButton.small(
+                              heroTag: 'chat_jump_latest',
+                              tooltip: ModStrings.jumpToLatest,
+                              onPressed: _scrollToBottom,
+                              child: const Icon(Icons.keyboard_arrow_down),
+                            ),
                           ),
-                          child: Text(
-                            _replyingTo!.text.isNotEmpty ? _replyingTo!.text : (_replyingTo!.attachmentName ?? ''),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
+                      ],
+                    );
+                  },
+                ),
+              ),
+              if (_replyingTo != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(12),
+                      border: BorderDirectional(
+                        start: BorderSide(color: colors.primary, width: 3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.reply, size: 16, color: colors.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                ModStrings.chatReplyTo,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              Directionality(
+                                textDirection: detectLineDirection(
+                                  _replyingTo!.text.isNotEmpty ? _replyingTo!.text : (_replyingTo!.attachmentName ?? ''),
+                                ),
+                                child: Text(
+                                  _replyingTo!.text.isNotEmpty ? _replyingTo!.text : (_replyingTo!.attachmentName ?? ''),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
                           ),
+                        ),
+                        IconButton(
+                          tooltip: ModStrings.chatReplyCancel,
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () {
+                            if (mounted) {
+                              setState(() => _replyingTo = null);
+                            }
+                          },
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: ModStrings.chatReplyCancel,
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: () {
-                      if (mounted) {
-                        setState(() => _replyingTo = null);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (_clipboardSuggestion != null)
-          ClipboardSuggestionChip(
-            preview: _clipboardSuggestion!,
-            onSend: () async {
-              final text = _clipboardSuggestion!;
-              setState(() => _clipboardSuggestion = null);
-              _composerController.text = text;
-              await _sendTextMessage(peer);
-            },
-            onDismiss: () => setState(() => _clipboardSuggestion = null),
-          ),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _composerController,
-          builder: (_, value, _) {
-            if (value.text.trim().isEmpty) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: const TypingIndicatorDots(),
-              ),
-            );
-          },
-        ),
-        if (_isRecording)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.fiber_manual_record, color: Colors.redAccent, size: 14),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      ModStrings.recordingVoiceNote,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+              if (_clipboardSuggestion != null)
+                ClipboardSuggestionChip(
+                  preview: _clipboardSuggestion!,
+                  onSend: () async {
+                    final text = _clipboardSuggestion!;
+                    setState(() => _clipboardSuggestion = null);
+                    _composerController.text = text;
+                    await _sendTextMessage(peer);
+                  },
+                  onDismiss: () => setState(() => _clipboardSuggestion = null),
+                ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _composerController,
+                builder: (_, value, _) {
+                  if (value.text.trim().isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: const TypingIndicatorDots(),
                     ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _cancelVoiceNote,
-                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                    icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
-                    label: Text(ModStrings.cancelRecording, style: const TextStyle(color: Colors.redAccent)),
-                  ),
-                ],
+                  );
+                },
               ),
-            ),
-          ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: ModStrings.attachFile,
-                  icon: const Icon(Icons.attach_file),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async => _sendAttachment(peer),
-                ),
-                IconButton(
-                  tooltip: ModStrings.createPoll,
-                  icon: const Icon(Icons.poll_outlined),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async {
-                    final pollText = await ChatPollDialog.open(context);
-                    if (pollText == null || !mounted) return;
-                    _composerController.text = pollText;
-                    await _sendTextMessage(peer);
-                  },
-                ),
-                IconButton(
-                  tooltip: ModStrings.createChecklist,
-                  icon: const Icon(Icons.checklist_outlined),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async {
-                    final listText = await ChatChecklistDialog.open(context);
-                    if (listText == null || !mounted) return;
-                    _composerController.text = listText;
-                    await _sendTextMessage(peer);
-                  },
-                ),
-                IconButton(
-                  tooltip: _isRecording ? ModStrings.stopRecording : ModStrings.recordVoiceNote,
-                  icon: Icon(_isRecording ? Icons.stop_circle : Icons.mic_none, color: _isRecording ? Colors.red : null),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async => _toggleVoiceNote(peer),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _composerController,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) async => _sendTextMessage(peer),
-                    decoration: InputDecoration(
-                      hintText: ModStrings.typeMessageHint,
+              if (_isRecording)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.fiber_manual_record, color: Colors.redAccent, size: 14),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            ModStrings.recordingVoiceNote,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600, fontSize: 13),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _cancelVoiceNote,
+                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                          icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
+                          label: Text(ModStrings.cancelRecording, style: const TextStyle(color: Colors.redAccent)),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                IconButton.filled(
-                  icon: const Icon(Icons.send),
-                  onPressed: () async => _sendTextMessage(peer),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: ModStrings.attachFile,
+                        icon: const Icon(Icons.attach_file),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async => _sendAttachment(peer),
+                      ),
+                      IconButton(
+                        tooltip: ModStrings.createPoll,
+                        icon: const Icon(Icons.poll_outlined),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async {
+                          final pollText = await ChatPollDialog.open(context);
+                          if (pollText == null || !mounted) return;
+                          _composerController.text = pollText;
+                          await _sendTextMessage(peer);
+                        },
+                      ),
+                      IconButton(
+                        tooltip: ModStrings.createChecklist,
+                        icon: const Icon(Icons.checklist_outlined),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async {
+                          final listText = await ChatChecklistDialog.open(context);
+                          if (listText == null || !mounted) return;
+                          _composerController.text = listText;
+                          await _sendTextMessage(peer);
+                        },
+                      ),
+                      IconButton(
+                        tooltip: _isRecording ? ModStrings.stopRecording : ModStrings.recordVoiceNote,
+                        icon: Icon(_isRecording ? Icons.stop_circle : Icons.mic_none, color: _isRecording ? Colors.red : null),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async => _toggleVoiceNote(peer),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _composerController,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) async => _sendTextMessage(peer),
+                          decoration: InputDecoration(
+                            hintText: ModStrings.typeMessageHint,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filled(
+                        icon: const Icon(Icons.send),
+                        onPressed: () async => _sendTextMessage(peer),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-      ],
+          if (_dragHovering)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Container(
+                  margin: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: colors.primary, width: 2),
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.cloud_upload_outlined, size: 46, color: colors.primary),
+                        const SizedBox(height: 10),
+                        Text(
+                          ModStrings.dropFilesInChatHint,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: colors.primary, fontSize: 15, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

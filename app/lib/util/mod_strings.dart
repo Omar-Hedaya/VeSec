@@ -802,4 +802,15 @@ class ModStrings {
       ? 'تم بلوغ حد قائمة الانتظار (100 عنصر أو 250 ميجابايت) — احذف أو أرسل بعض العناصر أولاً'
       : 'Outbox limit reached (100 items or 250 MB) — send or cancel queued items first';
   static String get outboxClearAll => _isAr ? 'إلغاء الكل' : 'Clear all';
+
+  // Profile & Peer Avatars + Drag & Drop
+  static String get profileAvatar => _isAr ? 'صورة الملف الشخصي' : 'Profile avatar';
+  static String get subProfileAvatar => _isAr ? 'تُضغط وتُعرض في بطاقة الاستلام والدردشة' : 'Compressed and shown in Receive & Chat';
+  static String get changeAvatar => _isAr ? 'تغيير الصورة' : 'Change';
+  static String get removeAvatar => _isAr ? 'إزالة' : 'Remove';
+  static String get avatarUpdated => _isAr ? 'تم تحديث الصورة بنجاح' : 'Avatar updated';
+  static String get avatarInvalidImage => _isAr ? 'تعذر قراءة الصورة — اختر ملف صورة صالح' : 'Could not decode image — choose a valid image file';
+  static String get dropFilesInChatHint => _isAr ? 'أفلت الملفات أو المجلدات لإرسالها في المحادثة' : 'Drop files or folders to send in this chat';
+  static String get dropImageForAvatarHint => _isAr ? 'أفلت صورة هنا لتعيينها' : 'Drop an image here to set avatar';
+  static String dropSentToChat(int count) => _isAr ? 'تمت إضافة $count عنصر إلى المحادثة' : 'Added $count item(s) to chat';
 }

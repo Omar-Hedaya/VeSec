@@ -40,7 +40,8 @@ enum HomeTab {
   receive(Icons.wifi),
   send(Icons.send),
   chat(Icons.chat_bubble_outline),
-  settings(Icons.settings);
+  settings(Icons.settings)
+  ;
 
   const HomeTab(this.icon);
 
@@ -306,6 +307,10 @@ class _HomePageState extends State<HomePage> with Refena {
                 });
               },
               onDragDone: (event) async {
+                if (vm.currentTab == HomeTab.chat) {
+                  setState(() => _dragAndDropIndicator = false);
+                  return;
+                }
                 // the drop may contain a mix of files and directories
                 final droppedDirectories = event.files.where((file) => Directory(file.path).existsSync()).toList();
                 final droppedFiles = event.files.where((file) => !Directory(file.path).existsSync()).toList();
