@@ -1,5 +1,6 @@
 package org.localsend.localsend_app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Notification
@@ -40,8 +41,11 @@ private const val CHANNEL = "org.localsend.localsend_app/localsend"
 private const val ACTION_DIRECT_SEND = "org.localsend.omar_mod.DIRECT_SEND"
 private const val ACTION_INCOMING_ACCEPT = "org.localsend.omar_mod.INCOMING_ACCEPT"
 private const val ACTION_INCOMING_DECLINE = "org.localsend.omar_mod.INCOMING_DECLINE"
+private const val ACTION_DISMISS_UPDATE = "com.vesec.app.DISMISS_UPDATE"
 private const val INCOMING_CHANNEL_ID = "localsend_mod_incoming_requests"
 private const val INCOMING_NOTIFICATION_ID = 4201
+private const val UPDATE_CHANNEL_ID = "vesec_updates"
+private const val UPDATE_NOTIFICATION_ID = 4202
 private const val REQUEST_CODE_PICK_DIRECTORY = 1
 private const val REQUEST_CODE_PICK_DIRECTORY_PATH = 2
 private const val REQUEST_CODE_PICK_FILE = 3
@@ -59,6 +63,7 @@ class MainActivity : FlutterActivity() {
     private var wifiLockRefCount = 0
     private var modMethodChannel: MethodChannel? = null
     private var incomingActionReceiver: BroadcastReceiver? = null
+    private var pendingUpdateVersion: String? = null
 
     /// share_handler drops share intents arriving via onNewIntent while the Dart side
     /// is not subscribed to its media stream yet, which happens when this singleTask
@@ -220,6 +225,21 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
+                "showUpdateNotification" -> {
+                    val title = call.argument<String>("title") ?: "VeSec"
+                    val body = call.argument<String>("body") ?: ""
+                    val version = call.argument<String>("version") ?: ""
+                    val updateLabel = call.argument<String>("updateLabel") ?: "Update Now"
+                    val dismissLabel = call.argument<String>("dismissLabel") ?: "× Dismiss"
+                    showUpdateNotification(title, body, version, updateLabel, dismissLabel)
+                    result.success(null)
+                }
+
+                "cancelUpdateNotification" -> {
+                    cancelUpdateNotification()
+                    result.success(null)
+                }
+
                 "canRequestPackageInstalls" -> {
                     val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         packageManager.canRequestPackageInstalls()
@@ -327,13 +347,22 @@ class MainActivity : FlutterActivity() {
         if (incomingActionReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                cancelIncomingRequestNotification()
                 when (intent?.action) {
                     ACTION_INCOMING_ACCEPT -> {
+                        cancelIncomingRequestNotification()
                         modMethodChannel?.invokeMethod("onIncomingRequestAction", "accept")
                     }
                     ACTION_INCOMING_DECLINE -> {
+                        cancelIncomingRequestNotification()
                         modMethodChannel?.invokeMethod("onIncomingRequestAction", "decline")
+                    }
+                    ACTION_DISMISS_UPDATE -> {
+                        val version = intent.getStringExtra("version") ?: pendingUpdateVersion ?: ""
+                        cancelUpdateNotification()
+                        modMethodChannel?.invokeMethod(
+                            "onUpdateNotificationAction",
+                            mapOf("action" to "dismiss", "version" to version),
+                        )
                     }
                 }
             }
@@ -341,6 +370,7 @@ class MainActivity : FlutterActivity() {
         val filter = IntentFilter().apply {
             addAction(ACTION_INCOMING_ACCEPT)
             addAction(ACTION_INCOMING_DECLINE)
+            addAction(ACTION_DISMISS_UPDATE)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -348,6 +378,77 @@ class MainActivity : FlutterActivity() {
             registerReceiver(receiver, filter)
         }
         incomingActionReceiver = receiver
+    }
+
+    private fun showUpdateNotification(
+        title: String,
+        body: String,
+        version: String,
+        updateLabel: String,
+        dismissLabel: String,
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            pendingUpdateVersion = version
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    UPDATE_CHANNEL_ID,
+                    "VeSec Updates",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Alerts when a new VeSec release is available"
+                }
+                nm.createNotificationChannel(channel)
+            }
+
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("open_update", true)
+            }
+            val openPending = PendingIntent.getActivity(this, 10, openIntent, flags)
+
+            val dismissIntent = Intent(ACTION_DISMISS_UPDATE).apply {
+                setPackage(packageName)
+                putExtra("version", version)
+            }
+            val dismissPending = PendingIntent.getBroadcast(this, 11, dismissIntent, flags)
+
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, UPDATE_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this).setPriority(Notification.PRIORITY_DEFAULT)
+            }
+
+            val notification = builder
+                .setSmallIcon(applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setContentIntent(openPending)
+                .addAction(Notification.Action.Builder(null, updateLabel, openPending).build())
+                .addAction(Notification.Action.Builder(null, dismissLabel, dismissPending).build())
+                .build()
+
+            nm.notify(UPDATE_NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun cancelUpdateNotification() {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(UPDATE_NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
     }
 
     private fun showIncomingRequestNotification(title: String, body: String, acceptLabel: String, declineLabel: String) {

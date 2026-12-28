@@ -179,6 +179,12 @@ class ModStrings {
       _isAr ? 'فشل التحقق من SHA-256؛ تم إلغاء التثبيت لحمايتك.' : 'SHA-256 checksum mismatch; installation aborted for safety.';
   static String get updateIncompleteDownload => _isAr ? 'التنزيل غير مكتمل أو الملف تالف' : 'Download is incomplete or corrupted';
   static String get updateInstallFailed => _isAr ? 'تعذر تشغيل مثبّت التطبيق' : 'Could not launch APK installer';
+  static String get updateNow => _isAr ? 'تحديث الآن' : 'Update Now';
+  static String get extractingUpdate => _isAr ? 'جاري استخراج التحديث...' : 'Extracting update...';
+  static String get relaunchingApp => _isAr ? 'جاري إعادة تشغيل التطبيق...' : 'Relaunching...';
+  static String get cancel => _isAr ? 'إلغاء' : 'Cancel';
+  static String get dismiss => _isAr ? 'إغلاق' : 'Dismiss';
+  static String get updaterLaunchFailed => _isAr ? 'تعذر تشغيل أداة التحديث' : 'Could not launch updater';
   static String get openWith => _isAr ? 'فتح باستخدام' : 'Open with';
   static String get quarantineWarningBadge => _isAr ? 'ملف غير موثوق' : 'Untrusted exec';
   static String get quarantineWarningTitle => _isAr ? 'تحذير أمني' : 'Security Warning';

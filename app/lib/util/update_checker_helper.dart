@@ -154,12 +154,14 @@ class UpdateCheckerHelper {
     }
   }
 
-  /// Streams an APK download into [Directory.systemTemp] (covered by Android FileProvider cache-path).
+  /// Streams a file download into [Directory.systemTemp] with optional cancellation.
   /// Reports progress in `[0.0, 1.0]` when Content-Length is known, or `-1` when indeterminate.
-  /// Returns `null` on network failure or incomplete download.
-  static Future<String?> downloadApk(
+  /// Returns `null` on network failure, cancellation, or incomplete download.
+  static Future<String?> downloadFile(
     String url, {
+    required String fileName,
     void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     IOSink? sink;
@@ -170,13 +172,23 @@ class UpdateCheckerHelper {
       final response = await request.close();
       if (response.statusCode != 200) return null;
 
-      await cleanupDownloadedApks();
-      outFile = File('${Directory.systemTemp.path}/vesec_update.apk');
+      outFile = File('${Directory.systemTemp.path}/$fileName');
+      if (await outFile.exists()) {
+        await outFile.delete();
+      }
       sink = outFile.openWrite();
 
       final total = response.contentLength;
       var received = 0;
       await for (final chunk in response) {
+        if (isCancelled != null && isCancelled()) {
+          await sink.close();
+          sink = null;
+          if (await outFile.exists()) {
+            await outFile.delete();
+          }
+          return null;
+        }
         sink.add(chunk);
         received += chunk.length;
         if (onProgress != null) {
@@ -205,6 +217,115 @@ class UpdateCheckerHelper {
     } finally {
       await sink?.close();
       client.close(force: true);
+    }
+  }
+
+  /// Streams an APK download into [Directory.systemTemp] (covered by Android FileProvider cache-path).
+  static Future<String?> downloadApk(
+    String url, {
+    void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    await cleanupDownloadedApks();
+    return downloadFile(
+      url,
+      fileName: 'vesec_update.apk',
+      onProgress: onProgress,
+      isCancelled: isCancelled,
+    );
+  }
+
+  /// Downloads a Windows release ZIP into [Directory.systemTemp].
+  static Future<String?> downloadWindowsUpdateZip(
+    String url, {
+    void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    return downloadFile(
+      url,
+      fileName: 'vesec_update_win.zip',
+      onProgress: onProgress,
+      isCancelled: isCancelled,
+    );
+  }
+
+  /// Locates `vesec-updater.ps1` and launches it detached with `-ZipPath`, `-Relaunch`, and `-NoWipeUserData`.
+  static Future<bool> launchWindowsUpdater(String zipPath) async {
+    if (!Platform.isWindows) return false;
+    try {
+      final installDir = File(Platform.resolvedExecutable).parent.path;
+      final candidates = [
+        '$installDir\\vesec-updater.ps1',
+        '${Directory.current.path}\\support\\scripts\\vesec-updater.ps1',
+      ];
+      String? scriptPath;
+      for (final c in candidates) {
+        if (await File(c).exists()) {
+          scriptPath = c;
+          break;
+        }
+      }
+      if (scriptPath == null) return false;
+
+      await Process.start(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          scriptPath,
+          '-ZipPath',
+          zipPath,
+          '-InstallDir',
+          installDir,
+          '-Relaunch',
+          '-NoWipeUserData',
+        ],
+        mode: ProcessStartMode.detached,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Verifies APK integrity before launching the system installer.
+  /// - If [expectedSha256] is provided, requires an exact SHA-256 match.
+  /// - Otherwise falls back to verifying non-trivial file size and valid ZIP/APK archive markers.
+  static Future<bool> verifyApkIntegrity(String filePath, {String? expectedSha256}) async {
+    if (expectedSha256 != null && expectedSha256.trim().isNotEmpty) {
+      return verifyFileSha256(filePath, expectedSha256);
+    }
+    RandomAccessFile? raf;
+    try {
+      final file = File(filePath);
+      if (!await file.exists()) return false;
+      final length = await file.length();
+      // APKs must be non-trivial in size (minimum 100 KB sanity guard)
+      if (length < 100 * 1024) return false;
+
+      raf = await file.open();
+      final header = await raf.read(4);
+      // Standard ZIP/APK local file header magic: PK\x03\x04
+      if (header.length < 4 || header[0] != 0x50 || header[1] != 0x4B || header[2] != 0x03 || header[3] != 0x04) {
+        return false;
+      }
+
+      // Check End of Central Directory (PK\x05\x06) within the trailing 64 KB
+      final tailSize = length > 65557 ? 65557 : length;
+      await raf.setPosition(length - tailSize);
+      final tail = await raf.read(tailSize);
+      for (var i = tail.length - 4; i >= 0; i--) {
+        if (tail[i] == 0x50 && tail[i + 1] == 0x4B && tail[i + 2] == 0x05 && tail[i + 3] == 0x06) {
+          return true;
+        }
+      }
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      await raf?.close();
     }
   }
 

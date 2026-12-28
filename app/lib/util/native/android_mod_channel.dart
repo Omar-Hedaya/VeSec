@@ -138,15 +138,70 @@ Future<void> cancelIncomingRequestNotification() async {
   } catch (_) {}
 }
 
-/// Registers a callback invoked when the user taps Accept or Decline on the heads-up notification.
-void setIncomingRequestActionHandler(void Function(String action) onAction) {
-  if (!Platform.isAndroid) return;
+void Function(String action)? _incomingRequestHandler;
+void Function(String action, String version)? _updateNotificationHandler;
+bool _methodCallHandlerRegistered = false;
+
+void _ensureMethodCallHandler() {
+  if (_methodCallHandlerRegistered || !Platform.isAndroid) return;
+  _methodCallHandlerRegistered = true;
   _channel.setMethodCallHandler((call) async {
     if (call.method == 'onIncomingRequestAction') {
       final action = call.arguments as String?;
       if (action != null) {
-        onAction(action);
+        _incomingRequestHandler?.call(action);
+      }
+    } else if (call.method == 'onUpdateNotificationAction') {
+      final args = call.arguments;
+      if (args is Map) {
+        final action = args['action'] as String?;
+        final version = (args['version'] as String?) ?? '';
+        if (action != null) {
+          _updateNotificationHandler?.call(action, version);
+        }
       }
     }
   });
+}
+
+/// Registers a callback invoked when the user taps Accept or Decline on the heads-up notification.
+void setIncomingRequestActionHandler(void Function(String action) onAction) {
+  if (!Platform.isAndroid) return;
+  _incomingRequestHandler = onAction;
+  _ensureMethodCallHandler();
+}
+
+/// Displays a dismissible VeSec update notification on the `vesec_updates` channel (Android 8+).
+Future<void> showUpdateNotification({
+  required String title,
+  required String body,
+  required String version,
+  required String updateLabel,
+  required String dismissLabel,
+}) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('showUpdateNotification', {
+      'title': title,
+      'body': body,
+      'version': version,
+      'updateLabel': updateLabel,
+      'dismissLabel': dismissLabel,
+    });
+  } catch (_) {}
+}
+
+/// Cancels the VeSec update notification if visible.
+Future<void> cancelUpdateNotification() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('cancelUpdateNotification');
+  } catch (_) {}
+}
+
+/// Registers a callback invoked when the user dismisses (`×`) the update notification.
+void setUpdateNotificationActionHandler(void Function(String action, String version) onAction) {
+  if (!Platform.isAndroid) return;
+  _updateNotificationHandler = onAction;
+  _ensureMethodCallHandler();
 }

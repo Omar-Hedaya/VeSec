@@ -108,7 +108,9 @@ jobs:
 
       - name: Zip compiled files
         working-directory: app
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "LocalSend-${{ needs.build.outputs.version }}-windows-x86-64.zip"
+        run: |
+          Copy-Item -Path "../support/scripts/vesec-updater.ps1" -Destination "build/windows/x64/runner/Release/vesec-updater.ps1" -Force
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "LocalSend-${{ needs.build.outputs.version }}-windows-x86-64.zip"
 
       - name: Upload signed zip
         uses: actions/upload-artifact@v6

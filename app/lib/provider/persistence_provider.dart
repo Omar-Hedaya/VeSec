@@ -1330,6 +1330,20 @@ class PersistenceService {
 
   Future<void> setVesecOnboardingShown(bool value) async => _prefs.setBool('ls_vesec_onboarding_shown_v1', value);
 
+  int getLastUpdateCheckMs() => _prefs.getInt('ls_last_update_check_ms') ?? 0;
+
+  Future<void> setLastUpdateCheckMs(int value) async => _prefs.setInt('ls_last_update_check_ms', value);
+
+  String? getDismissedUpdateVersion() => _prefs.getString('ls_dismissed_update_version');
+
+  Future<void> setDismissedUpdateVersion(String? value) async {
+    if (value == null) {
+      await _prefs.remove('ls_dismissed_update_version');
+    } else {
+      await _prefs.setString('ls_dismissed_update_version', value);
+    }
+  }
+
   Future<void> clear() async {
     await _prefs.clear();
   }

@@ -23,6 +23,7 @@ import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/schema_health_check_helper.dart';
+import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/widget/dialogs/command_palette_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_app/widget/dialogs/shortcuts_cheat_sheet_dialog.dart';
@@ -31,6 +32,7 @@ import 'package:localsend_app/widget/responsive_builder.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
 import 'package:localsend_app/widget/tv_side_menu_focus.dart';
 import 'package:localsend_app/widget/vesec_splash_screen.dart';
+import 'package:localsend_app/widget/vesec_update_banner.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
 
@@ -84,6 +86,7 @@ class _HomePageState extends State<HomePage> with Refena {
   bool _dragAndDropIndicator = false;
   DateTime? _lastBackPressed;
   late bool _showSplash = widget.appStart;
+  UpdateCheckResult? _availableUpdate;
 
   @override
   void initState() {
@@ -101,6 +104,17 @@ class _HomePageState extends State<HomePage> with Refena {
       ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(widget.initialTab));
       await postInit(context, ref, widget.appStart);
       final persistence = ref.read(persistenceProvider);
+      if (Platform.isAndroid) {
+        setUpdateNotificationActionHandler((action, version) {
+          if (action == 'dismiss' && version.isNotEmpty) {
+            // ignore: discarded_futures
+            persistence.setDismissedUpdateVersion(version);
+            if (mounted && _availableUpdate?.latestVersion == version) {
+              setState(() => _availableUpdate = null);
+            }
+          }
+        });
+      }
       try {
         await SchemaHealthCheckHelper.run(persistence);
       } catch (_) {}
@@ -119,7 +133,39 @@ class _HomePageState extends State<HomePage> with Refena {
           VesecOnboardingDialog.open(context);
         }
       }
+      if (widget.appStart) {
+        // ignore: unawaited_futures
+        _checkForUpdatesOnStartup(persistence);
+      }
     });
+  }
+
+  Future<void> _checkForUpdatesOnStartup(PersistenceService persistence) async {
+    try {
+      const cooldownMs = 24 * 60 * 60 * 1000;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (nowMs - persistence.getLastUpdateCheckMs() < cooldownMs) {
+        return;
+      }
+      final result = await UpdateCheckerHelper.checkLatest();
+      await persistence.setLastUpdateCheckMs(nowMs);
+      if (!mounted || result == null || !result.hasUpdate) {
+        return;
+      }
+      if (persistence.getDismissedUpdateVersion() == result.latestVersion) {
+        return;
+      }
+      setState(() => _availableUpdate = result);
+      if (Platform.isAndroid) {
+        await showUpdateNotification(
+          title: ModStrings.updateAvailable('v${result.latestVersion}'),
+          body: '${result.currentVersion} → ${result.latestVersion}',
+          version: result.latestVersion,
+          updateLabel: ModStrings.updateNow,
+          dismissLabel: '× ${ModStrings.dismiss}',
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _handleDirectSendIntent(Ref ref) async {
@@ -312,58 +358,78 @@ class _HomePageState extends State<HomePage> with Refena {
                             ),
                       page: SafeArea(
                         left: sizingInformation.isMobile,
-                        child: Stack(
+                        child: Column(
                           children: [
-                            Consumer(
-                              builder: (context, ref) {
-                                final animations = ref.watch(animationProvider);
-                                final tabWidget = KeyedSubtree(
-                                  key: ValueKey(vm.currentTab),
-                                  child: switch (vm.currentTab) {
-                                    HomeTab.receive => const ReceiveTab(),
-                                    HomeTab.send => const SendTab(),
-                                    HomeTab.chat => const ChatTab(),
-                                    HomeTab.settings => const SettingsTab(),
-                                  },
-                                );
-                                if (!animations) {
-                                  return tabWidget;
-                                }
-                                return AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  transitionBuilder: (child, animation) {
-                                    return FadeTransition(
-                                      opacity: animation,
-                                      child: SlideTransition(
-                                        position: Tween<Offset>(
-                                          begin: const Offset(0, 0.025),
-                                          end: Offset.zero,
-                                        ).animate(animation),
-                                        child: child,
-                                      ),
-                                    );
-                                  },
-                                  child: tabWidget,
-                                );
-                              },
-                            ),
-                            if (_dragAndDropIndicator)
-                              Container(
-                                width: double.infinity,
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).scaffoldBackgroundColor,
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(Icons.file_download, size: 128),
-                                    const SizedBox(height: 30),
-                                    Text(t.sendTab.placeItems, style: Theme.of(context).textTheme.titleLarge),
-                                  ],
-                                ),
+                            if (_availableUpdate != null)
+                              VesecUpdateBanner(
+                                update: _availableUpdate!,
+                                onDismiss: () {
+                                  final dismissedVersion = _availableUpdate?.latestVersion;
+                                  if (dismissedVersion != null) {
+                                    // ignore: discarded_futures
+                                    ref.read(persistenceProvider).setDismissedUpdateVersion(dismissedVersion);
+                                  }
+                                  if (mounted) {
+                                    setState(() => _availableUpdate = null);
+                                  }
+                                },
                               ),
+                            Expanded(
+                              child: Stack(
+                                children: [
+                                  Consumer(
+                                    builder: (context, ref) {
+                                      final animations = ref.watch(animationProvider);
+                                      final tabWidget = KeyedSubtree(
+                                        key: ValueKey(vm.currentTab),
+                                        child: switch (vm.currentTab) {
+                                          HomeTab.receive => const ReceiveTab(),
+                                          HomeTab.send => const SendTab(),
+                                          HomeTab.chat => const ChatTab(),
+                                          HomeTab.settings => const SettingsTab(),
+                                        },
+                                      );
+                                      if (!animations) {
+                                        return tabWidget;
+                                      }
+                                      return AnimatedSwitcher(
+                                        duration: const Duration(milliseconds: 220),
+                                        switchInCurve: Curves.easeOutCubic,
+                                        switchOutCurve: Curves.easeInCubic,
+                                        transitionBuilder: (child, animation) {
+                                          return FadeTransition(
+                                            opacity: animation,
+                                            child: SlideTransition(
+                                              position: Tween<Offset>(
+                                                begin: const Offset(0, 0.025),
+                                                end: Offset.zero,
+                                              ).animate(animation),
+                                              child: child,
+                                            ),
+                                          );
+                                        },
+                                        child: tabWidget,
+                                      );
+                                    },
+                                  ),
+                                  if (_dragAndDropIndicator)
+                                    Container(
+                                      width: double.infinity,
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).scaffoldBackgroundColor,
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          const Icon(Icons.file_download, size: 128),
+                                          const SizedBox(height: 30),
+                                          Text(t.sendTab.placeItems, style: Theme.of(context).textTheme.titleLarge),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
