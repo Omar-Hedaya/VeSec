@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_send_clipboard">
         <intent
             android:action="org.localsend.omar_mod.DIRECT_SEND"
-            android:targetPackage="org.localsend.omar_mod"
+            android:targetPackage="com.vesec.app"
             android:targetClass="org.localsend.localsend_app.MainActivity" />
     </shortcut>
     <shortcut
@@ -19,7 +19,7 @@
         android:shortcutLongLabel="@string/shortcut_history">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="org.localsend.omar_mod"
+            android:targetPackage="com.vesec.app"
             android:targetClass="org.localsend.localsend_app.MainActivity" />
     </shortcut>
 </shortcuts>

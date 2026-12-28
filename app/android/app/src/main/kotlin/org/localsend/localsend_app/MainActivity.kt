@@ -206,7 +206,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "showIncomingRequestNotification" -> {
-                    val title = call.argument<String>("title") ?: "LocalSend Mod"
+                    val title = call.argument<String>("title") ?: "VeSec"
                     val body = call.argument<String>("body") ?: ""
                     val acceptLabel = call.argument<String>("acceptLabel") ?: "Accept"
                     val declineLabel = call.argument<String>("declineLabel") ?: "Decline"
@@ -243,7 +243,7 @@ class MainActivity : FlutterActivity() {
                 } else {
                     WifiManager.WIFI_MODE_FULL_HIGH_PERF
                 }
-                wifiLock = wifiManager.createWifiLock(mode, "LocalSendMod:TransferWifiLock").apply {
+                wifiLock = wifiManager.createWifiLock(mode, "VeSec:TransferWifiLock").apply {
                     setReferenceCounted(false)
                 }
             }
@@ -339,10 +339,10 @@ class MainActivity : FlutterActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     INCOMING_CHANNEL_ID,
-                    "Incoming Transfers",
+                    "VeSec Incoming Transfers",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "High-priority alerts for incoming file requests"
+                    description = "High-priority alerts for incoming VeSec file requests"
                     enableVibration(false)
                 }
                 nm.createNotificationChannel(channel)

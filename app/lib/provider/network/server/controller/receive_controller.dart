@@ -223,7 +223,7 @@ class ReceiveController {
     });
     unawaited(
       showIncomingRequestNotification(
-        title: isPrivate ? 'LocalSend Mod' : ModStrings.incomingRequestTitle(senderName),
+        title: isPrivate ? 'VeSec' : ModStrings.incomingRequestTitle(senderName),
         body: isPrivate ? ModStrings.privateIncomingBody : ModStrings.incomingRequestBody(files.length, totalSize),
         acceptLabel: ModStrings.accept,
         declineLabel: ModStrings.decline,

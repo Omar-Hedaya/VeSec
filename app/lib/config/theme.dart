@@ -218,16 +218,19 @@ ThemeData _withFocusRing(ThemeData theme) {
 }
 
 ColorScheme _determineColorScheme(ColorMode mode, Color customColor, Brightness brightness, DynamicColors? dynamicColors) {
+  const vesecAccent = Color(0xFF00D4FF);
   final defaultColorScheme = ColorScheme.fromSeed(
-    seedColor: Colors.teal,
+    seedColor: vesecAccent,
     brightness: brightness,
   );
 
   final colorScheme = switch (mode) {
     ColorMode.system => brightness == Brightness.light ? dynamicColors?.light : dynamicColors?.dark,
     ColorMode.localsend => null,
-    ColorMode.oled => (dynamicColors?.dark ?? defaultColorScheme).copyWith(
+    ColorMode.oled => defaultColorScheme.copyWith(
       surface: Colors.black,
+      primary: vesecAccent,
+      secondary: const Color(0xFF00B4D8),
     ),
     ColorMode.yaru => throw 'Should reach here',
     ColorMode.custom => ColorScheme.fromSeed(
