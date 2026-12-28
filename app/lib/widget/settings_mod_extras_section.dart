@@ -1077,7 +1077,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
               title: Text(ModStrings.extractZipFile),
               trailing: const Icon(Icons.chevron_right),
               onTap: () async {
-                final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+                final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
                 final zipPath = picked?.files.single.path;
                 if (zipPath == null) return;
                 final out = await AutoExtractZipHelper.extractIfZip(zipPath, deleteZipAfter: false);

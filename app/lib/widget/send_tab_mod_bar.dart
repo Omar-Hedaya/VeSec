@@ -61,7 +61,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
       return;
     }
     final cross = await CrossFileConverters.convertFile(shot);
-    ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
   }
 
   Future<void> _mergeSelectedImagesToPdf(List files) async {
@@ -77,7 +77,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
       final pdf = await ImagesToPdfHelper.mergeImagesToPdf(imageFiles);
       if (pdf != null && mounted) {
         final cross = await CrossFileConverters.convertFile(pdf);
-        ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+        await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.pdfMergedReady)));
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.pdfMergeFailed)));
@@ -106,7 +106,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     final file = await ScratchpadDialog.open(context);
     if (file == null || !mounted) return;
     final cross = await CrossFileConverters.convertFile(file);
-    ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
   }
 
   Future<void> _snapCameraPhoto() async {
@@ -116,7 +116,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
       final photo = await picker.pickImage(source: ImageSource.camera, imageQuality: 90);
       if (photo == null || !mounted) return;
       final cross = await CrossFileConverters.convertFile(File(photo.path));
-      ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+      await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
     } catch (_) {}
   }
 
@@ -124,7 +124,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     final file = await VcardShareDialog.open(context);
     if (file == null || !mounted) return;
     final cross = await CrossFileConverters.convertFile(file);
-    ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
   }
 
   Future<void> _pinNewFile() async {
@@ -294,7 +294,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                         final f = File(filePath);
                         if (await f.exists()) {
                           final cross = await CrossFileConverters.convertFile(f);
-                          ref.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+                          await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
                         }
                       },
                       onDeleted: () async {

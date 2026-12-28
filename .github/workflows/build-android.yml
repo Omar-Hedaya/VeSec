@@ -1,4 +1,4 @@
-name: Build Android APK (LocalSend Mod)
+name: Build Android APK (VeSec)
 
 on:
   push:

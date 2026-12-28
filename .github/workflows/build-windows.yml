@@ -1,4 +1,4 @@
-name: Build Windows x64 (LocalSend Mod)
+name: Build Windows x64 (VeSec)
 
 on:
   push:

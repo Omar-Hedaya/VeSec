@@ -641,7 +641,7 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                                     final f = File(entry.path!);
                                     if (!await f.exists()) return;
                                     final cross = await CrossFileConverters.convertFile(f);
-                                    context.redux(selectedSendingFilesProvider).dispatch(AddFilesAction(files: [cross], converter: (x) async => x));
+                                    await context.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
                                     if (context.mounted) {
                                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.forwardedToSendTab)));
                                     }
