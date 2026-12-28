@@ -103,7 +103,12 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
 
       final expectedHash =
           widget.update.expectedSha256 ??
-          (widget.update.sha256AssetUrl != null ? await UpdateCheckerHelper.fetchSha256FromAsset(widget.update.sha256AssetUrl!) : null);
+          (widget.update.sha256AssetUrl != null
+              ? await UpdateCheckerHelper.fetchSha256FromAsset(
+                  widget.update.sha256AssetUrl!,
+                  assetFileName: widget.update.assetFileName,
+                )
+              : null);
       if (!mounted) return;
 
       setState(() => _phase = _UpdatePhase.verifying);
@@ -157,6 +162,31 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
           _errorMessage = ModStrings.updateIncompleteDownload;
         });
         return;
+      }
+
+      final expectedHash =
+          widget.update.expectedSha256 ??
+          (widget.update.sha256AssetUrl != null
+              ? await UpdateCheckerHelper.fetchSha256FromAsset(
+                  widget.update.sha256AssetUrl!,
+                  assetFileName: widget.update.assetFileName,
+                )
+              : null);
+      if (!mounted) return;
+      if (expectedHash != null && expectedHash.isNotEmpty) {
+        setState(() => _phase = _UpdatePhase.verifying);
+        final valid = await UpdateCheckerHelper.verifyFileSha256(zipPath, expectedHash);
+        if (!mounted) return;
+        if (!valid) {
+          try {
+            await File(zipPath).delete();
+          } catch (_) {}
+          setState(() {
+            _phase = _UpdatePhase.error;
+            _errorMessage = ModStrings.updateChecksumMismatch;
+          });
+          return;
+        }
       }
 
       setState(() => _phase = _UpdatePhase.extracting);

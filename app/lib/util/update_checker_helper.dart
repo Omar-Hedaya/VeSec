@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' as ffi;
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -40,6 +41,30 @@ class UpdateCheckerHelper {
   static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases/latest';
   static const _releasesPageUrl = 'https://github.com/Omar-Hedaya/localsend/releases';
   static final _sha256Regex = RegExp(r'\b([a-fA-F0-9]{64})\b');
+
+  /// Returns a normalized `<os>-<arch>` tag for the current device (e.g., `android-arm64`, `windows-x64`).
+  static String detectTargetPlatformTag() {
+    final abi = ffi.Abi.current();
+    final arch = switch (abi) {
+      ffi.Abi.androidArm64 || ffi.Abi.windowsArm64 || ffi.Abi.linuxArm64 || ffi.Abi.macosArm64 => 'arm64',
+      ffi.Abi.androidArm || ffi.Abi.linuxArm => 'arm32',
+      ffi.Abi.androidX64 || ffi.Abi.windowsX64 || ffi.Abi.linuxX64 || ffi.Abi.macosX64 => 'x64',
+      _ => '',
+    };
+    if (Platform.isAndroid) {
+      return arch.isNotEmpty ? 'android-$arch' : 'android';
+    }
+    if (Platform.isWindows) {
+      return arch.isNotEmpty ? 'windows-$arch' : 'windows';
+    }
+    if (Platform.isLinux) {
+      return arch.isNotEmpty ? 'linux-$arch' : 'linux';
+    }
+    if (Platform.isMacOS) {
+      return arch.isNotEmpty ? 'macos-$arch' : 'macos';
+    }
+    return '';
+  }
 
   static UpdateCheckResult _errorResult(UpdateCheckStatus status, String current, {int? statusCode}) {
     return UpdateCheckResult(
@@ -85,46 +110,45 @@ class UpdateCheckerHelper {
       String? assetName;
       String? fallbackUrl;
       String? fallbackName;
-      String? sha256AssetUrl;
+      String? sha256SumsUrl;
       final sha256Assets = <String, String>{};
       final assets = json['assets'];
       if (assets is List) {
+        final platformTag = detectTargetPlatformTag();
         final targetExt = Platform.isAndroid ? '.apk' : (Platform.isWindows ? '.zip' : '');
+        final otherArch = platformTag.endsWith('-arm64') ? 'x64' : (platformTag.endsWith('-x64') ? 'arm64' : '');
         for (final item in assets.whereType<Map<String, dynamic>>()) {
           final rawName = item['name'] as String? ?? '';
           final name = rawName.toLowerCase();
           final url = item['browser_download_url'] as String?;
           if (url == null) continue;
+          if (name == 'sha256sums.txt' || name == 'sha256sums') {
+            sha256SumsUrl = url;
+            continue;
+          }
           if (name.endsWith('.sha256') || name.endsWith('.sha256sum')) {
             sha256Assets[name] = url;
             continue;
           }
-          if (Platform.isAndroid && name.endsWith('.apk')) {
-            if (name.contains('vesec') || name.contains('arm64')) {
+          if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
+            if (platformTag.isNotEmpty && name.contains(platformTag)) {
               assetUrl = url;
               assetName = rawName;
-            } else {
+            } else if (Platform.isAndroid && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('android')) {
+              fallbackUrl ??= url;
+              fallbackName ??= rawName;
+            } else if (Platform.isWindows && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('windows')) {
               fallbackUrl ??= url;
               fallbackName ??= rawName;
             }
-          } else if (Platform.isWindows) {
-            if (name.endsWith('.zip') && (name.contains('vesec') || name.contains('windows'))) {
-              assetUrl = url;
-              assetName = rawName;
-            } else if (name.endsWith('.exe') || name.endsWith('.zip')) {
-              fallbackUrl ??= url;
-              fallbackName ??= rawName;
-            }
-          } else if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
-            fallbackUrl ??= url;
-            fallbackName ??= rawName;
           }
         }
       }
       assetUrl ??= fallbackUrl;
       assetName ??= fallbackName;
 
-      if (assetName != null) {
+      String? sha256AssetUrl = sha256SumsUrl;
+      if (sha256AssetUrl == null && assetName != null) {
         final lowerAsset = assetName.toLowerCase();
         sha256AssetUrl = sha256Assets['$lowerAsset.sha256'] ?? sha256Assets['$lowerAsset.sha256sum'];
       }
@@ -177,15 +201,28 @@ class UpdateCheckerHelper {
     }
   }
 
-  /// Fetches a `.sha256` sidecar file and returns the 64-character lowercase hex digest if found.
-  static Future<String?> fetchSha256FromAsset(String url) async {
+  /// Fetches a `SHA256SUMS.txt` or `.sha256` sidecar file and returns the matching 64-character lowercase hex digest.
+  /// When [assetFileName] is provided, matches the line containing that filename.
+  static Future<String?> fetchSha256FromAsset(String url, {String? assetFileName}) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final request = await client.getUrl(Uri.parse(url));
+      final request = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 10));
       request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
-      final response = await request.close();
+      final response = await request.close().timeout(const Duration(seconds: 10));
       if (response.statusCode != 200) return null;
-      final text = await response.transform(utf8.decoder).join();
+      final text = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
+      if (assetFileName != null && assetFileName.isNotEmpty) {
+        final targetLower = assetFileName.toLowerCase();
+        for (final line in const LineSplitter().convert(text)) {
+          if (line.toLowerCase().contains(targetLower)) {
+            final match = _sha256Regex.firstMatch(line);
+            if (match != null) {
+              return match.group(1)!.toLowerCase();
+            }
+          }
+        }
+        return null;
+      }
       final match = _sha256Regex.firstMatch(text);
       return match?.group(1)?.toLowerCase();
     } catch (_) {

@@ -167,7 +167,12 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
 
               final expectedHash =
                   result.expectedSha256 ??
-                  (result.sha256AssetUrl != null ? await UpdateCheckerHelper.fetchSha256FromAsset(result.sha256AssetUrl!) : null);
+                  (result.sha256AssetUrl != null
+                      ? await UpdateCheckerHelper.fetchSha256FromAsset(
+                          result.sha256AssetUrl!,
+                          assetFileName: result.assetFileName,
+                        )
+                      : null);
               if (!dCtx.mounted) return;
 
               setDialogState(() {
@@ -227,8 +232,37 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                 return;
               }
 
+              final expectedHash =
+                  result.expectedSha256 ??
+                  (result.sha256AssetUrl != null
+                      ? await UpdateCheckerHelper.fetchSha256FromAsset(
+                          result.sha256AssetUrl!,
+                          assetFileName: result.assetFileName,
+                        )
+                      : null);
+              if (!dCtx.mounted) return;
+              if (expectedHash != null && expectedHash.isNotEmpty) {
+                setDialogState(() {
+                  downloading = false;
+                  verifying = true;
+                });
+                final valid = await UpdateCheckerHelper.verifyFileSha256(zipPath, expectedHash);
+                if (!dCtx.mounted) return;
+                if (!valid) {
+                  try {
+                    await File(zipPath).delete();
+                  } catch (_) {}
+                  setDialogState(() {
+                    verifying = false;
+                    errorMsg = ModStrings.updateChecksumMismatch;
+                  });
+                  return;
+                }
+              }
+
               setDialogState(() {
                 downloading = false;
+                verifying = false;
                 extracting = true;
               });
               final launched = await UpdateCheckerHelper.launchWindowsUpdater(zipPath);
