@@ -9,6 +9,7 @@ import 'package:localsend_app/model/persistence/favorite_device.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/mod_strings.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
 /// Exports app preferences and trusted/favorite devices to a JSON file.
@@ -18,7 +19,7 @@ Future<void> exportSettingsBackup(BuildContext context, Ref ref) async {
     final favorites = ref.read(favoritesProvider);
 
     final payload = <String, dynamic>{
-      'version': 1,
+      'version': 2,
       'exportedAt': DateTime.now().toIso8601String(),
       'settings': {
         'alias': settings.alias,
@@ -43,13 +44,18 @@ Future<void> exportSettingsBackup(BuildContext context, Ref ref) async {
         'defaultStartTab': settings.defaultStartTab,
         'stripExifMetadata': settings.stripExifMetadata,
         'convertModernImagesToJpg': settings.convertModernImagesToJpg,
+        'arabicFontFamily': settings.arabicFontFamily,
+        'favoritesOnlyMode': settings.favoritesOnlyMode,
+        'autoZipFolders': settings.autoZipFolders,
+        'incomingRequestSound': settings.incomingRequestSound,
+        'transferCompleteSound': settings.transferCompleteSound,
       },
       'favorites': favorites.map((f) => f.toJson()).toList(),
     };
 
     final jsonBytes = utf8.encode(const JsonEncoder.withIndent('  ').convert(payload));
     final savedPath = await FilePicker.saveFile(
-      dialogTitle: 'Export LocalSend Mod Settings',
+      dialogTitle: ModStrings.backupAndRestore,
       fileName: 'localsend_mod_settings.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
@@ -58,13 +64,13 @@ Future<void> exportSettingsBackup(BuildContext context, Ref ref) async {
 
     if (context.mounted && savedPath != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Settings exported successfully')),
+        SnackBar(content: Text(ModStrings.settingsExported)),
       );
     }
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to export settings: $e')),
+        SnackBar(content: Text(ModStrings.exportFailed(e))),
       );
     }
   }
@@ -74,7 +80,7 @@ Future<void> exportSettingsBackup(BuildContext context, Ref ref) async {
 Future<void> importSettingsBackup(BuildContext context, Ref ref) async {
   try {
     final result = await FilePicker.pickFiles(
-      dialogTitle: 'Import LocalSend Mod Settings',
+      dialogTitle: ModStrings.backupAndRestore,
       type: FileType.custom,
       allowedExtensions: ['json'],
       withData: true,
@@ -146,6 +152,21 @@ Future<void> importSettingsBackup(BuildContext context, Ref ref) async {
       if (s['convertModernImagesToJpg'] is bool) {
         await notifier.setConvertModernImagesToJpg(s['convertModernImagesToJpg'] as bool);
       }
+      if (s['arabicFontFamily'] is String && ModStrings.arabicFontFamilies.contains(s['arabicFontFamily'])) {
+        await notifier.setArabicFontFamily(s['arabicFontFamily'] as String);
+      }
+      if (s['favoritesOnlyMode'] is bool) {
+        await notifier.setFavoritesOnlyMode(s['favoritesOnlyMode'] as bool);
+      }
+      if (s['autoZipFolders'] is bool) {
+        await notifier.setAutoZipFolders(s['autoZipFolders'] as bool);
+      }
+      if (s['incomingRequestSound'] is bool) {
+        await notifier.setIncomingRequestSound(s['incomingRequestSound'] as bool);
+      }
+      if (s['transferCompleteSound'] is bool) {
+        await notifier.setTransferCompleteSound(s['transferCompleteSound'] as bool);
+      }
     }
 
     final favList = decoded['favorites'];
@@ -163,13 +184,13 @@ Future<void> importSettingsBackup(BuildContext context, Ref ref) async {
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Settings imported successfully')),
+        SnackBar(content: Text(ModStrings.settingsImported)),
       );
     }
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to import settings: $e')),
+        SnackBar(content: Text(ModStrings.importFailed(e))),
       );
     }
   }

@@ -1,0 +1,56 @@
+name: Build Windows x64 (LocalSend Mod)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build_windows_x64:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read Flutter version from .fvmrc
+        id: flutter_version
+        shell: bash
+        run: |
+          if [ -f .fvmrc ]; then
+            VERSION=$(jq -r '.flutter' .fvmrc)
+          else
+            VERSION="3.41.9"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.flutter_version.outputs.version }}
+          channel: 'stable'
+          cache: true
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Dart/Flutter dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build Windows release binary
+        working-directory: app
+        run: flutter build windows --release
+
+      - name: Zip Windows release directory
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "app/build/windows/x64/runner/Release/*" -DestinationPath "localsend-mod-windows-x64.zip" -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: localsend-mod-windows-x64
+          path: localsend-mod-windows-x64.zip
+          if-no-files-found: error

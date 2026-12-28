@@ -10,12 +10,27 @@ import 'package:yaru/yaru.dart' as yaru;
 
 final _borderRadius = BorderRadius.circular(5);
 
-ThemeData getTheme(ColorMode colorMode, Color customColor, Brightness brightness, DynamicColors? dynamicColors, {required bool isTv}) {
-  final theme = colorMode == ColorMode.yaru ? _getYaruTheme(brightness) : _getLocalSendTheme(colorMode, customColor, brightness, dynamicColors);
+ThemeData getTheme(
+  ColorMode colorMode,
+  Color customColor,
+  Brightness brightness,
+  DynamicColors? dynamicColors, {
+  required bool isTv,
+  String? arabicFontFamily,
+}) {
+  final theme = colorMode == ColorMode.yaru
+      ? _getYaruTheme(brightness)
+      : _getLocalSendTheme(colorMode, customColor, brightness, dynamicColors, arabicFontFamily: arabicFontFamily);
   return isTv ? _withFocusRing(theme) : theme;
 }
 
-ThemeData _getLocalSendTheme(ColorMode colorMode, Color customColor, Brightness brightness, DynamicColors? dynamicColors) {
+ThemeData _getLocalSendTheme(
+  ColorMode colorMode,
+  Color customColor,
+  Brightness brightness,
+  DynamicColors? dynamicColors, {
+  String? arabicFontFamily,
+}) {
   final colorScheme = _determineColorScheme(colorMode, customColor, brightness, dynamicColors);
 
   final lightInputBorder = OutlineInputBorder(
@@ -31,7 +46,7 @@ ThemeData _getLocalSendTheme(ColorMode colorMode, Color customColor, Brightness 
   // https://github.com/localsend/localsend/issues/52
   final String? fontFamily;
   if (LocaleSettings.currentLocale == AppLocale.ar) {
-    fontFamily = 'Cairo';
+    fontFamily = arabicFontFamily ?? 'Noto Sans Arabic';
   } else if (checkPlatform([TargetPlatform.windows])) {
     fontFamily = switch (LocaleSettings.currentLocale) {
       AppLocale.ja => 'Yu Gothic UI',

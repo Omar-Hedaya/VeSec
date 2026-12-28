@@ -1,0 +1,84 @@
+import 'package:localsend_app/gen/strings.g.dart';
+
+/// Lightweight English/Arabic string helper for LocalSend Mod additions.
+class ModStrings {
+  ModStrings._();
+
+  static bool get _isAr => LocaleSettings.currentLocale == AppLocale.ar;
+
+  static const List<String> arabicFontFamilies = [
+    'Noto Sans Arabic',
+    'Cairo',
+    'Tajawal',
+    'IBM Plex Sans Arabic',
+    'Almarai',
+  ];
+
+  // Send tab
+  static String get pasteAndSendClipboard => _isAr ? 'لصق وإرسال الحافظة' : 'Paste & Send Clipboard';
+  static String get clipboardEmpty => _isAr ? 'الحافظة فارغة' : 'Clipboard is empty';
+  static String get clipboardReady => _isAr ? 'نص الحافظة جاهز — اضغط على جهاز للإرسال' : 'Clipboard text ready — tap a device to send';
+  static String get favoritesOnly => _isAr ? 'المفضلة فقط' : 'Favorites only';
+
+  // Settings - General
+  static String get fontFamily => _isAr ? 'نوع الخط' : 'Font family';
+  static String get defaultStartTab => _isAr ? 'التبويب الافتراضي' : 'Default start tab';
+  static String get tabReceive => _isAr ? 'استلام' : 'Receive';
+  static String get tabSend => _isAr ? 'إرسال' : 'Send';
+  static String get tabHistory => _isAr ? 'السجل' : 'History';
+  static String get backupAndRestore => _isAr ? 'النسخ الاحتياطي للإعدادات' : 'Backup & restore settings';
+  static String get exportLabel => _isAr ? 'تصدير' : 'Export';
+  static String get importLabel => _isAr ? 'استيراد' : 'Import';
+  static String get settingsExported => _isAr ? 'تم تصدير الإعدادات بنجاح' : 'Settings exported successfully';
+  static String get settingsImported => _isAr ? 'تم استيراد الإعدادات بنجاح' : 'Settings imported successfully';
+  static String exportFailed(Object e) => _isAr ? 'فشل تصدير الإعدادات: $e' : 'Failed to export settings: $e';
+  static String importFailed(Object e) => _isAr ? 'فشل استيراد الإعدادات: $e' : 'Failed to import settings: $e';
+  static String get ignoreBatteryOptimization => _isAr ? 'استثناء من توفير الطاقة' : 'Ignore battery optimization';
+  static String get batteryUnrestricted => _isAr ? 'مسموح في الخلفية' : 'Unrestricted';
+  static String get batteryOptimized => _isAr ? 'اضغط لتعطيل التقييد' : 'Tap to disable optimization';
+
+  // Settings - Receive
+  static String get sortFilesIntoSubfolders => _isAr ? 'فرز الملفات في مجلدات فرعية' : 'Sort received files into subfolders';
+  static String get warnBeforeAutoAcceptApk => _isAr ? 'تنبيه قبل قبول ملفات APK تلقائياً' : 'Warn before auto-accepting APK / executables';
+  static String get incomingRequestSound => _isAr ? 'نغمة طلب استقبال جديد' : 'Incoming request sound';
+  static String get transferCompleteSound => _isAr ? 'نغمة اكتمال النقل' : 'Transfer completed sound';
+  static String get soundDefault => _isAr ? 'افتراضي' : 'Default';
+  static String get soundSilent => _isAr ? 'صامت' : 'Silent';
+
+  // Settings - Send
+  static String get stripExifMetadata => _isAr ? 'حذف بيانات EXIF من الصور' : 'Strip EXIF metadata';
+  static String get convertHeicWebpToJpg => _isAr ? 'تحويل صور HEIC/WebP إلى JPG' : 'Convert HEIC/WebP to JPG';
+  static String get autoZipFolders => _isAr ? 'ضغط المجلدات تلقائياً قبل الإرسال' : 'Auto-zip folders before sending';
+
+  // History
+  static String get searchHistoryHint => _isAr ? 'ابحث في الملفات أو المرسلين...' : 'Search files or senders...';
+  static String get noMatchingFiles => _isAr ? 'لا توجد ملفات مطابقة' : 'No matching files';
+  static String get filterAll => _isAr ? 'الكل' : 'All';
+  static String get filterImages => _isAr ? 'الصور' : 'Images';
+  static String get filterDocuments => _isAr ? 'المستندات' : 'Documents';
+  static String get filterApks => _isAr ? 'APK' : 'APKs';
+  static String get filterVideos => _isAr ? 'الفيديو' : 'Videos';
+  static String get filterOthers => _isAr ? 'أخرى' : 'Others';
+  static String get copyPath => _isAr ? 'نسخ المسار' : 'Copy path';
+  static String get pathCopied => _isAr ? 'تم نسخ مسار الملف' : 'File path copied to clipboard';
+  static String get sha256Checksum => _isAr ? 'بصمة SHA-256' : 'SHA-256 Checksum';
+  static String get sha256Copied => _isAr ? 'تم نسخ بصمة SHA-256' : 'SHA-256 checksum copied';
+  static String get fileNotFound => _isAr ? 'الملف غير موجود على الجهاز.' : 'File not found on device storage.';
+  static String get checksumError => _isAr ? 'تعذر حساب البصمة.' : 'Unable to calculate checksum.';
+  static String get copy => _isAr ? 'نسخ' : 'Copy';
+  static String get copied => _isAr ? 'تم النسخ' : 'Copied';
+  static String get deleteFromStorage => _isAr ? 'حذف الملف من الجهاز' : 'Delete file from storage';
+  static String get deleteFromStorageTitle => _isAr ? 'حذف الملف من الجهاز؟' : 'Delete file from storage?';
+  static String deleteFromStorageBody(String name) =>
+      _isAr ? 'سيتم حذف "$name" نهائياً من جهازك وإزالته من السجل.' : 'This will permanently delete "$name" from your device and remove it from history.';
+  static String get fileDeleted => _isAr ? 'تم حذف الملف من الجهاز' : 'File deleted from storage';
+  static String deleteFailed(Object e) => _isAr ? 'تعذر حذف الملف: $e' : 'Could not delete file: $e';
+  static String get viewTextCode => _isAr ? 'عرض النص / الكود' : 'View text / code';
+  static String get couldNotReadFile => _isAr ? 'تعذر قراءة محتوى الملف.' : 'Could not read file contents.';
+
+  // Home / Exit
+  static String get pressBackAgainToExit => _isAr ? 'اضغط رجوع مرة أخرى للخروج' : 'Press back again to exit';
+  static String get directSendReady => _isAr ? 'تم تجهيز الملف للإرسال المباشر' : 'File prepared for direct send';
+  static String directSendTargetNotFound(String target) =>
+      _isAr ? 'لم يتم العثور على الجهاز "$target" — اختره يدوياً' : 'Target device "$target" not found — select manually';
+}

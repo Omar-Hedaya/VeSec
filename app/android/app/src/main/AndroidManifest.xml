@@ -21,6 +21,7 @@
     <!-- localsend: keep the app process alive while files are being received.
          FOREGROUND_SERVICE and POST_NOTIFICATIONS come from the flutter_foreground_task manifest. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Android TV -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -70,6 +71,12 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
+            </intent-filter>
+
+            <!-- LocalSend Mod: Direct send automation intent (e.g., from Termux) -->
+            <intent-filter>
+                <action android:name="org.localsend.omar_mod.DIRECT_SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
         </activity>

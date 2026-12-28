@@ -99,6 +99,11 @@ const _warnBeforeAutoAcceptApk = 'ls_warn_before_auto_accept_apk';
 const _defaultStartTab = 'ls_default_start_tab';
 const _stripExifMetadata = 'ls_strip_exif_metadata';
 const _convertModernImagesToJpg = 'ls_convert_modern_images_to_jpg';
+const _arabicFontFamily = 'ls_arabic_font_family';
+const _favoritesOnlyMode = 'ls_favorites_only_mode';
+const _autoZipFolders = 'ls_auto_zip_folders';
+const _incomingRequestSound = 'ls_incoming_request_sound';
+const _transferCompleteSound = 'ls_transfer_complete_sound';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -455,6 +460,46 @@ class PersistenceService {
 
   Future<void> setConvertModernImagesToJpg(bool convertModernImagesToJpg) async {
     await _prefs.setBool(_convertModernImagesToJpg, convertModernImagesToJpg);
+  }
+
+  String getArabicFontFamily() {
+    return _prefs.getString(_arabicFontFamily) ?? 'Noto Sans Arabic';
+  }
+
+  Future<void> setArabicFontFamily(String arabicFontFamily) async {
+    await _prefs.setString(_arabicFontFamily, arabicFontFamily);
+  }
+
+  bool isFavoritesOnlyMode() {
+    return _prefs.getBool(_favoritesOnlyMode) ?? false;
+  }
+
+  Future<void> setFavoritesOnlyMode(bool favoritesOnlyMode) async {
+    await _prefs.setBool(_favoritesOnlyMode, favoritesOnlyMode);
+  }
+
+  bool isAutoZipFolders() {
+    return _prefs.getBool(_autoZipFolders) ?? false;
+  }
+
+  Future<void> setAutoZipFolders(bool autoZipFolders) async {
+    await _prefs.setBool(_autoZipFolders, autoZipFolders);
+  }
+
+  bool isIncomingRequestSound() {
+    return _prefs.getBool(_incomingRequestSound) ?? true;
+  }
+
+  Future<void> setIncomingRequestSound(bool incomingRequestSound) async {
+    await _prefs.setBool(_incomingRequestSound, incomingRequestSound);
+  }
+
+  bool isTransferCompleteSound() {
+    return _prefs.getBool(_transferCompleteSound) ?? true;
+  }
+
+  Future<void> setTransferCompleteSound(bool transferCompleteSound) async {
+    await _prefs.setBool(_transferCompleteSound, transferCompleteSound);
   }
 
   String getMulticastGroup() {

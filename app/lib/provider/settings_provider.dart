@@ -82,6 +82,11 @@ class SettingsService extends PureNotifier<SettingsState> {
     defaultStartTab: _persistence.getDefaultStartTab(),
     stripExifMetadata: _persistence.isStripExifMetadata(),
     convertModernImagesToJpg: _persistence.isConvertModernImagesToJpg(),
+    arabicFontFamily: _persistence.getArabicFontFamily(),
+    favoritesOnlyMode: _persistence.isFavoritesOnlyMode(),
+    autoZipFolders: _persistence.isAutoZipFolders(),
+    incomingRequestSound: _persistence.isIncomingRequestSound(),
+    transferCompleteSound: _persistence.isTransferCompleteSound(),
     discoveryTimeout: _persistence.getDiscoveryTimeout(),
     advancedSettings: _persistence.getAdvancedSettingsEnabled(),
   );
@@ -349,6 +354,41 @@ class SettingsService extends PureNotifier<SettingsState> {
     await _persistence.setConvertModernImagesToJpg(convertModernImagesToJpg);
     state = state.copyWith(
       convertModernImagesToJpg: convertModernImagesToJpg,
+    );
+  }
+
+  Future<void> setArabicFontFamily(String arabicFontFamily) async {
+    await _persistence.setArabicFontFamily(arabicFontFamily);
+    state = state.copyWith(
+      arabicFontFamily: arabicFontFamily,
+    );
+  }
+
+  Future<void> setFavoritesOnlyMode(bool favoritesOnlyMode) async {
+    await _persistence.setFavoritesOnlyMode(favoritesOnlyMode);
+    state = state.copyWith(
+      favoritesOnlyMode: favoritesOnlyMode,
+    );
+  }
+
+  Future<void> setAutoZipFolders(bool autoZipFolders) async {
+    await _persistence.setAutoZipFolders(autoZipFolders);
+    state = state.copyWith(
+      autoZipFolders: autoZipFolders,
+    );
+  }
+
+  Future<void> setIncomingRequestSound(bool incomingRequestSound) async {
+    await _persistence.setIncomingRequestSound(incomingRequestSound);
+    state = state.copyWith(
+      incomingRequestSound: incomingRequestSound,
+    );
+  }
+
+  Future<void> setTransferCompleteSound(bool transferCompleteSound) async {
+    await _persistence.setTransferCompleteSound(transferCompleteSound);
+    state = state.copyWith(
+      transferCompleteSound: transferCompleteSound,
     );
   }
 }

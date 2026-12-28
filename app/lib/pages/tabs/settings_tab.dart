@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/config/theme.dart';
@@ -15,6 +17,8 @@ import 'package:localsend_app/provider/version_provider.dart';
 import 'package:localsend_app/util/alias_generator.dart';
 import 'package:localsend_app/util/device_type_ext.dart';
 import 'package:localsend_app/util/i18n.dart';
+import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/device_info_helper.dart';
 import 'package:localsend_app/util/native/macos_channel.dart';
 import 'package:localsend_app/util/native/pick_directory_path.dart';
@@ -167,13 +171,29 @@ class SettingsTab extends StatelessWidget {
                   },
                 ),
                 _SettingsEntry(
-                  label: 'Default start tab',
+                  label: ModStrings.fontFamily,
+                  child: CustomDropdownButton<String>(
+                    value: vm.settings.arabicFontFamily,
+                    items: ModStrings.arabicFontFamilies.map((font) {
+                      return DropdownMenuItem(
+                        value: font,
+                        alignment: Alignment.center,
+                        child: Text(font, style: TextStyle(fontFamily: font), overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (value) async {
+                      await ref.notifier(settingsProvider).setArabicFontFamily(value);
+                    },
+                  ),
+                ),
+                _SettingsEntry(
+                  label: ModStrings.defaultStartTab,
                   child: CustomDropdownButton<String>(
                     value: vm.settings.defaultStartTab,
-                    items: const [
-                      DropdownMenuItem(value: 'receive', alignment: Alignment.center, child: Text('Receive')),
-                      DropdownMenuItem(value: 'send', alignment: Alignment.center, child: Text('Send')),
-                      DropdownMenuItem(value: 'history', alignment: Alignment.center, child: Text('History')),
+                    items: [
+                      DropdownMenuItem(value: 'receive', alignment: Alignment.center, child: Text(ModStrings.tabReceive)),
+                      DropdownMenuItem(value: 'send', alignment: Alignment.center, child: Text(ModStrings.tabSend)),
+                      DropdownMenuItem(value: 'history', alignment: Alignment.center, child: Text(ModStrings.tabHistory)),
                     ],
                     onChanged: (value) async {
                       await ref.notifier(settingsProvider).setDefaultStartTab(value);
@@ -181,23 +201,24 @@ class SettingsTab extends StatelessWidget {
                   ),
                 ),
                 _SettingsEntry(
-                  label: 'Backup & restore settings',
+                  label: ModStrings.backupAndRestore,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       TextButton.icon(
                         onPressed: () async => exportSettingsBackup(context, ref),
                         icon: const Icon(Icons.upload_file, size: 18),
-                        label: const Text('Export'),
+                        label: Text(ModStrings.exportLabel),
                       ),
                       TextButton.icon(
                         onPressed: () async => importSettingsBackup(context, ref),
                         icon: const Icon(Icons.download, size: 18),
-                        label: const Text('Import'),
+                        label: Text(ModStrings.importLabel),
                       ),
                     ],
                   ),
                 ),
+                if (Platform.isAndroid) const _BatteryOptimizationEntry(),
               ],
             ),
             _SettingsSection(
@@ -259,18 +280,44 @@ class SettingsTab extends StatelessWidget {
                   },
                 ),
                 _BooleanEntry(
-                  label: 'Sort received files into subfolders',
+                  label: ModStrings.sortFilesIntoSubfolders,
                   value: vm.settings.sortFilesByType,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setSortFilesByType(b);
                   },
                 ),
                 _BooleanEntry(
-                  label: 'Warn before auto-accepting APK / executables',
+                  label: ModStrings.warnBeforeAutoAcceptApk,
                   value: vm.settings.warnBeforeAutoAcceptApk,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setWarnBeforeAutoAcceptApk(b);
                   },
+                ),
+                _SettingsEntry(
+                  label: ModStrings.incomingRequestSound,
+                  child: CustomDropdownButton<bool>(
+                    value: vm.settings.incomingRequestSound,
+                    items: [
+                      DropdownMenuItem(value: true, alignment: Alignment.center, child: Text(ModStrings.soundDefault)),
+                      DropdownMenuItem(value: false, alignment: Alignment.center, child: Text(ModStrings.soundSilent)),
+                    ],
+                    onChanged: (value) async {
+                      await ref.notifier(settingsProvider).setIncomingRequestSound(value);
+                    },
+                  ),
+                ),
+                _SettingsEntry(
+                  label: ModStrings.transferCompleteSound,
+                  child: CustomDropdownButton<bool>(
+                    value: vm.settings.transferCompleteSound,
+                    items: [
+                      DropdownMenuItem(value: true, alignment: Alignment.center, child: Text(ModStrings.soundDefault)),
+                      DropdownMenuItem(value: false, alignment: Alignment.center, child: Text(ModStrings.soundSilent)),
+                    ],
+                    onChanged: (value) async {
+                      await ref.notifier(settingsProvider).setTransferCompleteSound(value);
+                    },
+                  ),
                 ),
                 if (checkPlatformWithFileSystem())
                   _SettingsEntry(
@@ -345,17 +392,24 @@ class SettingsTab extends StatelessWidget {
               title: t.settingsTab.send.title,
               children: [
                 _BooleanEntry(
-                  label: 'Strip EXIF metadata from images',
+                  label: ModStrings.stripExifMetadata,
                   value: vm.settings.stripExifMetadata,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setStripExifMetadata(b);
                   },
                 ),
                 _BooleanEntry(
-                  label: 'Convert HEIC/WebP to JPG',
+                  label: ModStrings.convertHeicWebpToJpg,
                   value: vm.settings.convertModernImagesToJpg,
                   onChanged: (b) async {
                     await ref.notifier(settingsProvider).setConvertModernImagesToJpg(b);
+                  },
+                ),
+                _BooleanEntry(
+                  label: ModStrings.autoZipFolders,
+                  value: vm.settings.autoZipFolders,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setAutoZipFolders(b);
                   },
                 ),
                 if (vm.advanced) ...[
@@ -892,5 +946,61 @@ extension on ColorMode {
       ColorMode.yaru => 'Yaru',
       ColorMode.custom => t.settingsTab.general.colorOptions.custom,
     };
+  }
+}
+
+class _BatteryOptimizationEntry extends StatefulWidget {
+  const _BatteryOptimizationEntry();
+
+  @override
+  State<_BatteryOptimizationEntry> createState() => _BatteryOptimizationEntryState();
+}
+
+class _BatteryOptimizationEntryState extends State<_BatteryOptimizationEntry> with WidgetsBindingObserver {
+  bool _isUnrestricted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+    }
+  }
+
+  Future<void> _refresh() async {
+    final unrestricted = await isIgnoringBatteryOptimizations();
+    if (mounted) {
+      setState(() => _isUnrestricted = unrestricted);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsEntry(
+      label: ModStrings.ignoreBatteryOptimization,
+      child: TextButton.icon(
+        onPressed: () async {
+          await requestIgnoreBatteryOptimizations();
+        },
+        icon: Icon(
+          _isUnrestricted ? Icons.check_circle : Icons.battery_alert,
+          size: 18,
+          color: _isUnrestricted ? Colors.green : Theme.of(context).colorScheme.warning,
+        ),
+        label: Text(_isUnrestricted ? ModStrings.batteryUnrestricted : ModStrings.batteryOptimized),
+      ),
+    );
   }
 }

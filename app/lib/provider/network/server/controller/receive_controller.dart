@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:localsend_app/model/state/server/receive_session_state.dart';
 import 'package:localsend_app/model/state/server/receiving_file.dart';
 import 'package:localsend_app/pages/home_page.dart';
@@ -143,6 +144,10 @@ class ReceiveController {
     if (quickSave && settings.warnBeforeAutoAcceptApk && files.values.any((f) => isExecutableOrApkFile(f.fileName))) {
       // Always prompt the user before accepting APK or executable files.
       quickSave = false;
+    }
+
+    if (settings.incomingRequestSound) {
+      unawaited(SystemSound.play(SystemSoundType.alert));
     }
 
     if (quickSave) {
@@ -423,6 +428,9 @@ class ReceiveController {
         ),
       );
       final settings = server.ref.read(settingsProvider);
+      if (settings.transferCompleteSound) {
+        unawaited(SystemSound.play(SystemSoundType.alert));
+      }
       // Only auto-close fully successful sessions: a failed file may still be
       // retried by the sender (e.g. after a checksum mismatch), which requires
       // the session to stay open.

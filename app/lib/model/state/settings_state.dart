@@ -43,6 +43,11 @@ class SettingsState with SettingsStateMappable {
   final String defaultStartTab; // 'receive', 'send', or 'history'
   final bool stripExifMetadata; // strip EXIF metadata from images before sending
   final bool convertModernImagesToJpg; // convert HEIC/WebP images to JPG before sending
+  final String arabicFontFamily; // offline Arabic font family when locale is ar
+  final bool favoritesOnlyMode; // show only favorite devices in nearby devices
+  final bool autoZipFolders; // compress folders into a temporary .zip before sending
+  final bool incomingRequestSound; // play default sound on incoming request
+  final bool transferCompleteSound; // play default sound on transfer completion
   final int discoveryTimeout;
   final bool advancedSettings;
 
@@ -81,6 +86,11 @@ class SettingsState with SettingsStateMappable {
     required this.defaultStartTab,
     required this.stripExifMetadata,
     required this.convertModernImagesToJpg,
+    required this.arabicFontFamily,
+    required this.favoritesOnlyMode,
+    required this.autoZipFolders,
+    required this.incomingRequestSound,
+    required this.transferCompleteSound,
     required this.discoveryTimeout,
     required this.advancedSettings,
   });

@@ -10,12 +10,14 @@ import 'package:localsend_app/pages/receive_page.dart';
 import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/file_sort_helper.dart';
+import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/util/native/open_folder.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/widget/dialogs/file_info_dialog.dart';
 import 'package:localsend_app/widget/dialogs/history_clear_dialog.dart';
+import 'package:localsend_app/widget/dialogs/text_code_viewer_dialog.dart';
 import 'package:localsend_app/widget/file_thumbnail.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
@@ -44,17 +46,22 @@ enum _EntryOption {
 }
 
 enum _HistoryFilter {
-  all('All'),
-  images('Images'),
-  documents('Documents'),
-  apks('APKs'),
-  videos('Videos'),
-  others('Others')
+  all,
+  images,
+  documents,
+  apks,
+  videos,
+  others
   ;
 
-  const _HistoryFilter(this.label);
-
-  final String label;
+  String get label => switch (this) {
+    _HistoryFilter.all => ModStrings.filterAll,
+    _HistoryFilter.images => ModStrings.filterImages,
+    _HistoryFilter.documents => ModStrings.filterDocuments,
+    _HistoryFilter.apks => ModStrings.filterApks,
+    _HistoryFilter.videos => ModStrings.filterVideos,
+    _HistoryFilter.others => ModStrings.filterOthers,
+  };
 
   bool matches(ReceiveHistoryEntry entry) {
     if (this == _HistoryFilter.all) return true;
@@ -109,7 +116,7 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
     await Clipboard.setData(ClipboardData(text: filePath));
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('File path copied to clipboard')),
+        SnackBar(content: Text(ModStrings.pathCopied)),
       );
     }
   }
@@ -122,12 +129,12 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('SHA-256 Checksum'),
+          title: Text(ModStrings.sha256Checksum),
           content: FutureBuilder<String>(
             future: () async {
               final file = File(filePath);
               if (!await file.exists()) {
-                return 'File not found on device storage.';
+                return ModStrings.fileNotFound;
               }
               final digest = await sha256.bind(file.openRead()).first;
               return digest.toString();
@@ -139,7 +146,7 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
-              final hash = snapshot.data ?? 'Unable to calculate checksum.';
+              final hash = snapshot.data ?? ModStrings.checksumError;
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,12 +167,12 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                   await Clipboard.setData(ClipboardData(text: digest.toString()));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('SHA-256 checksum copied')),
+                      SnackBar(content: Text(ModStrings.sha256Copied)),
                     );
                   }
                 }
               },
-              child: const Text('Copy'),
+              child: Text(ModStrings.copy),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
@@ -188,8 +195,8 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete file from storage?'),
-        content: Text('This will permanently delete "${entry.fileName}" from your device and remove it from history.'),
+        title: Text(ModStrings.deleteFromStorageTitle),
+        content: Text(ModStrings.deleteFromStorageBody(entry.fileName)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -213,13 +220,13 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
       await dispatcher.dispatchAsync(RemoveHistoryEntryAction(entry.id));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('File deleted from storage')),
+          SnackBar(content: Text(ModStrings.fileDeleted)),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not delete file: $e')),
+          SnackBar(content: Text(ModStrings.deleteFailed(e))),
         );
       }
     }
@@ -294,7 +301,7 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search files or senders...',
+                  hintText: ModStrings.searchHistoryHint,
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: _searchController.text.isEmpty
                       ? null
@@ -336,7 +343,7 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
               padding: const EdgeInsets.only(top: 100),
               child: Center(
                 child: Text(
-                  entries.isEmpty ? t.receiveHistoryPage.empty : 'No matching files',
+                  entries.isEmpty ? t.receiveHistoryPage.empty : ModStrings.noMatchingFiles,
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
@@ -346,6 +353,7 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
               // The same corners as the thumbnail, which the focus highlight and ring hug.
               const borderRadius = BorderRadius.all(Radius.circular(10));
               final historyDispatcher = context.redux(receiveHistoryProvider);
+              final canViewAsText = entry.path != null && isTextOrCodeFile(entry.fileName);
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
                 child: InkWell(
@@ -384,6 +392,15 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
 
                             // ignore: unawaited_futures
                             context.push(() => ReceivePage(vm));
+                            return;
+                          }
+
+                          if (canViewAsText) {
+                            await TextCodeViewerDialog.open(
+                              context,
+                              fileName: entry.fileName,
+                              filePath: entry.path!,
+                            );
                             return;
                           }
 
@@ -470,6 +487,18 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (canViewAsText)
+                                  IconButton(
+                                    tooltip: ModStrings.viewTextCode,
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.code),
+                                    onPressed: () async => TextCodeViewerDialog.open(
+                                      context,
+                                      fileName: entry.fileName,
+                                      filePath: entry.path!,
+                                    ),
+                                  ),
                                 IconButton(
                                   tooltip: t.receiveHistoryPage.entryActions.open,
                                   iconSize: 18,
@@ -478,21 +507,21 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                                   onPressed: () async => _openFile(context, entry, historyDispatcher),
                                 ),
                                 IconButton(
-                                  tooltip: 'Copy path',
+                                  tooltip: ModStrings.copyPath,
                                   iconSize: 18,
                                   visualDensity: VisualDensity.compact,
                                   icon: const Icon(Icons.copy),
                                   onPressed: () async => _copyFilePath(context, entry.path!),
                                 ),
                                 IconButton(
-                                  tooltip: 'SHA-256 Checksum',
+                                  tooltip: ModStrings.sha256Checksum,
                                   iconSize: 18,
                                   visualDensity: VisualDensity.compact,
                                   icon: const Icon(Icons.verified_user_outlined),
                                   onPressed: () async => _showSha256Dialog(context, entry),
                                 ),
                                 IconButton(
-                                  tooltip: 'Delete file from storage',
+                                  tooltip: ModStrings.deleteFromStorage,
                                   iconSize: 18,
                                   visualDensity: VisualDensity.compact,
                                   icon: const Icon(Icons.delete_outline),

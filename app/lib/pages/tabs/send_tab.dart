@@ -16,6 +16,7 @@ import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/favorites.dart';
+import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/file_picker.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/widget/big_button.dart';
@@ -85,8 +86,8 @@ class SendTab extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.only(left: _horizontalPadding, right: _horizontalPadding, bottom: 10),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(
+                  width: double.infinity,
                   child: FilledButton.tonalIcon(
                     onPressed: () async {
                       final data = await Clipboard.getData(Clipboard.kTextPlain);
@@ -94,7 +95,7 @@ class SendTab extends StatelessWidget {
                       if (text == null || text.isEmpty) {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Clipboard is empty')),
+                            SnackBar(content: Text(ModStrings.clipboardEmpty)),
                           );
                         }
                         return;
@@ -102,12 +103,12 @@ class SendTab extends StatelessWidget {
                       ref.redux(selectedSendingFilesProvider).dispatch(AddMessageAction(message: text));
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Clipboard text ready — tap a device to send')),
+                          SnackBar(content: Text(ModStrings.clipboardReady)),
                         );
                       }
                     },
                     icon: const Icon(Icons.content_paste_go),
-                    label: const Text('Paste & Send Clipboard'),
+                    label: Text(ModStrings.pasteAndSendClipboard),
                   ),
                 ),
               ),
@@ -229,37 +230,68 @@ class SendTab extends StatelessWidget {
                 ),
               ],
             ),
-            if (vm.nearbyDevices.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
-                child: Opacity(
-                  opacity: 0.3,
-                  child: DevicePlaceholderListTile(),
+            Padding(
+              padding: const EdgeInsets.only(left: _horizontalPadding, right: _horizontalPadding, bottom: 8),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Builder(
+                  builder: (context) {
+                    final favoritesOnly = ref.watch(settingsProvider.select((s) => s.favoritesOnlyMode));
+                    return FilterChip(
+                      avatar: Icon(favoritesOnly ? Icons.favorite : Icons.favorite_border, size: 16),
+                      label: Text(ModStrings.favoritesOnly),
+                      selected: favoritesOnly,
+                      onSelected: (value) async {
+                        await ref.notifier(settingsProvider).setFavoritesOnlyMode(value);
+                      },
+                    );
+                  },
                 ),
               ),
-            ...vm.nearbyDevices.map((device) {
-              final favoriteEntry = vm.favoriteDevices.findDevice(device);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
-                child: Hero(
-                  tag: 'device-${device.ip}',
-                  child: vm.sendMode == SendMode.multiple
-                      ? _MultiSendDeviceListTile(
-                          device: device,
-                          isFavorite: favoriteEntry != null,
-                          nameOverride: favoriteEntry?.alias,
-                          vm: vm,
-                        )
-                      : DeviceListTile(
-                          device: device,
-                          isFavorite: favoriteEntry != null,
-                          nameOverride: favoriteEntry?.alias,
-                          onDetailsTap: () async => await context.push(() => DeviceDetailsPage(device: device)),
-                          onTap: () async => await vm.onTapDevice(context, device),
+            ),
+            Builder(
+              builder: (context) {
+                final favoritesOnly = ref.watch(settingsProvider.select((s) => s.favoritesOnlyMode));
+                final visibleDevices = favoritesOnly
+                    ? vm.nearbyDevices.where((d) => vm.favoriteDevices.findDevice(d) != null).toList()
+                    : vm.nearbyDevices;
+                return Column(
+                  children: [
+                    if (visibleDevices.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
+                        child: Opacity(
+                          opacity: 0.3,
+                          child: DevicePlaceholderListTile(),
                         ),
-                ),
-              );
-            }),
+                      ),
+                    ...visibleDevices.map((device) {
+                      final favoriteEntry = vm.favoriteDevices.findDevice(device);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
+                        child: Hero(
+                          tag: 'device-${device.ip}',
+                          child: vm.sendMode == SendMode.multiple
+                              ? _MultiSendDeviceListTile(
+                                  device: device,
+                                  isFavorite: favoriteEntry != null,
+                                  nameOverride: favoriteEntry?.alias,
+                                  vm: vm,
+                                )
+                              : DeviceListTile(
+                                  device: device,
+                                  isFavorite: favoriteEntry != null,
+                                  nameOverride: favoriteEntry?.alias,
+                                  onDetailsTap: () async => await context.push(() => DeviceDetailsPage(device: device)),
+                                  onTap: () async => await vm.onTapDevice(context, device),
+                                ),
+                        ),
+                      );
+                    }),
+                  ],
+                );
+              },
+            ),
             const SizedBox(height: 10),
             Center(
               child: TextButton(

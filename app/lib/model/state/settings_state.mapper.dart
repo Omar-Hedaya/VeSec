@@ -191,6 +191,32 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     'convertModernImagesToJpg',
     _$convertModernImagesToJpg,
   );
+  static String _$arabicFontFamily(SettingsState v) => v.arabicFontFamily;
+  static const Field<SettingsState, String> _f$arabicFontFamily = Field(
+    'arabicFontFamily',
+    _$arabicFontFamily,
+  );
+  static bool _$favoritesOnlyMode(SettingsState v) => v.favoritesOnlyMode;
+  static const Field<SettingsState, bool> _f$favoritesOnlyMode = Field(
+    'favoritesOnlyMode',
+    _$favoritesOnlyMode,
+  );
+  static bool _$autoZipFolders(SettingsState v) => v.autoZipFolders;
+  static const Field<SettingsState, bool> _f$autoZipFolders = Field(
+    'autoZipFolders',
+    _$autoZipFolders,
+  );
+  static bool _$incomingRequestSound(SettingsState v) => v.incomingRequestSound;
+  static const Field<SettingsState, bool> _f$incomingRequestSound = Field(
+    'incomingRequestSound',
+    _$incomingRequestSound,
+  );
+  static bool _$transferCompleteSound(SettingsState v) =>
+      v.transferCompleteSound;
+  static const Field<SettingsState, bool> _f$transferCompleteSound = Field(
+    'transferCompleteSound',
+    _$transferCompleteSound,
+  );
   static int _$discoveryTimeout(SettingsState v) => v.discoveryTimeout;
   static const Field<SettingsState, int> _f$discoveryTimeout = Field(
     'discoveryTimeout',
@@ -238,6 +264,11 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     #defaultStartTab: _f$defaultStartTab,
     #stripExifMetadata: _f$stripExifMetadata,
     #convertModernImagesToJpg: _f$convertModernImagesToJpg,
+    #arabicFontFamily: _f$arabicFontFamily,
+    #favoritesOnlyMode: _f$favoritesOnlyMode,
+    #autoZipFolders: _f$autoZipFolders,
+    #incomingRequestSound: _f$incomingRequestSound,
+    #transferCompleteSound: _f$transferCompleteSound,
     #discoveryTimeout: _f$discoveryTimeout,
     #advancedSettings: _f$advancedSettings,
   };
@@ -278,6 +309,11 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
       defaultStartTab: data.dec(_f$defaultStartTab),
       stripExifMetadata: data.dec(_f$stripExifMetadata),
       convertModernImagesToJpg: data.dec(_f$convertModernImagesToJpg),
+      arabicFontFamily: data.dec(_f$arabicFontFamily),
+      favoritesOnlyMode: data.dec(_f$favoritesOnlyMode),
+      autoZipFolders: data.dec(_f$autoZipFolders),
+      incomingRequestSound: data.dec(_f$incomingRequestSound),
+      transferCompleteSound: data.dec(_f$transferCompleteSound),
       discoveryTimeout: data.dec(_f$discoveryTimeout),
       advancedSettings: data.dec(_f$advancedSettings),
     );
@@ -384,6 +420,11 @@ abstract class SettingsStateCopyWith<$R, $In extends SettingsState, $Out>
     String? defaultStartTab,
     bool? stripExifMetadata,
     bool? convertModernImagesToJpg,
+    String? arabicFontFamily,
+    bool? favoritesOnlyMode,
+    bool? autoZipFolders,
+    bool? incomingRequestSound,
+    bool? transferCompleteSound,
     int? discoveryTimeout,
     bool? advancedSettings,
   });
@@ -452,6 +493,11 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     String? defaultStartTab,
     bool? stripExifMetadata,
     bool? convertModernImagesToJpg,
+    String? arabicFontFamily,
+    bool? favoritesOnlyMode,
+    bool? autoZipFolders,
+    bool? incomingRequestSound,
+    bool? transferCompleteSound,
     int? discoveryTimeout,
     bool? advancedSettings,
   }) => $apply(
@@ -496,6 +542,13 @@ class _SettingsStateCopyWithImpl<$R, $Out>
       if (stripExifMetadata != null) #stripExifMetadata: stripExifMetadata,
       if (convertModernImagesToJpg != null)
         #convertModernImagesToJpg: convertModernImagesToJpg,
+      if (arabicFontFamily != null) #arabicFontFamily: arabicFontFamily,
+      if (favoritesOnlyMode != null) #favoritesOnlyMode: favoritesOnlyMode,
+      if (autoZipFolders != null) #autoZipFolders: autoZipFolders,
+      if (incomingRequestSound != null)
+        #incomingRequestSound: incomingRequestSound,
+      if (transferCompleteSound != null)
+        #transferCompleteSound: transferCompleteSound,
       if (discoveryTimeout != null) #discoveryTimeout: discoveryTimeout,
       if (advancedSettings != null) #advancedSettings: advancedSettings,
     }),
@@ -556,6 +609,20 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     convertModernImagesToJpg: data.get(
       #convertModernImagesToJpg,
       or: $value.convertModernImagesToJpg,
+    ),
+    arabicFontFamily: data.get(#arabicFontFamily, or: $value.arabicFontFamily),
+    favoritesOnlyMode: data.get(
+      #favoritesOnlyMode,
+      or: $value.favoritesOnlyMode,
+    ),
+    autoZipFolders: data.get(#autoZipFolders, or: $value.autoZipFolders),
+    incomingRequestSound: data.get(
+      #incomingRequestSound,
+      or: $value.incomingRequestSound,
+    ),
+    transferCompleteSound: data.get(
+      #transferCompleteSound,
+      or: $value.transferCompleteSound,
     ),
     discoveryTimeout: data.get(#discoveryTimeout, or: $value.discoveryTimeout),
     advancedSettings: data.get(#advancedSettings, or: $value.advancedSettings),

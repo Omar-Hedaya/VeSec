@@ -11,8 +11,12 @@ import 'package:localsend_app/pages/receive_history_page.dart';
 import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab.dart';
 import 'package:localsend_app/pages/tabs/settings_tab.dart';
+import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
+import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
+import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/widget/responsive_builder.dart';
@@ -75,11 +79,69 @@ class _HomePageState extends State<HomePage> with Refena {
     ensureRef((ref) async {
       ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(widget.initialTab));
       await postInit(context, ref, widget.appStart);
+      if (Platform.isAndroid) {
+        await _handleDirectSendIntent(ref);
+      }
       if (widget.openHistoryOnStart && mounted) {
         // ignore: unawaited_futures
         context.push(() => const ReceiveHistoryPage());
       }
     });
+  }
+
+  Future<void> _handleDirectSendIntent(Ref ref) async {
+    final payload = await consumeDirectSendIntent();
+    if (payload == null) return;
+
+    if (payload.filePath != null && payload.filePath!.isNotEmpty) {
+      final file = File(payload.filePath!);
+      if (await file.exists()) {
+        await ref
+            .redux(selectedSendingFilesProvider)
+            .dispatchAsync(
+              AddFilesAction(
+                files: [file],
+                converter: CrossFileConverters.convertFile,
+              ),
+            );
+      }
+    } else if (payload.text != null && payload.text!.isNotEmpty) {
+      ref.redux(selectedSendingFilesProvider).dispatch(AddMessageAction(message: payload.text!));
+    } else {
+      return;
+    }
+
+    ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(HomeTab.send));
+
+    final targetQuery = payload.targetIp ?? payload.targetAlias;
+    if (targetQuery == null || targetQuery.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ModStrings.directSendReady)),
+        );
+      }
+      return;
+    }
+
+    final devices = ref.read(nearbyDevicesProvider).devices.values;
+    final match = devices.where((d) {
+      if (payload.targetIp != null && payload.targetIp!.isNotEmpty && d.ip == payload.targetIp) return true;
+      if (payload.targetAlias != null && payload.targetAlias!.isNotEmpty && d.alias.toLowerCase() == payload.targetAlias!.toLowerCase()) {
+        return true;
+      }
+      return false;
+    }).firstOrNull;
+
+    if (match != null) {
+      final files = ref.read(selectedSendingFilesProvider);
+      if (files.isNotEmpty) {
+        await ref.notifier(sendProvider).startSession(target: match, files: files, background: false);
+      }
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ModStrings.directSendTargetNotFound(targetQuery))),
+      );
+    }
   }
 
   @override
@@ -97,9 +159,9 @@ class _HomePageState extends State<HomePage> with Refena {
         if (_lastBackPressed == null || now.difference(_lastBackPressed!) > const Duration(seconds: 2)) {
           _lastBackPressed = now;
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Press back again to exit'),
-              duration: Duration(seconds: 2),
+            SnackBar(
+              content: Text(ModStrings.pressBackAgainToExit),
+              duration: const Duration(seconds: 2),
             ),
           );
           return;

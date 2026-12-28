@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:localsend_app/model/cross_file.dart';
+import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/folder_zip_helper.dart';
 import 'package:localsend_app/util/native/cache_helper.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart' as android_channel;
 import 'package:localsend_app/util/native/cross_file_converters.dart';
@@ -154,6 +156,17 @@ class AddDirectoryAction extends AsyncReduxAction<SelectedSendingFilesNotifier, 
 
   @override
   Future<List<CrossFile>> reduce() async {
+    if (ref.read(settingsProvider).autoZipFolders) {
+      _logger.info('Auto-zipping directory $directoryPath');
+      final zipped = await zipDirectoryToTempFile(directoryPath);
+      if (zipped != null) {
+        return List.unmodifiable([
+          ...state,
+          zipped,
+        ]);
+      }
+    }
+
     _logger.info('Reading files in $directoryPath');
     final newFiles = <CrossFile>[];
     final directoryName = p.basename(directoryPath);
