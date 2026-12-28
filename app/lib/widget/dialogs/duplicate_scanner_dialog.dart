@@ -12,7 +12,10 @@ class DuplicateScannerDialog extends StatefulWidget {
   const DuplicateScannerDialog({required this.folderPath, super.key});
 
   static Future<void> open(BuildContext context, String folderPath) async {
-    await showDialog<void>(context: context, builder: (_) => DuplicateScannerDialog(folderPath: folderPath));
+    await showDialog<void>(
+      context: context,
+      builder: (_) => DuplicateScannerDialog(folderPath: folderPath),
+    );
   }
 
   @override
@@ -54,20 +57,22 @@ class _DuplicateScannerDialogState extends State<DuplicateScannerDialog> {
             child: snapshot.connectionState != ConnectionState.done
                 ? const Center(child: CircularProgressIndicator())
                 : groups.isEmpty
-                    ? Center(child: Text(ModStrings.noDuplicatesFound, style: const TextStyle(color: Colors.grey)))
-                    : ListView.builder(
-                        itemCount: groups.length,
-                        itemBuilder: (_, i) {
-                          final g = groups[i];
-                          return ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.copy_all, size: 18),
-                            title: Text(p.basename(g.files.first.path), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text('${g.files.length} copies • ${g.sizeBytes.asReadableFileSize} each'),
-                          );
-                        },
-                      ),
+                ? Center(
+                    child: Text(ModStrings.noDuplicatesFound, style: const TextStyle(color: Colors.grey)),
+                  )
+                : ListView.builder(
+                    itemCount: groups.length,
+                    itemBuilder: (_, i) {
+                      final g = groups[i];
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.copy_all, size: 18),
+                        title: Text(p.basename(g.files.first.path), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('${g.files.length} copies • ${g.sizeBytes.asReadableFileSize} each'),
+                      );
+                    },
+                  ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t.general.close)),

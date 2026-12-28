@@ -362,7 +362,9 @@ class _ChatTabState extends State<ChatTab> with Refena {
           VerticalDivider(width: 1, color: Theme.of(context).dividerColor.withValues(alpha: 0.2)),
           Expanded(
             child: selectedPeer == null
-                ? Center(child: Text(ModStrings.noChatDevices, style: const TextStyle(color: Colors.grey)))
+                ? Center(
+                    child: Text(ModStrings.noChatDevices, style: const TextStyle(color: Colors.grey)),
+                  )
                 : _buildConversationView(context, selectedPeer, threads[selectedPeer.id] ?? const [], showBackButton: false),
           ),
         ],
@@ -652,7 +654,8 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   if (msg.isEdited) ...[
                                     Text(
                                       ModStrings.editedLabel,
-                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey, fontStyle: FontStyle.italic),
+                                      style: Theme.of(context).textTheme.bodySmall
+                                          ?.copyWith(fontSize: 10, color: Colors.grey, fontStyle: FontStyle.italic),
                                     ),
                                     const SizedBox(width: 4),
                                   ],

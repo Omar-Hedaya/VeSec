@@ -80,7 +80,10 @@ class _MeshPainter extends CustomPainter {
       canvas.drawCircle(peerPos, 11, nodePaint);
 
       final tp = TextPainter(
-        text: TextSpan(text: peers[i], style: const TextStyle(color: Colors.white70, fontSize: 11)),
+        text: TextSpan(
+          text: peers[i],
+          style: const TextStyle(color: Colors.white70, fontSize: 11),
+        ),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: 110);
       tp.paint(canvas, Offset(peerPos.dx - tp.width / 2, peerPos.dy + 20));

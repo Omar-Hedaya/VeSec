@@ -56,9 +56,17 @@ class _VesecOnboardingDialogState extends State<VesecOnboardingDialog> {
                       children: [
                         Icon(s.$1, size: 52, color: s.$4),
                         const SizedBox(height: 16),
-                        Text(s.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                        Text(
+                          s.$2,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
                         const SizedBox(height: 8),
-                        Text(s.$3, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Colors.white70)),
+                        Text(
+                          s.$3,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 13, color: Colors.white70),
+                        ),
                       ],
                     );
                   },

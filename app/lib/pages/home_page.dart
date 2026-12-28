@@ -38,8 +38,7 @@ enum HomeTab {
   receive(Icons.wifi),
   send(Icons.send),
   chat(Icons.chat_bubble_outline),
-  settings(Icons.settings)
-  ;
+  settings(Icons.settings);
 
   const HomeTab(this.icon);
 
@@ -185,256 +184,256 @@ class _HomePageState extends State<HomePage> with Refena {
     return Stack(
       children: [
         PopScope(
-      canPop: !checkPlatform([TargetPlatform.android]),
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !checkPlatform([TargetPlatform.android])) {
-          return;
-        }
-        final now = DateTime.now();
-        if (_lastBackPressed == null || now.difference(_lastBackPressed!) > const Duration(seconds: 2)) {
-          _lastBackPressed = now;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(ModStrings.pressBackAgainToExit),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-          return;
-        }
-        SystemNavigator.pop();
-      },
-      child: CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => vm.changeTab(HomeTab.receive),
-        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => vm.changeTab(HomeTab.send),
-        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => vm.changeTab(HomeTab.chat),
-        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => vm.changeTab(HomeTab.settings),
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
-          // ignore: discarded_futures
-          context.push(() => const ReceiveHistoryPage());
-        },
-        const SingleActivator(LogicalKeyboardKey.keyV, control: true): () async {
-          final data = await Clipboard.getData(Clipboard.kTextPlain);
-          final text = data?.text?.trim();
-          if (text == null || text.isEmpty) return;
-          ref.redux(selectedSendingFilesProvider).dispatch(AddMessageAction(message: text));
-          vm.changeTab(HomeTab.send);
-        },
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
-          // ignore: discarded_futures
-          CommandPaletteDialog.open(context, [
-            PaletteCommand(icon: Icons.wifi, label: t.receiveTab.title, onRun: () => vm.changeTab(HomeTab.receive)),
-            PaletteCommand(icon: Icons.send, label: t.sendTab.title, onRun: () => vm.changeTab(HomeTab.send)),
-            PaletteCommand(icon: Icons.chat_bubble_outline, label: ModStrings.chatTab, onRun: () => vm.changeTab(HomeTab.chat)),
-            PaletteCommand(icon: Icons.settings, label: t.settingsTab.title, onRun: () => vm.changeTab(HomeTab.settings)),
-            PaletteCommand(
-              icon: Icons.history,
-              label: ModStrings.openHistoryAction,
-              onRun: () => context.push(() => const ReceiveHistoryPage()),
-            ),
-            PaletteCommand(
-              icon: Icons.schedule_send_outlined,
-              label: ModStrings.openScheduledAction,
-              onRun: () => ScheduledSendDialog.open(context),
-            ),
-          ]);
-        },
-        const SingleActivator(LogicalKeyboardKey.slash, control: true): () {
-          // ignore: discarded_futures
-          ShortcutsCheatSheetDialog.open(context);
-        },
-      },
-      child: DropTarget(
-      onDragEntered: (_) {
-        setState(() {
-          _dragAndDropIndicator = true;
-        });
-      },
-      onDragExited: (_) {
-        setState(() {
-          _dragAndDropIndicator = false;
-        });
-      },
-      onDragDone: (event) async {
-        // the drop may contain a mix of files and directories
-        final droppedDirectories = event.files.where((file) => Directory(file.path).existsSync()).toList();
-        final droppedFiles = event.files.where((file) => !Directory(file.path).existsSync()).toList();
-
-        for (final directory in droppedDirectories) {
-          await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddDirectoryAction(directory.path));
-        }
-
-        if (droppedFiles.isNotEmpty) {
-          await ref
-              .redux(selectedSendingFilesProvider)
-              .dispatchAsync(
-                AddFilesAction(
-                  files: droppedFiles,
-                  converter: CrossFileConverters.convertXFile,
+          canPop: !checkPlatform([TargetPlatform.android]),
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop || !checkPlatform([TargetPlatform.android])) {
+              return;
+            }
+            final now = DateTime.now();
+            if (_lastBackPressed == null || now.difference(_lastBackPressed!) > const Duration(seconds: 2)) {
+              _lastBackPressed = now;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(ModStrings.pressBackAgainToExit),
+                  duration: const Duration(seconds: 2),
                 ),
               );
-        }
-        vm.changeTab(HomeTab.send);
-      },
-      child: ResponsiveBuilder(
-        builder: (sizingInformation) {
-          return Scaffold(
-            body: TvSideMenuFocus(
-              selectedIndex: vm.currentTab.index,
-              menu: sizingInformation.isMobile
-                  ? null
-                  : NavigationRail(
-                      selectedIndex: vm.currentTab.index,
-                      onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
-                      extended: sizingInformation.isDesktop,
-                      backgroundColor: Theme.of(context).cardColorWithElevation,
-                      leading: sizingInformation.isDesktop
-                          ? const Column(
-                              children: [
-                                SizedBox(height: 20),
-                                Text(
-                                  'VeSec',
-                                  style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
-                                  textAlign: TextAlign.center,
-                                ),
-                                SizedBox(height: 20),
-                              ],
-                            )
-                          : null,
-                      destinations: HomeTab.values.map((tab) {
-                        return NavigationRailDestination(
-                          // The initial tab, not the current one: the tab is only set after the first frame.
-                          icon: _RailIcon(icon: tab.icon, autofocus: tab == widget.initialTab),
-                          label: Text(tab.label),
-                        );
-                      }).toList(),
-                    ),
-              page: SafeArea(
-                left: sizingInformation.isMobile,
-                child: Stack(
-                  children: [
-                    Consumer(
-                      builder: (context, ref) {
-                        final animations = ref.watch(animationProvider);
-                        final tabWidget = KeyedSubtree(
-                          key: ValueKey(vm.currentTab),
-                          child: switch (vm.currentTab) {
-                            HomeTab.receive => const ReceiveTab(),
-                            HomeTab.send => const SendTab(),
-                            HomeTab.chat => const ChatTab(),
-                            HomeTab.settings => const SettingsTab(),
-                          },
-                        );
-                        if (!animations) {
-                          return tabWidget;
-                        }
-                        return AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, animation) {
-                            return FadeTransition(
-                              opacity: animation,
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: const Offset(0, 0.025),
-                                  end: Offset.zero,
-                                ).animate(animation),
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: tabWidget,
-                        );
-                      },
-                    ),
-                    if (_dragAndDropIndicator)
-                      Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).scaffoldBackgroundColor,
+              return;
+            }
+            SystemNavigator.pop();
+          },
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => vm.changeTab(HomeTab.receive),
+              const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => vm.changeTab(HomeTab.send),
+              const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => vm.changeTab(HomeTab.chat),
+              const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => vm.changeTab(HomeTab.settings),
+              const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
+                // ignore: discarded_futures
+                context.push(() => const ReceiveHistoryPage());
+              },
+              const SingleActivator(LogicalKeyboardKey.keyV, control: true): () async {
+                final data = await Clipboard.getData(Clipboard.kTextPlain);
+                final text = data?.text?.trim();
+                if (text == null || text.isEmpty) return;
+                ref.redux(selectedSendingFilesProvider).dispatch(AddMessageAction(message: text));
+                vm.changeTab(HomeTab.send);
+              },
+              const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
+                // ignore: discarded_futures
+                CommandPaletteDialog.open(context, [
+                  PaletteCommand(icon: Icons.wifi, label: t.receiveTab.title, onRun: () => vm.changeTab(HomeTab.receive)),
+                  PaletteCommand(icon: Icons.send, label: t.sendTab.title, onRun: () => vm.changeTab(HomeTab.send)),
+                  PaletteCommand(icon: Icons.chat_bubble_outline, label: ModStrings.chatTab, onRun: () => vm.changeTab(HomeTab.chat)),
+                  PaletteCommand(icon: Icons.settings, label: t.settingsTab.title, onRun: () => vm.changeTab(HomeTab.settings)),
+                  PaletteCommand(
+                    icon: Icons.history,
+                    label: ModStrings.openHistoryAction,
+                    onRun: () => context.push(() => const ReceiveHistoryPage()),
+                  ),
+                  PaletteCommand(
+                    icon: Icons.schedule_send_outlined,
+                    label: ModStrings.openScheduledAction,
+                    onRun: () => ScheduledSendDialog.open(context),
+                  ),
+                ]);
+              },
+              const SingleActivator(LogicalKeyboardKey.slash, control: true): () {
+                // ignore: discarded_futures
+                ShortcutsCheatSheetDialog.open(context);
+              },
+            },
+            child: DropTarget(
+              onDragEntered: (_) {
+                setState(() {
+                  _dragAndDropIndicator = true;
+                });
+              },
+              onDragExited: (_) {
+                setState(() {
+                  _dragAndDropIndicator = false;
+                });
+              },
+              onDragDone: (event) async {
+                // the drop may contain a mix of files and directories
+                final droppedDirectories = event.files.where((file) => Directory(file.path).existsSync()).toList();
+                final droppedFiles = event.files.where((file) => !Directory(file.path).existsSync()).toList();
+
+                for (final directory in droppedDirectories) {
+                  await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddDirectoryAction(directory.path));
+                }
+
+                if (droppedFiles.isNotEmpty) {
+                  await ref
+                      .redux(selectedSendingFilesProvider)
+                      .dispatchAsync(
+                        AddFilesAction(
+                          files: droppedFiles,
+                          converter: CrossFileConverters.convertXFile,
                         ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                      );
+                }
+                vm.changeTab(HomeTab.send);
+              },
+              child: ResponsiveBuilder(
+                builder: (sizingInformation) {
+                  return Scaffold(
+                    body: TvSideMenuFocus(
+                      selectedIndex: vm.currentTab.index,
+                      menu: sizingInformation.isMobile
+                          ? null
+                          : NavigationRail(
+                              selectedIndex: vm.currentTab.index,
+                              onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
+                              extended: sizingInformation.isDesktop,
+                              backgroundColor: Theme.of(context).cardColorWithElevation,
+                              leading: sizingInformation.isDesktop
+                                  ? const Column(
+                                      children: [
+                                        SizedBox(height: 20),
+                                        Text(
+                                          'VeSec',
+                                          style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        SizedBox(height: 20),
+                                      ],
+                                    )
+                                  : null,
+                              destinations: HomeTab.values.map((tab) {
+                                return NavigationRailDestination(
+                                  // The initial tab, not the current one: the tab is only set after the first frame.
+                                  icon: _RailIcon(icon: tab.icon, autofocus: tab == widget.initialTab),
+                                  label: Text(tab.label),
+                                );
+                              }).toList(),
+                            ),
+                      page: SafeArea(
+                        left: sizingInformation.isMobile,
+                        child: Stack(
                           children: [
-                            const Icon(Icons.file_download, size: 128),
-                            const SizedBox(height: 30),
-                            Text(t.sendTab.placeItems, style: Theme.of(context).textTheme.titleLarge),
+                            Consumer(
+                              builder: (context, ref) {
+                                final animations = ref.watch(animationProvider);
+                                final tabWidget = KeyedSubtree(
+                                  key: ValueKey(vm.currentTab),
+                                  child: switch (vm.currentTab) {
+                                    HomeTab.receive => const ReceiveTab(),
+                                    HomeTab.send => const SendTab(),
+                                    HomeTab.chat => const ChatTab(),
+                                    HomeTab.settings => const SettingsTab(),
+                                  },
+                                );
+                                if (!animations) {
+                                  return tabWidget;
+                                }
+                                return AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 220),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  transitionBuilder: (child, animation) {
+                                    return FadeTransition(
+                                      opacity: animation,
+                                      child: SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: const Offset(0, 0.025),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: child,
+                                      ),
+                                    );
+                                  },
+                                  child: tabWidget,
+                                );
+                              },
+                            ),
+                            if (_dragAndDropIndicator)
+                              Container(
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).scaffoldBackgroundColor,
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(Icons.file_download, size: 128),
+                                    const SizedBox(height: 30),
+                                    Text(t.sendTab.placeItems, style: Theme.of(context).textTheme.titleLarge),
+                                  ],
+                                ),
+                              ),
                           ],
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                    bottomNavigationBar: sizingInformation.isMobile
+                        ? SafeArea(
+                            top: false,
+                            child: Container(
+                              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFF0A0A0A)
+                                    : Theme.of(context).colorScheme.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(28),
+                                border: Border.all(
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.white.withValues(alpha: 0.10)
+                                      : Colors.black.withValues(alpha: 0.08),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.55 : 0.12),
+                                    blurRadius: 18,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(28),
+                                child: NavigationBarTheme(
+                                  data: NavigationBarThemeData(
+                                    height: 64,
+                                    backgroundColor: Colors.transparent,
+                                    surfaceTintColor: Colors.transparent,
+                                    indicatorColor: const Color(0xFF00E5FF).withValues(alpha: 0.18),
+                                    iconTheme: WidgetStateProperty.resolveWith((states) {
+                                      if (states.contains(WidgetState.selected)) {
+                                        return const IconThemeData(color: Color(0xFF00E5FF));
+                                      }
+                                      return IconThemeData(
+                                        color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54,
+                                      );
+                                    }),
+                                    labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                                      final selected = states.contains(WidgetState.selected);
+                                      return TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                        color: selected
+                                            ? const Color(0xFF00E5FF)
+                                            : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
+                                      );
+                                    }),
+                                  ),
+                                  child: NavigationBar(
+                                    selectedIndex: vm.currentTab.index,
+                                    onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
+                                    destinations: HomeTab.values.map((tab) {
+                                      return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
+                                    }).toList(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        : null,
+                  );
+                },
               ),
             ),
-            bottomNavigationBar: sizingInformation.isMobile
-                ? SafeArea(
-                    top: false,
-                    child: Container(
-                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF0A0A0A)
-                            : Theme.of(context).colorScheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white.withValues(alpha: 0.10)
-                              : Colors.black.withValues(alpha: 0.08),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.55 : 0.12),
-                            blurRadius: 18,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(28),
-                        child: NavigationBarTheme(
-                          data: NavigationBarThemeData(
-                            height: 64,
-                            backgroundColor: Colors.transparent,
-                            surfaceTintColor: Colors.transparent,
-                            indicatorColor: const Color(0xFF00E5FF).withValues(alpha: 0.18),
-                            iconTheme: WidgetStateProperty.resolveWith((states) {
-                              if (states.contains(WidgetState.selected)) {
-                                return const IconThemeData(color: Color(0xFF00E5FF));
-                              }
-                              return IconThemeData(
-                                color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54,
-                              );
-                            }),
-                            labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                              final selected = states.contains(WidgetState.selected);
-                              return TextStyle(
-                                fontSize: 12,
-                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                                color: selected
-                                    ? const Color(0xFF00E5FF)
-                                    : (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black54),
-                              );
-                            }),
-                          ),
-                          child: NavigationBar(
-                            selectedIndex: vm.currentTab.index,
-                            onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
-                            destinations: HomeTab.values.map((tab) {
-                              return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
-                            }).toList(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                : null,
-          );
-        },
-      ),
-    ),
-    ),
-    ),
+          ),
+        ),
         Positioned.fill(
           child: IgnorePointer(
             ignoring: !_showSplash,

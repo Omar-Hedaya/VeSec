@@ -50,9 +50,7 @@ class BidiAutoText extends StatelessWidget {
         for (final line in lines)
           Directionality(
             textDirection: detectLineDirection(line),
-            child: selectable
-                ? SelectableText(line.isEmpty ? ' ' : line, style: style)
-                : Text(line.isEmpty ? ' ' : line, style: style),
+            child: selectable ? SelectableText(line.isEmpty ? ' ' : line, style: style) : Text(line.isEmpty ? ' ' : line, style: style),
           ),
       ],
     );

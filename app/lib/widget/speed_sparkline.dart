@@ -73,6 +73,5 @@ class _SparklinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
-      oldDelegate.samples != samples || oldDelegate.color != color;
+  bool shouldRepaint(covariant _SparklinePainter oldDelegate) => oldDelegate.samples != samples || oldDelegate.color != color;
 }

@@ -6,7 +6,10 @@ class SyntaxHighlightHelper {
 
   static final _tokenRegex = RegExp(
     r'(//[^\n]*|#[^\n]*)|' // line comments
-    r'("(?:\\.|[^"\\])*"|' "'" r"(?:\\.|[^'\\])*" r')|' // strings
+    r'("(?:\\.|[^"\\])*"|'
+    "'"
+    r"(?:\\.|[^'\\])*"
+    r')|' // strings
     r'\b(final|const|var|void|class|enum|import|export|return|if|else|for|while|switch|case|break|continue|async|await|try|catch|def|function|let|struct|int|double|bool|String|true|false|null|None|True|False)\b|' // keywords
     r'\b\d+(?:\.\d+)?\b', // numbers
   );
@@ -30,7 +33,12 @@ class SyntaxHighlightHelper {
       } else {
         color = const Color(0xFFB5CEA8); // number mint
       }
-      spans.add(TextSpan(text: token, style: TextStyle(color: color)));
+      spans.add(
+        TextSpan(
+          text: token,
+          style: TextStyle(color: color),
+        ),
+      );
       cursor = match.end;
     }
 

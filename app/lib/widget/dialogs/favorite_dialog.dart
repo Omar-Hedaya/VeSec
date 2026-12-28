@@ -99,12 +99,14 @@ class _FavoritesDialogState extends State<FavoritesDialog> with Refena {
     }
     if (filePaths.isEmpty && message == null) return;
 
-    await ref.notifier(deferredSendProvider).enqueue(
-      targetFingerprint: favorite.fingerprint,
-      targetAlias: favorite.alias,
-      filePaths: filePaths,
-      message: message,
-    );
+    await ref
+        .notifier(deferredSendProvider)
+        .enqueue(
+          targetFingerprint: favorite.fingerprint,
+          targetAlias: favorite.alias,
+          filePaths: filePaths,
+          message: message,
+        );
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(ModStrings.sendLaterQueued(favorite.alias))),

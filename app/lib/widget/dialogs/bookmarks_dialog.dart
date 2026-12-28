@@ -64,7 +64,9 @@ class _BookmarksDialogState extends State<BookmarksDialog> {
         width: 400,
         height: 300,
         child: _links.isEmpty
-            ? Center(child: Text(ModStrings.noSavedLinks, style: const TextStyle(color: Colors.grey)))
+            ? Center(
+                child: Text(ModStrings.noSavedLinks, style: const TextStyle(color: Colors.grey)),
+              )
             : ListView.builder(
                 itemCount: _links.length,
                 itemBuilder: (_, i) {

@@ -94,19 +94,19 @@ class _ZipPreviewDialogState extends State<ZipPreviewDialog> {
             child: snapshot.connectionState != ConnectionState.done
                 ? const Center(child: CircularProgressIndicator())
                 : snapshot.hasError || archive == null
-                    ? Center(child: Text(ModStrings.couldNotReadFile))
-                    : ListView.builder(
-                        itemCount: entries.length,
-                        itemBuilder: (context, index) {
-                          final entry = entries[index];
-                          return ListTile(
-                            dense: true,
-                            leading: const Icon(Icons.insert_drive_file_outlined, size: 18),
-                            title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            trailing: Text(entry.size.asReadableFileSize, style: Theme.of(context).textTheme.bodySmall),
-                          );
-                        },
-                      ),
+                ? Center(child: Text(ModStrings.couldNotReadFile))
+                : ListView.builder(
+                    itemCount: entries.length,
+                    itemBuilder: (context, index) {
+                      final entry = entries[index];
+                      return ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.insert_drive_file_outlined, size: 18),
+                        title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        trailing: Text(entry.size.asReadableFileSize, style: Theme.of(context).textTheme.bodySmall),
+                      );
+                    },
+                  ),
           ),
           actions: [
             TextButton(

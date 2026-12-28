@@ -13,7 +13,10 @@ class ExpiryHelper {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
-        return {for (final e in decoded.entries) if (e.value is int) e.key: e.value as int};
+        return {
+          for (final e in decoded.entries)
+            if (e.value is int) e.key: e.value as int,
+        };
       }
     } catch (_) {}
     return {};

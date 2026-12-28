@@ -61,7 +61,8 @@ class ModStrings {
   static String get speedUnlimited => _isAr ? 'غير محدود' : 'Unlimited';
   static String get sendLater => _isAr ? 'إرسال لاحقاً' : 'Send later';
   static String sendLaterQueued(String alias) => _isAr ? 'تمت إضافة الملفات لقائمة الإرسال لاحقاً إلى "$alias"' : 'Queued to send later to "$alias"';
-  static String deferredDeviceOnline(String alias) => _isAr ? 'الجهاز "$alias" متصل الآن — إرسال الملفات المؤجلة؟' : '"$alias" is online — send queued files?';
+  static String deferredDeviceOnline(String alias) =>
+      _isAr ? 'الجهاز "$alias" متصل الآن — إرسال الملفات المؤجلة؟' : '"$alias" is online — send queued files?';
   static String get sendNow => _isAr ? 'إرسال الآن' : 'Send now';
   static String get accept => _isAr ? 'قبول' : 'Accept';
   static String get decline => _isAr ? 'رفض' : 'Decline';
@@ -69,8 +70,7 @@ class ModStrings {
   static String incomingRequestBody(int count, String size) => _isAr ? '$count ملف ($size)' : '$count file(s) ($size)';
   static String lowBatteryWarning(int level) =>
       _isAr ? 'البطارية منخفضة ($level%) — قد ينطفئ الجهاز أثناء النقل' : 'Battery is low ($level%) — device may shut down mid-transfer';
-  static String get highThermalWarning =>
-      _isAr ? 'درجة حرارة الجهاز مرتفعة أثناء النقل' : 'Device temperature is high during transfer';
+  static String get highThermalWarning => _isAr ? 'درجة حرارة الجهاز مرتفعة أثناء النقل' : 'Device temperature is high during transfer';
   static String get keepGoing => _isAr ? 'متابعة' : 'Keep going';
   static String get pauseTransfer => _isAr ? 'إيقاف' : 'Stop';
   static String get autoCopyTextFavorites => _isAr ? 'نسخ النصوص من المفضلة تلقائياً' : 'Auto-copy text from favorites';
@@ -110,8 +110,9 @@ class ModStrings {
   static String get onlineLabel => _isAr ? 'متصل' : 'Online';
   static String get offlineLabel => _isAr ? 'غير متصل' : 'Offline';
   static String get messageCopied => _isAr ? 'تم نسخ الرسالة' : 'Message copied';
-  static String get chatTrustedOnlyNote =>
-      _isAr ? 'الرسائل من الأجهزة المفضلة تُضاف تلقائياً. الأجهزة غير المعروفة تتطلب تأكيداً.' : 'Favorites append directly. Unknown devices require confirmation.';
+  static String get chatTrustedOnlyNote => _isAr
+      ? 'الرسائل من الأجهزة المفضلة تُضاف تلقائياً. الأجهزة غير المعروفة تتطلب تأكيداً.'
+      : 'Favorites append directly. Unknown devices require confirmation.';
 
   // History
   static String get searchHistoryHint => _isAr ? 'ابحث في الملفات أو المرسلين...' : 'Search files or senders...';
@@ -132,8 +133,9 @@ class ModStrings {
   static String get copied => _isAr ? 'تم النسخ' : 'Copied';
   static String get deleteFromStorage => _isAr ? 'حذف الملف من الجهاز' : 'Delete file from storage';
   static String get deleteFromStorageTitle => _isAr ? 'حذف الملف من الجهاز؟' : 'Delete file from storage?';
-  static String deleteFromStorageBody(String name) =>
-      _isAr ? 'سيتم حذف "$name" نهائياً من جهازك وإزالته من السجل.' : 'This will permanently delete "$name" from your device and remove it from history.';
+  static String deleteFromStorageBody(String name) => _isAr
+      ? 'سيتم حذف "$name" نهائياً من جهازك وإزالته من السجل.'
+      : 'This will permanently delete "$name" from your device and remove it from history.';
   static String get fileDeleted => _isAr ? 'تم حذف الملف من الجهاز' : 'File deleted from storage';
   static String deleteFailed(Object e) => _isAr ? 'تعذر حذف الملف: $e' : 'Could not delete file: $e';
   static String get viewTextCode => _isAr ? 'عرض النص / الكود' : 'View text / code';
@@ -181,8 +183,9 @@ class ModStrings {
   static String get pinnedQuickFiles => _isAr ? 'الملفات المثبتة السريعة' : 'Pinned quick files';
   static String get pinFile => _isAr ? 'تثبيت ملف' : 'Pin file';
   static String get quietHours => _isAr ? 'ساعات الهدوء المجدولة' : 'Scheduled quiet hours';
-  static String quietHoursRange(int start, int end) =>
-      _isAr ? 'من ${start.toString().padLeft(2, '0')}:00 إلى ${end.toString().padLeft(2, '0')}:00' : '${start.toString().padLeft(2, '0')}:00 – ${end.toString().padLeft(2, '0')}:00';
+  static String quietHoursRange(int start, int end) => _isAr
+      ? 'من ${start.toString().padLeft(2, '0')}:00 إلى ${end.toString().padLeft(2, '0')}:00'
+      : '${start.toString().padLeft(2, '0')}:00 – ${end.toString().padLeft(2, '0')}:00';
   static String get sharedFolderOptIn => _isAr ? 'مشاركة مجلد للأجهزة الموثوقة' : 'Share folder with trusted devices';
   static String get sharedFolderDesc =>
       _isAr ? 'السماح للأجهزة المفضلة بتصفح وسحب ملفات هذا المجلد' : 'Allow paired favorites to browse and pull files';
@@ -217,7 +220,8 @@ class ModStrings {
   static String get autoBackupDesc => _isAr ? 'يحفظ في Documents/LocalSend_Backup' : 'Saves to Documents/LocalSend_Backup';
   static String get backupNow => _isAr ? 'نسخ الآن' : 'Backup now';
   static String backupSaved(String path) => _isAr ? 'تم حفظ النسخة الاحتياطية: $path' : 'Backup saved: $path';
-  static String preSendSummary(int count, String size, String eta) => _isAr ? '$count ملف • $size • الوقت التقريبي: $eta' : '$count file(s) • $size • Est. ETA: $eta';
+  static String preSendSummary(int count, String size, String eta) =>
+      _isAr ? '$count ملف • $size • الوقت التقريبي: $eta' : '$count file(s) • $size • Est. ETA: $eta';
   static String get sendAgain => _isAr ? 'إرسال مجدداً' : 'Send again';
   static String get removeFromHistory => _isAr ? 'إزالة من السجل' : 'Remove from history';
 
@@ -289,8 +293,7 @@ class ModStrings {
   static String get sendAsTxt => _isAr ? 'إرسال كـ .txt' : 'Send as .txt';
   static String get sendAsMd => _isAr ? 'إرسال كـ .md' : 'Send as .md';
   static String get safeSsidGuard => _isAr ? 'حماية شبكة Wi-Fi المنزلية' : 'Safe SSID guard';
-  static String get safeSsidGuardDesc =>
-      _isAr ? 'إيقاف المهام التلقائية عند مغادرة الشبكة المنزلية' : 'Pause auto tasks when leaving trusted Wi-Fi';
+  static String get safeSsidGuardDesc => _isAr ? 'إيقاف المهام التلقائية عند مغادرة الشبكة المنزلية' : 'Pause auto tasks when leaving trusted Wi-Fi';
   static String get readOnlySafeMode => _isAr ? 'وضع القراءة فقط (قفل الإعدادات)' : 'Read-only safe mode';
   static String get readOnlySafeModeDesc =>
       _isAr ? 'قفل الاسم والمجلد والمنفذ لمنع التعديل بالخطأ' : 'Lock alias, folder, port & PIN against accidental edits';
@@ -401,8 +404,7 @@ class ModStrings {
 
   // Phase 18: Move-After-Send, Reset with Backup, Waveform Bubble, Skip Empty Folders, Auto-Sleep, Quick Tips
   static String get moveInsteadOfCopy => _isAr ? 'نقل بدلاً من النسخ (حذف المصدر بعد التأكد)' : 'Move instead of copy (delete after send)';
-  static String get moveInsteadOfCopyDesc =>
-      _isAr ? 'حذف الملف الأصلي فقط بعد تأكيد استلامه بالكامل' : 'Delete source only after verified delivery';
+  static String get moveInsteadOfCopyDesc => _isAr ? 'حذف الملف الأصلي فقط بعد تأكيد استلامه بالكامل' : 'Delete source only after verified delivery';
   static String get skipEmptyFolders => _isAr ? 'تخطي المجلدات الفارغة عند الإرسال' : 'Skip empty folders on send';
   static String get autoSleepAfterTransfer => _isAr ? 'إطفاء الشاشة تلقائياً بعد انتهاء النقل' : 'Auto-sleep screen after transfer';
   static String get resetWithBackup => _isAr ? 'إعادة الضبط (مع نسخة احتياطية)' : 'Reset to defaults (with backup)';
@@ -412,7 +414,8 @@ class ModStrings {
   static String get resetDone => _isAr ? 'تمت إعادة ضبط الإعدادات وحفظ النسخة الاحتياطية' : 'Settings reset after saving backup';
   static String get tipSend => _isAr ? 'نصيحة: اضغط Ctrl+K لفتح لوحة الأوامر السريعة' : 'Tip: Press Ctrl+K to open the quick command palette';
   static String get tipChat => _isAr ? 'نصيحة: اضغط على أي رسالة لنسخها أو رابط لمعاينته' : 'Tip: Tap any message to copy or URL to preview safely';
-  static String get tipHistory => _isAr ? 'نصيحة: اضغط مطولاً أو استخدم أيقونة الدرع لفحص SHA-256' : 'Tip: Use the shield icon to verify SHA-256 / MD5';
+  static String get tipHistory =>
+      _isAr ? 'نصيحة: اضغط مطولاً أو استخدم أيقونة الدرع لفحص SHA-256' : 'Tip: Use the shield icon to verify SHA-256 / MD5';
 
   // Phase 19: Reactions, Quote Reply, Typing, Bubble Styles, Markdown
   static String get typingIndicator => _isAr ? 'يكتب الآن...' : 'Typing...';
@@ -547,8 +550,9 @@ class ModStrings {
   static String get shareVesec => _isAr ? 'مشاركة VeSec (QR)' : 'Share VeSec (QR)';
   static String get shareVesecHint => _isAr ? 'امسح الرمز لتنزيل VeSec من GitHub Releases' : 'Scan to download VeSec from GitHub Releases';
   static String get onboardingTitle1 => _isAr ? 'سرعة فائقة على الشبكة المحلية' : 'Instant LAN Velocity';
-  static String get onboardingDesc1 =>
-      _isAr ? 'نقل الملفات بدون إنترنت وبسرعة Wi-Fi كاملة مع توافق تام على منفذ 53317.' : 'Offline transfers at full LAN speed, compatible on port 53317.';
+  static String get onboardingDesc1 => _isAr
+      ? 'نقل الملفات بدون إنترنت وبسرعة Wi-Fi كاملة مع توافق تام على منفذ 53317.'
+      : 'Offline transfers at full LAN speed, compatible on port 53317.';
   static String get onboardingTitle2 => _isAr ? 'دردشة محلية وتشفير قوي' : 'Local Chat & Security';
   static String get onboardingDesc2 =>
       _isAr ? 'غرف دردشة جماعية، ملاحظات مشفرة بكلمة مرور، والتحقق من بصمة SHA-256.' : 'Group chat rooms, encrypted notes, and SHA-256 verification.';

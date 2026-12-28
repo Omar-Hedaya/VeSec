@@ -38,11 +38,23 @@ class _ChatPollDialogState extends State<ChatPollDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: _qController, decoration: InputDecoration(hintText: ModStrings.pollQuestionHint, border: const OutlineInputBorder())),
+            TextField(
+              controller: _qController,
+              decoration: InputDecoration(hintText: ModStrings.pollQuestionHint, border: const OutlineInputBorder()),
+            ),
             const SizedBox(height: 8),
-            TextField(controller: _o1Controller, decoration: InputDecoration(hintText: '${ModStrings.pollOptionHint} 1')),
-            TextField(controller: _o2Controller, decoration: InputDecoration(hintText: '${ModStrings.pollOptionHint} 2')),
-            TextField(controller: _o3Controller, decoration: InputDecoration(hintText: '${ModStrings.pollOptionHint} 3')),
+            TextField(
+              controller: _o1Controller,
+              decoration: InputDecoration(hintText: '${ModStrings.pollOptionHint} 1'),
+            ),
+            TextField(
+              controller: _o2Controller,
+              decoration: InputDecoration(hintText: '${ModStrings.pollOptionHint} 2'),
+            ),
+            TextField(
+              controller: _o3Controller,
+              decoration: InputDecoration(hintText: '${ModStrings.pollOptionHint} 3'),
+            ),
           ],
         ),
       ),

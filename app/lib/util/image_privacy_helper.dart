@@ -60,9 +60,7 @@ Future<CrossFile> processImageBeforeSend({
     decoded.exif.clear();
 
     final bool outputAsJpg = shouldConvert || ext == '.jpg' || ext == '.jpeg';
-    final Uint8List encoded = outputAsJpg
-        ? Uint8List.fromList(img.encodeJpg(decoded, quality: 92))
-        : Uint8List.fromList(img.encodePng(decoded));
+    final Uint8List encoded = outputAsJpg ? Uint8List.fromList(img.encodeJpg(decoded, quality: 92)) : Uint8List.fromList(img.encodePng(decoded));
 
     final newName = shouldConvert ? '${p.basenameWithoutExtension(file.name)}.jpg' : file.name;
 

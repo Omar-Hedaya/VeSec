@@ -534,9 +534,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
               trailing: DropdownButton<int>(
                 value: const [0, 5, 10, 20, 50].contains(persistence.getFolderQuotaGb()) ? persistence.getFolderQuotaGb() : 0,
                 underline: const SizedBox.shrink(),
-                items: [0, 5, 10, 20, 50]
-                    .map((gb) => DropdownMenuItem(value: gb, child: Text(ModStrings.quotaValueLabel(gb))))
-                    .toList(),
+                items: [0, 5, 10, 20, 50].map((gb) => DropdownMenuItem(value: gb, child: Text(ModStrings.quotaValueLabel(gb)))).toList(),
                 onChanged: (val) async {
                   if (val == null) return;
                   await persistence.setFolderQuotaGb(val);
@@ -1112,7 +1110,10 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
             // Phase 24: Panic / Stop All
             ListTile(
               leading: const Icon(Icons.stop_circle_outlined, color: Colors.redAccent),
-              title: Text(ModStrings.panicStopAll, style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600)),
+              title: Text(
+                ModStrings.panicStopAll,
+                style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600),
+              ),
               onTap: () async {
                 await persistence.setWatchFolderEnabled(false);
                 await persistence.setSnoozeUntilMs(0);

@@ -216,9 +216,19 @@ class LightweightMarkdownText extends StatelessWidget {
           ),
         );
       } else if (tok.startsWith('*')) {
-        spans.add(TextSpan(text: tok.substring(1, tok.length - 1), style: const TextStyle(fontWeight: FontWeight.bold)));
+        spans.add(
+          TextSpan(
+            text: tok.substring(1, tok.length - 1),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        );
       } else if (tok.startsWith('_')) {
-        spans.add(TextSpan(text: tok.substring(1, tok.length - 1), style: const TextStyle(fontStyle: FontStyle.italic)));
+        spans.add(
+          TextSpan(
+            text: tok.substring(1, tok.length - 1),
+            style: const TextStyle(fontStyle: FontStyle.italic),
+          ),
+        );
       }
       cursor = m.end;
     }
@@ -227,7 +237,9 @@ class LightweightMarkdownText extends StatelessWidget {
     }
     return Directionality(
       textDirection: detectLineDirection(raw),
-      child: RichText(text: TextSpan(style: baseStyle, children: spans)),
+      child: RichText(
+        text: TextSpan(style: baseStyle, children: spans),
+      ),
     );
   }
 }
@@ -272,7 +284,10 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                   padding: const EdgeInsetsDirectional.only(end: 28),
                   child: Directionality(
                     textDirection: TextDirection.ltr,
-                    child: Text(displayCode, style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5, color: Color(0xFFE0E0E0))),
+                    child: Text(
+                      displayCode,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5, color: Color(0xFFE0E0E0)),
+                    ),
                   ),
                 ),
                 PositionedDirectional(
@@ -300,7 +315,10 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                 child: TextButton(
                   style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 4)),
                   onPressed: () => setState(() => _expanded = !_expanded),
-                  child: Text(_expanded ? ModStrings.collapseCode : '${ModStrings.showFullCode} (${lines.length})', style: const TextStyle(fontSize: 11)),
+                  child: Text(
+                    _expanded ? ModStrings.collapseCode : '${ModStrings.showFullCode} (${lines.length})',
+                    style: const TextStyle(fontSize: 11),
+                  ),
                 ),
               ),
           ],

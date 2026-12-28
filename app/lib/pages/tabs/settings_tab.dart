@@ -186,7 +186,11 @@ class SettingsTab extends StatelessWidget {
                       return DropdownMenuItem(
                         value: font,
                         alignment: Alignment.center,
-                        child: Text(font, style: TextStyle(fontFamily: font), overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          font,
+                          style: TextStyle(fontFamily: font),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       );
                     }).toList(),
                     onChanged: (value) async {

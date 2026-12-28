@@ -11,7 +11,7 @@ import 'package:refena_flutter/refena_flutter.dart';
 class _TestSelection extends SelectedSendingFilesNotifier {
   final List<CrossFile> files;
 
-  _TestSelection(this.files);
+  _TestSelection(super.ref, this.files);
 
   @override
   List<CrossFile> init() => files;
@@ -24,7 +24,7 @@ void main() {
       RefenaScope(
         overrides: [
           selectedSendingFilesProvider.overrideWithNotifier(
-            (_) => _TestSelection([
+            (ref) => _TestSelection(ref, [
               CrossFile(
                 name: 'message.txt',
                 fileType: FileType.text,

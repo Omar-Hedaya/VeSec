@@ -25,7 +25,9 @@ class _ActivityCenterDialogState extends State<ActivityCenterDialog> {
         width: 400,
         height: 300,
         child: events.isEmpty
-            ? Center(child: Text(ModStrings.noActivityYet, style: const TextStyle(color: Colors.grey)))
+            ? Center(
+                child: Text(ModStrings.noActivityYet, style: const TextStyle(color: Colors.grey)),
+              )
             : ListView.builder(
                 itemCount: events.length,
                 itemBuilder: (_, i) {

@@ -34,7 +34,10 @@ class _ChatChecklistDialogState extends State<ChatChecklistDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: _titleController, decoration: InputDecoration(hintText: ModStrings.checklistTitleHint, border: const OutlineInputBorder())),
+            TextField(
+              controller: _titleController,
+              decoration: InputDecoration(hintText: ModStrings.checklistTitleHint, border: const OutlineInputBorder()),
+            ),
             const SizedBox(height: 8),
             TextField(
               controller: _itemsController,

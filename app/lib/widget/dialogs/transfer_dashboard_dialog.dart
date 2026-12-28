@@ -12,7 +12,10 @@ class TransferDashboardDialog extends StatelessWidget {
   const TransferDashboardDialog({required this.history, super.key});
 
   static Future<void> open(BuildContext context, List<ReceiveHistoryEntry> history) async {
-    await showDialog<void>(context: context, builder: (_) => TransferDashboardDialog(history: history));
+    await showDialog<void>(
+      context: context,
+      builder: (_) => TransferDashboardDialog(history: history),
+    );
   }
 
   @override

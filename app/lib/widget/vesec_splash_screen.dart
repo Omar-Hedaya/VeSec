@@ -14,7 +14,10 @@ class VesecSplashScreen extends StatelessWidget {
           tween: Tween(begin: 0.75, end: 1.0),
           duration: const Duration(milliseconds: 650),
           curve: Curves.easeOutCubic,
-          builder: (_, v, child) => Opacity(opacity: v.clamp(0.0, 1.0), child: Transform.scale(scale: v, child: child)),
+          builder: (_, v, child) => Opacity(
+            opacity: v.clamp(0.0, 1.0),
+            child: Transform.scale(scale: v, child: child),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

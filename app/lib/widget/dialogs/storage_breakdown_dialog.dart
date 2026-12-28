@@ -13,7 +13,10 @@ class StorageBreakdownDialog extends StatelessWidget {
   const StorageBreakdownDialog({required this.history, super.key});
 
   static Future<void> open(BuildContext context, List<ReceiveHistoryEntry> history) async {
-    await showDialog<void>(context: context, builder: (_) => StorageBreakdownDialog(history: history));
+    await showDialog<void>(
+      context: context,
+      builder: (_) => StorageBreakdownDialog(history: history),
+    );
   }
 
   @override
@@ -46,7 +49,10 @@ class StorageBreakdownDialog extends StatelessWidget {
                         children: [
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [Text(entry.key), Text(entry.value.asReadableFileSize, style: const TextStyle(color: Colors.grey))],
+                            children: [
+                              Text(entry.key),
+                              Text(entry.value.asReadableFileSize, style: const TextStyle(color: Colors.grey)),
+                            ],
                           ),
                           const SizedBox(height: 4),
                           LinearProgressIndicator(value: ratio, minHeight: 6, borderRadius: BorderRadius.circular(4)),

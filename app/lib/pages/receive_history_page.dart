@@ -40,8 +40,7 @@ enum _EntryOption {
   open,
   showInFolder,
   info,
-  delete
-  ;
+  delete;
 
   String get label {
     return switch (this) {
@@ -59,8 +58,7 @@ enum _HistoryFilter {
   documents,
   apks,
   videos,
-  others
-  ;
+  others;
 
   String get label => switch (this) {
     _HistoryFilter.all => ModStrings.filterAll,
@@ -437,272 +435,274 @@ class _ReceiveHistoryPageState extends State<ReceiveHistoryPage> {
                 index: index,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-                child: InkWell(
-                  borderRadius: borderRadius,
-                  splashColor: Colors.transparent,
-                  splashFactory: NoSplash.splashFactory,
-                  highlightColor: Colors.transparent,
-                  hoverColor: Colors.transparent,
-                  onTap: entry.path != null || entry.isMessage
-                      ? () async {
-                          if (entry.isMessage) {
-                            final vm = ViewProvider((ref) {
-                              return ReceivePageVm(
-                                status: SessionStatus.waiting,
-                                sender: Device(
-                                  signalingId: null,
-                                  ip: '0.0.0.0',
-                                  version: '1.0.0',
-                                  port: 8080,
-                                  https: false,
-                                  fingerprint: 'fingerprint',
-                                  alias: entry.senderAlias,
-                                  deviceModel: 'deviceModel',
-                                  deviceType: DeviceType.web,
-                                  download: true,
-                                  channels: const [],
-                                ),
-                                showSenderInfo: false,
-                                files: [],
-                                message: entry.fileName,
-                                onAccept: () {},
-                                onDecline: () {},
-                                onClose: () {},
+                  child: InkWell(
+                    borderRadius: borderRadius,
+                    splashColor: Colors.transparent,
+                    splashFactory: NoSplash.splashFactory,
+                    highlightColor: Colors.transparent,
+                    hoverColor: Colors.transparent,
+                    onTap: entry.path != null || entry.isMessage
+                        ? () async {
+                            if (entry.isMessage) {
+                              final vm = ViewProvider((ref) {
+                                return ReceivePageVm(
+                                  status: SessionStatus.waiting,
+                                  sender: Device(
+                                    signalingId: null,
+                                    ip: '0.0.0.0',
+                                    version: '1.0.0',
+                                    port: 8080,
+                                    https: false,
+                                    fingerprint: 'fingerprint',
+                                    alias: entry.senderAlias,
+                                    deviceModel: 'deviceModel',
+                                    deviceType: DeviceType.web,
+                                    download: true,
+                                    channels: const [],
+                                  ),
+                                  showSenderInfo: false,
+                                  files: [],
+                                  message: entry.fileName,
+                                  onAccept: () {},
+                                  onDecline: () {},
+                                  onClose: () {},
+                                );
+                              });
+
+                              // ignore: unawaited_futures
+                              context.push(() => ReceivePage(vm));
+                              return;
+                            }
+
+                            if (canViewAsText) {
+                              await TextCodeViewerDialog.open(
+                                context,
+                                fileName: entry.fileName,
+                                filePath: entry.path!,
                               );
-                            });
+                              return;
+                            }
 
-                            // ignore: unawaited_futures
-                            context.push(() => ReceivePage(vm));
-                            return;
+                            if (path.extension(entry.fileName).toLowerCase() == '.zip') {
+                              await ZipPreviewDialog.open(
+                                context,
+                                fileName: entry.fileName,
+                                filePath: entry.path!,
+                              );
+                              return;
+                            }
+
+                            if (const {'.jpg', '.jpeg', '.png', '.webp', '.gif'}.contains(path.extension(entry.fileName).toLowerCase())) {
+                              await ImmersiveImageViewer.open(
+                                context,
+                                filePath: entry.path!,
+                                title: entry.fileName,
+                              );
+                              return;
+                            }
+
+                            if (isExecutableOrApkFile(entry.fileName)) {
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (dCtx) => AlertDialog(
+                                  title: Text(ModStrings.quarantineWarningTitle),
+                                  content: Text(ModStrings.quarantineWarningBody(entry.fileName)),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: Text(t.general.cancel)),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(backgroundColor: Colors.orange.shade800),
+                                      onPressed: () => Navigator.of(dCtx).pop(true),
+                                      child: Text(ModStrings.openAnyway),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (ok != true || !context.mounted) return;
+                            }
+
+                            await _openFile(context, entry, historyDispatcher);
                           }
-
-                          if (canViewAsText) {
-                            await TextCodeViewerDialog.open(
-                              context,
-                              fileName: entry.fileName,
-                              filePath: entry.path!,
-                            );
-                            return;
-                          }
-
-                          if (path.extension(entry.fileName).toLowerCase() == '.zip') {
-                            await ZipPreviewDialog.open(
-                              context,
-                              fileName: entry.fileName,
-                              filePath: entry.path!,
-                            );
-                            return;
-                          }
-
-                          if (const {'.jpg', '.jpeg', '.png', '.webp', '.gif'}.contains(path.extension(entry.fileName).toLowerCase())) {
-                            await ImmersiveImageViewer.open(
-                              context,
-                              filePath: entry.path!,
-                              title: entry.fileName,
-                            );
-                            return;
-                          }
-
-                          if (isExecutableOrApkFile(entry.fileName)) {
-                            final ok = await showDialog<bool>(
-                              context: context,
-                              builder: (dCtx) => AlertDialog(
-                                title: Text(ModStrings.quarantineWarningTitle),
-                                content: Text(ModStrings.quarantineWarningBody(entry.fileName)),
-                                actions: [
-                                  TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: Text(t.general.cancel)),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(backgroundColor: Colors.orange.shade800),
-                                    onPressed: () => Navigator.of(dCtx).pop(true),
-                                    child: Text(ModStrings.openAnyway),
-                                  ),
-                                ],
+                        : null,
+                    child: TvFocusRing(
+                      shape: const RoundedRectangleBorder(borderRadius: borderRadius),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FilePathThumbnail(
+                                path: entry.path,
+                                fileType: entry.fileType,
                               ),
-                            );
-                            if (ok != true || !context.mounted) return;
-                          }
-
-                          await _openFile(context, entry, historyDispatcher);
-                        }
-                      : null,
-                  child: TvFocusRing(
-                    shape: const RoundedRectangleBorder(borderRadius: borderRadius),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            FilePathThumbnail(
-                              path: entry.path,
-                              fileType: entry.fileType,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const SizedBox(height: 3),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          entry.fileName,
-                                          style: const TextStyle(fontSize: 16),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.fade,
-                                          softWrap: false,
-                                        ),
-                                      ),
-                                      if (isExecutableOrApkFile(entry.fileName))
-                                        Container(
-                                          margin: const EdgeInsetsDirectional.only(start: 6),
-                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: Colors.orange.withValues(alpha: 0.18),
-                                            borderRadius: BorderRadius.circular(6),
-                                            border: Border.all(color: Colors.orange.withValues(alpha: 0.5)),
-                                          ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const SizedBox(height: 3),
+                                    Row(
+                                      children: [
+                                        Expanded(
                                           child: Text(
-                                            ModStrings.quarantineWarningBadge,
-                                            style: const TextStyle(fontSize: 10, color: Colors.orange, fontWeight: FontWeight.w600),
+                                            entry.fileName,
+                                            style: const TextStyle(fontSize: 16),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.fade,
+                                            softWrap: false,
                                           ),
                                         ),
-                                    ],
+                                        if (isExecutableOrApkFile(entry.fileName))
+                                          Container(
+                                            margin: const EdgeInsetsDirectional.only(start: 6),
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: Colors.orange.withValues(alpha: 0.18),
+                                              borderRadius: BorderRadius.circular(6),
+                                              border: Border.all(color: Colors.orange.withValues(alpha: 0.5)),
+                                            ),
+                                            child: Text(
+                                              ModStrings.quarantineWarningBadge,
+                                              style: const TextStyle(fontSize: 10, color: Colors.orange, fontWeight: FontWeight.w600),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    Text(
+                                      '${entry.timestampString(context)} - ${entry.fileSize.asReadableFileSize} - ${entry.senderAlias}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.fade,
+                                      softWrap: false,
+                                      style: const TextStyle(color: Colors.grey),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              PopupMenuButton<_EntryOption>(
+                                onSelected: (_EntryOption item) async {
+                                  switch (item) {
+                                    case _EntryOption.open:
+                                      await _openFile(context, entry, historyDispatcher);
+                                      break;
+                                    case _EntryOption.showInFolder:
+                                      if (entry.path != null) {
+                                        await openFolder(
+                                          folderPath: File(entry.path!).parent.path,
+                                          fileName: path.basename(entry.path!),
+                                        );
+                                      }
+                                      break;
+                                    case _EntryOption.info:
+                                      // ignore: use_build_context_synchronously
+                                      await showDialog(
+                                        context: context,
+                                        builder: (_) => FileInfoDialog(entry: entry),
+                                      );
+                                      break;
+                                    case _EntryOption.delete:
+                                      // ignore: use_build_context_synchronously
+                                      await historyDispatcher.dispatchAsync(RemoveHistoryEntryAction(entry.id));
+                                      break;
+                                  }
+                                },
+                                itemBuilder: (BuildContext context) {
+                                  return (entry.path != null ? _optionsAll : _optionsWithoutOpen).map((e) {
+                                    return PopupMenuItem<_EntryOption>(
+                                      value: e,
+                                      child: Text(e.label),
+                                    );
+                                  }).toList();
+                                },
+                              ),
+                            ],
+                          ),
+                          if (entry.path != null)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(start: 56),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: ModStrings.forwardToDevice,
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.forward_to_inbox_outlined),
+                                    onPressed: () async {
+                                      final f = File(entry.path!);
+                                      if (!await f.exists()) return;
+                                      final cross = await CrossFileConverters.convertFile(f);
+                                      await context
+                                          .redux(selectedSendingFilesProvider)
+                                          .dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.forwardedToSendTab)));
+                                      }
+                                    },
                                   ),
-                                  Text(
-                                    '${entry.timestampString(context)} - ${entry.fileSize.asReadableFileSize} - ${entry.senderAlias}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.fade,
-                                    softWrap: false,
-                                    style: const TextStyle(color: Colors.grey),
+                                  IconButton(
+                                    tooltip: ModStrings.checksumVerifyTitle,
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.verified_user_outlined),
+                                    onPressed: () async => ChecksumVerifyDialog.open(
+                                      context,
+                                      fileName: entry.fileName,
+                                      filePath: entry.path!,
+                                    ),
+                                  ),
+                                  if (path.extension(entry.fileName).toLowerCase() == '.zip')
+                                    IconButton(
+                                      tooltip: ModStrings.zipPreviewTitle,
+                                      iconSize: 18,
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(Icons.folder_zip_outlined),
+                                      onPressed: () async => ZipPreviewDialog.open(
+                                        context,
+                                        fileName: entry.fileName,
+                                        filePath: entry.path!,
+                                      ),
+                                    ),
+                                  if (canViewAsText)
+                                    IconButton(
+                                      tooltip: ModStrings.viewTextCode,
+                                      iconSize: 18,
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(Icons.code),
+                                      onPressed: () async => TextCodeViewerDialog.open(
+                                        context,
+                                        fileName: entry.fileName,
+                                        filePath: entry.path!,
+                                      ),
+                                    ),
+                                  IconButton(
+                                    tooltip: t.receiveHistoryPage.entryActions.open,
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.open_in_new),
+                                    onPressed: () async => _openFile(context, entry, historyDispatcher),
+                                  ),
+                                  IconButton(
+                                    tooltip: ModStrings.copyPath,
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.copy),
+                                    onPressed: () async => _copyFilePath(context, entry.path!),
+                                  ),
+                                  IconButton(
+                                    tooltip: ModStrings.deleteFromStorage,
+                                    iconSize: 18,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.delete_outline),
+                                    onPressed: () async => _deleteFileFromStorage(context, entry, historyDispatcher),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            PopupMenuButton<_EntryOption>(
-                              onSelected: (_EntryOption item) async {
-                                switch (item) {
-                                  case _EntryOption.open:
-                                    await _openFile(context, entry, historyDispatcher);
-                                    break;
-                                  case _EntryOption.showInFolder:
-                                    if (entry.path != null) {
-                                      await openFolder(
-                                        folderPath: File(entry.path!).parent.path,
-                                        fileName: path.basename(entry.path!),
-                                      );
-                                    }
-                                    break;
-                                  case _EntryOption.info:
-                                    // ignore: use_build_context_synchronously
-                                    await showDialog(
-                                      context: context,
-                                      builder: (_) => FileInfoDialog(entry: entry),
-                                    );
-                                    break;
-                                  case _EntryOption.delete:
-                                    // ignore: use_build_context_synchronously
-                                    await historyDispatcher.dispatchAsync(RemoveHistoryEntryAction(entry.id));
-                                    break;
-                                }
-                              },
-                              itemBuilder: (BuildContext context) {
-                                return (entry.path != null ? _optionsAll : _optionsWithoutOpen).map((e) {
-                                  return PopupMenuItem<_EntryOption>(
-                                    value: e,
-                                    child: Text(e.label),
-                                  );
-                                }).toList();
-                              },
-                            ),
-                          ],
-                        ),
-                        if (entry.path != null)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 56),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: ModStrings.forwardToDevice,
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.forward_to_inbox_outlined),
-                                  onPressed: () async {
-                                    final f = File(entry.path!);
-                                    if (!await f.exists()) return;
-                                    final cross = await CrossFileConverters.convertFile(f);
-                                    await context.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.forwardedToSendTab)));
-                                    }
-                                  },
-                                ),
-                                IconButton(
-                                  tooltip: ModStrings.checksumVerifyTitle,
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.verified_user_outlined),
-                                  onPressed: () async => ChecksumVerifyDialog.open(
-                                    context,
-                                    fileName: entry.fileName,
-                                    filePath: entry.path!,
-                                  ),
-                                ),
-                                if (path.extension(entry.fileName).toLowerCase() == '.zip')
-                                  IconButton(
-                                    tooltip: ModStrings.zipPreviewTitle,
-                                    iconSize: 18,
-                                    visualDensity: VisualDensity.compact,
-                                    icon: const Icon(Icons.folder_zip_outlined),
-                                    onPressed: () async => ZipPreviewDialog.open(
-                                      context,
-                                      fileName: entry.fileName,
-                                      filePath: entry.path!,
-                                    ),
-                                  ),
-                                if (canViewAsText)
-                                  IconButton(
-                                    tooltip: ModStrings.viewTextCode,
-                                    iconSize: 18,
-                                    visualDensity: VisualDensity.compact,
-                                    icon: const Icon(Icons.code),
-                                    onPressed: () async => TextCodeViewerDialog.open(
-                                      context,
-                                      fileName: entry.fileName,
-                                      filePath: entry.path!,
-                                    ),
-                                  ),
-                                IconButton(
-                                  tooltip: t.receiveHistoryPage.entryActions.open,
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.open_in_new),
-                                  onPressed: () async => _openFile(context, entry, historyDispatcher),
-                                ),
-                                IconButton(
-                                  tooltip: ModStrings.copyPath,
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.copy),
-                                  onPressed: () async => _copyFilePath(context, entry.path!),
-                                ),
-                                IconButton(
-                                  tooltip: ModStrings.deleteFromStorage,
-                                  iconSize: 18,
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.delete_outline),
-                                  onPressed: () async => _deleteFileFromStorage(context, entry, historyDispatcher),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
                 ),
               );
             }),

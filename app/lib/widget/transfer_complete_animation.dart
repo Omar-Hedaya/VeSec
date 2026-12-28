@@ -32,9 +32,16 @@ class _TransferCompleteAnimationState extends State<TransferCompleteAnimation> w
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: color.withValues(alpha: 0.14 * v),
-            boxShadow: [BoxShadow(color: color.withValues(alpha: 0.35 * (1 - v * 0.4)), blurRadius: 16 * v)],
+            boxShadow: [
+              BoxShadow(
+                color: color.withValues(alpha: 0.35 * (1 - v * 0.4)),
+                blurRadius: 16 * v,
+              ),
+            ],
           ),
-          child: CustomPaint(painter: _CheckPainter(progress: v, color: color)),
+          child: CustomPaint(
+            painter: _CheckPainter(progress: v, color: color),
+          ),
         );
       },
     );
