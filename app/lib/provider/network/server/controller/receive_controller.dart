@@ -562,14 +562,19 @@ class ReceiveController {
           closeSession();
           _logger.info('Closing session');
 
+          final ctx = Routerino.context;
+          if (!ctx.mounted) {
+            return;
+          }
+
           // ignore: use_build_context_synchronously, discarded_futures
-          Routerino.context.pushRootImmediately(() => const HomePage(initialTab: HomeTab.receive, appStart: false));
+          ctx.pushRootImmediately(() => const HomePage(initialTab: HomeTab.receive, appStart: false));
 
           // open the dialog to open file instantly
           if (filePath != null && filePath.isNotEmpty) {
             // ignore: discarded_futures
             OpenFileDialog.open(
-              Routerino.context, // ignore: use_build_context_synchronously
+              ctx, // ignore: use_build_context_synchronously
               filePath: filePath,
               fileType: fileType,
               openGallery: event.savedToGallery,

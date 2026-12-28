@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:localsend_app/model/cross_file.dart';
 import 'package:localsend_app/model/send_mode.dart';
@@ -166,7 +167,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
           statuses: {for (final f in selectedFiles) f.id: FileStatus.queue},
         );
 
-    if (!background) {
+    if (!background && Routerino.context.mounted) {
       // ignore: use_build_context_synchronously, unawaited_futures
       Routerino.context.push(
         () => SendPage(showAppBar: false, closeSessionOnClose: true, sessionId: sessionId),
@@ -311,8 +312,12 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
                 return;
               }
 
+              final ctx = Routerino.context;
+              if (!ctx.mounted) {
+                return;
+              }
               pin = await showDialog<String>(
-                context: Routerino.context, // ignore: use_build_context_synchronously
+                context: ctx, // ignore: use_build_context_synchronously
                 builder: (_) => PinDialog(
                   obscureText: true,
                   showInvalidPin: !pinFirstAttempt,

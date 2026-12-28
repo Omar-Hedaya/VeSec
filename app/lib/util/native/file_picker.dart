@@ -40,8 +40,7 @@ enum FilePickerOption {
   media(Icons.image),
   text(Icons.subject),
   app(Icons.apps),
-  clipboard(Icons.paste)
-  ;
+  clipboard(Icons.paste);
 
   const FilePickerOption(this.icon);
 
@@ -144,13 +143,25 @@ class PickFileAction extends AsyncGlobalAction {
 }
 
 Future<void> _pickFiles(BuildContext context, Ref ref) async {
+  BuildContext? loadingDialogContext;
+  bool finished = false;
   if (checkPlatform([TargetPlatform.android])) {
     // On android, the files are copied to the cache which takes some time.
     // ignore: unawaited_futures
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const LoadingDialog(),
+      builder: (dialogContext) {
+        loadingDialogContext = dialogContext;
+        if (finished) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (dialogContext.mounted) {
+              Navigator.of(dialogContext).pop();
+            }
+          });
+        }
+        return const LoadingDialog();
+      },
     );
   }
   try {
@@ -184,12 +195,16 @@ Future<void> _pickFiles(BuildContext context, Ref ref) async {
       return;
     }
 
-    // ignore: use_build_context_synchronously
-    await showDialog(context: context, builder: (_) => const NoPermissionDialog());
+    if (context.mounted) {
+      await showDialog(context: context, builder: (_) => const NoPermissionDialog());
+    }
     _logger.warning('Failed to pick files', e);
   } finally {
-    // ignore: use_build_context_synchronously
-    Routerino.context.popUntilRoot(); // remove loading dialog
+    finished = true;
+    final dialogContext = loadingDialogContext;
+    if (dialogContext != null && dialogContext.mounted) {
+      Navigator.of(dialogContext).pop();
+    }
   }
 }
 
@@ -206,11 +221,23 @@ Future<void> _pickFolder(BuildContext context, Ref ref) async {
     return;
   }
 
+  BuildContext? loadingDialogContext;
+  bool finished = false;
   // ignore: unawaited_futures
   showDialog(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const LoadingDialog(),
+    builder: (dialogContext) {
+      loadingDialogContext = dialogContext;
+      if (finished) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (dialogContext.mounted) {
+            Navigator.of(dialogContext).pop();
+          }
+        });
+      }
+      return const LoadingDialog();
+    },
   );
   await sleepAsync(200); // Wait for the dialog to be shown
   try {
@@ -234,11 +261,15 @@ Future<void> _pickFolder(BuildContext context, Ref ref) async {
     }
 
     _logger.warning('Failed to pick directory', e);
-    // ignore: use_build_context_synchronously
-    await showDialog(context: context, builder: (_) => const NoPermissionDialog());
+    if (context.mounted) {
+      await showDialog(context: context, builder: (_) => const NoPermissionDialog());
+    }
   } finally {
-    // ignore: use_build_context_synchronously
-    Routerino.context.popUntilRoot(); // remove loading dialog
+    finished = true;
+    final dialogContext = loadingDialogContext;
+    if (dialogContext != null && dialogContext.mounted) {
+      Navigator.of(dialogContext).pop();
+    }
   }
 }
 
