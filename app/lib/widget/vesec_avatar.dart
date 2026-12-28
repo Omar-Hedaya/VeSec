@@ -106,19 +106,18 @@ class _VesecAvatarDropTargetState extends State<VesecAvatarDropTarget> {
       onDragEntered: (_) => setState(() => _hovering = true),
       onDragExited: (_) => setState(() => _hovering = false),
       onDragDone: (event) async {
+        final messenger = ScaffoldMessenger.of(context);
         setState(() => _hovering = false);
         if (event.files.isEmpty) return;
         final path = event.files.first.path;
         final lower = path.toLowerCase();
         if (!_imgExts.any(lower.endsWith)) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.avatarInvalidImage)));
-          }
+          messenger.showSnackBar(SnackBar(content: Text(ModStrings.avatarInvalidImage)));
           return;
         }
         final ok = await widget.onImageDropped(File(path));
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+        if (context.mounted) {
+          messenger.showSnackBar(
             SnackBar(content: Text(ok ? ModStrings.avatarUpdated : ModStrings.avatarInvalidImage)),
           );
         }

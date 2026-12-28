@@ -134,9 +134,14 @@ class _ChatTabState extends State<ChatTab> with Refena {
     }
     _scrollToBottom();
     if (mounted) {
-      final text = limitHit
-          ? ModStrings.outboxLimitReached
-          : (target == null ? ModStrings.msgQueuedWaitingPeer : ModStrings.dropSentToChat(filesToSend.length));
+      String text;
+      if (limitHit) {
+        text = ModStrings.outboxLimitReached;
+      } else if (target == null) {
+        text = ModStrings.msgQueuedWaitingPeer;
+      } else {
+        text = ModStrings.dropSentToChat(filesToSend.length);
+      }
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
     }
     if (target != null) {
@@ -1112,9 +1117,14 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   persistence: ref.read(persistenceProvider),
                                   onToggleTrust: () => unawaited(_toggleAlwaysTrust(peer)),
                                   onOpenAttachment: (msg) async {
-                                    final type = _isImageAttachment(msg.attachmentName)
-                                        ? ls.FileType.image
-                                        : (_isVideoAttachment(msg.attachmentName) ? ls.FileType.video : ls.FileType.other);
+                                    final ls.FileType type;
+                                    if (_isImageAttachment(msg.attachmentName)) {
+                                      type = ls.FileType.image;
+                                    } else if (_isVideoAttachment(msg.attachmentName)) {
+                                      type = ls.FileType.video;
+                                    } else {
+                                      type = ls.FileType.other;
+                                    }
                                     await _openChatAttachment(context, msg, fileType: type);
                                   },
                                   onExportTxt: () async {
