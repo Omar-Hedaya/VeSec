@@ -327,22 +327,30 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.sync),
                   title: Text(ModStrings.liveClipboardSync),
                   subtitle: Text(ModStrings.liveClipboardSyncDesc),
-                  trailing: DropdownButton<String>(
-                    value: favorites.any((f) => f.fingerprint == syncDeviceId) ? syncDeviceId : '',
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: '', child: Text(ModStrings.syncOff)),
-                      ...favorites.map(
-                        (f) => DropdownMenuItem(
-                          value: f.fingerprint,
-                          child: Text(f.alias, overflow: TextOverflow.ellipsis),
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: favorites.any((f) => f.fingerprint == syncDeviceId) ? syncDeviceId : '',
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: '',
+                          child: Text(ModStrings.syncOff, maxLines: 1, overflow: TextOverflow.ellipsis),
                         ),
-                      ),
-                    ],
-                    onChanged: (val) async {
-                      await persistence.setClipboardSyncDeviceId(val == null || val.isEmpty ? null : val);
-                      if (mounted) setState(() {});
-                    },
+                        ...favorites.map(
+                          (f) => DropdownMenuItem(
+                            value: f.fingerprint,
+                            child: Text(f.alias, overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        await persistence.setClipboardSyncDeviceId(val == null || val.isEmpty ? null : val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 5: Check for Updates
@@ -394,19 +402,33 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.compress),
                   title: Text(ModStrings.imageCompression),
                   subtitle: Text(ModStrings.subImageCompression),
-                  trailing: DropdownButton<String>(
-                    value: compression,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: 'original', child: Text(ModStrings.compressionOriginal)),
-                      DropdownMenuItem(value: 'high', child: Text(ModStrings.compressionHigh)),
-                      DropdownMenuItem(value: 'compact', child: Text(ModStrings.compressionCompact)),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setImageCompressionPreset(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: compression,
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'original',
+                          child: Text(ModStrings.compressionOriginal, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'high',
+                          child: Text(ModStrings.compressionHigh, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'compact',
+                          child: Text(ModStrings.compressionCompact, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setImageCompressionPreset(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 7: Blur Incoming Thumbnails
@@ -526,20 +548,37 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.tab_outlined),
                   title: Text(ModStrings.startupTabLabel),
                   subtitle: Text(ModStrings.subStartupTab),
-                  trailing: DropdownButton<String>(
-                    value: persistence.getDefaultStartupTab(),
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: 'receive', child: Text(ModStrings.tabReceive)),
-                      DropdownMenuItem(value: 'send', child: Text(ModStrings.tabSend)),
-                      DropdownMenuItem(value: 'chat', child: Text(ModStrings.tabChat)),
-                      DropdownMenuItem(value: 'lastUsed', child: Text(ModStrings.tabLastUsed)),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setDefaultStartupTab(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: persistence.getDefaultStartupTab(),
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'receive',
+                          child: Text(ModStrings.tabReceive, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'send',
+                          child: Text(ModStrings.tabSend, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'chat',
+                          child: Text(ModStrings.tabChat, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'lastUsed',
+                          child: Text(ModStrings.tabLastUsed, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setDefaultStartupTab(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 9: App Lock (PIN)
@@ -739,24 +778,38 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.switch_account_outlined),
                   title: Text(ModStrings.activeProfile),
                   subtitle: Text(ModStrings.subActiveProfile),
-                  trailing: DropdownButton<String>(
-                    value: persistence.getActiveProfile(),
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: 'home', child: Text(ModStrings.profileHome)),
-                      DropdownMenuItem(value: 'university', child: Text(ModStrings.profileUniversity)),
-                      DropdownMenuItem(value: 'work', child: Text(ModStrings.profileWork)),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setActiveProfile(val);
-                      if (val == 'university' || val == 'work') {
-                        await persistence.setIncognitoAliasMode(true);
-                      } else {
-                        await persistence.setIncognitoAliasMode(false);
-                      }
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: persistence.getActiveProfile(),
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'home',
+                          child: Text(ModStrings.profileHome, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'university',
+                          child: Text(ModStrings.profileUniversity, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'work',
+                          child: Text(ModStrings.profileWork, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setActiveProfile(val);
+                        if (val == 'university' || val == 'work') {
+                          await persistence.setIncognitoAliasMode(true);
+                        } else {
+                          await persistence.setIncognitoAliasMode(false);
+                        }
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 15: Folder Quota Guard
@@ -764,15 +817,27 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.data_usage),
                   title: Text(ModStrings.folderQuotaGuard),
                   subtitle: Text(ModStrings.subFolderQuota),
-                  trailing: DropdownButton<int>(
-                    value: const [0, 5, 10, 20, 50].contains(persistence.getFolderQuotaGb()) ? persistence.getFolderQuotaGb() : 0,
-                    underline: const SizedBox.shrink(),
-                    items: [0, 5, 10, 20, 50].map((gb) => DropdownMenuItem(value: gb, child: Text(ModStrings.quotaValueLabel(gb)))).toList(),
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setFolderQuotaGb(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<int>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: const [0, 5, 10, 20, 50].contains(persistence.getFolderQuotaGb()) ? persistence.getFolderQuotaGb() : 0,
+                      underline: const SizedBox.shrink(),
+                      items: [0, 5, 10, 20, 50]
+                          .map(
+                            (gb) => DropdownMenuItem(
+                              value: gb,
+                              child: Text(ModStrings.quotaValueLabel(gb), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setFolderQuotaGb(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 15: Auto-Split Large Files
@@ -940,20 +1005,37 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.wallpaper_outlined),
                   title: Text(ModStrings.chatBackgroundStyle),
                   subtitle: Text(ModStrings.subChatBackground),
-                  trailing: DropdownButton<String>(
-                    value: persistence.getChatBackgroundStyle(),
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: 'plain', child: Text(ModStrings.bgPlain)),
-                      DropdownMenuItem(value: 'dotted', child: Text(ModStrings.bgDotted)),
-                      DropdownMenuItem(value: 'lines', child: Text(ModStrings.bgLines)),
-                      DropdownMenuItem(value: 'gradient', child: Text(ModStrings.bgGradient)),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setChatBackgroundStyle(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: persistence.getChatBackgroundStyle(),
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'plain',
+                          child: Text(ModStrings.bgPlain, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'dotted',
+                          child: Text(ModStrings.bgDotted, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'lines',
+                          child: Text(ModStrings.bgLines, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'gradient',
+                          child: Text(ModStrings.bgGradient, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setChatBackgroundStyle(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 21: Chat Density (Cozy vs Compact)
@@ -961,18 +1043,29 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.view_agenda_outlined),
                   title: Text(ModStrings.chatDensity),
                   subtitle: Text(ModStrings.subChatDensity),
-                  trailing: DropdownButton<String>(
-                    value: persistence.getChatDensity(),
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: 'cozy', child: Text(ModStrings.densityCozy)),
-                      DropdownMenuItem(value: 'compact', child: Text(ModStrings.densityCompact)),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setChatDensity(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: persistence.getChatDensity(),
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'cozy',
+                          child: Text(ModStrings.densityCozy, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'compact',
+                          child: Text(ModStrings.densityCompact, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setChatDensity(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 21: Swipe-to-Preview Theme & Accent Carousel
@@ -999,20 +1092,25 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.format_size),
                   title: Text(ModStrings.globalUiScale),
                   subtitle: Text(ModStrings.subGlobalUiScale),
-                  trailing: DropdownButton<double>(
-                    value: const [0.85, 1.0, 1.15, 1.3].contains(persistence.getGlobalUiScale()) ? persistence.getGlobalUiScale() : 1.0,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 0.85, child: Text('85%')),
-                      DropdownMenuItem(value: 1.0, child: Text('100%')),
-                      DropdownMenuItem(value: 1.15, child: Text('115%')),
-                      DropdownMenuItem(value: 1.3, child: Text('130%')),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setGlobalUiScale(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<double>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: const [0.85, 1.0, 1.15, 1.3].contains(persistence.getGlobalUiScale()) ? persistence.getGlobalUiScale() : 1.0,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 0.85, child: Text('85%', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 1.0, child: Text('100%', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 1.15, child: Text('115%', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 1.3, child: Text('130%', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setGlobalUiScale(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 23: Storage Breakdown Analyzer
@@ -1048,20 +1146,37 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                     leading: const Icon(Icons.apps_outlined),
                     title: Text(ModStrings.alternateAppIcon),
                     subtitle: Text(ModStrings.subAlternateIcon),
-                    trailing: DropdownButton<String>(
-                      value: persistence.getSelectedAppIcon(),
-                      underline: const SizedBox.shrink(),
-                      items: [
-                        DropdownMenuItem(value: 'default', child: Text(ModStrings.iconDefault)),
-                        DropdownMenuItem(value: 'amoled', child: Text(ModStrings.iconAmoled)),
-                        DropdownMenuItem(value: 'neon', child: Text(ModStrings.iconNeon)),
-                        DropdownMenuItem(value: 'minimal', child: Text(ModStrings.iconMinimal)),
-                      ],
-                      onChanged: (val) async {
-                        if (val == null) return;
-                        await persistence.setSelectedAppIcon(val);
-                        if (mounted) setState(() {});
-                      },
+                    trailing: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 145),
+                      child: DropdownButton<String>(
+                        isExpanded: true,
+                        isDense: true,
+                        value: persistence.getSelectedAppIcon(),
+                        underline: const SizedBox.shrink(),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'default',
+                            child: Text(ModStrings.iconDefault, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                          DropdownMenuItem(
+                            value: 'amoled',
+                            child: Text(ModStrings.iconAmoled, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                          DropdownMenuItem(
+                            value: 'neon',
+                            child: Text(ModStrings.iconNeon, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                          DropdownMenuItem(
+                            value: 'minimal',
+                            child: Text(ModStrings.iconMinimal, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                        onChanged: (val) async {
+                          if (val == null) return;
+                          await persistence.setSelectedAppIcon(val);
+                          if (mounted) setState(() {});
+                        },
+                      ),
                     ),
                   ),
                 // Phase 25: Scheduled AMOLED Mode
@@ -1100,18 +1215,29 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.copy_all_outlined),
                   title: Text(ModStrings.conflictSuffixLabel),
                   subtitle: Text(ModStrings.subConflictSuffix),
-                  trailing: DropdownButton<String>(
-                    value: persistence.getConflictSuffixStyle(),
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: 'number', child: Text(ModStrings.suffixNumber)),
-                      DropdownMenuItem(value: 'date', child: Text(ModStrings.suffixDate)),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setConflictSuffixStyle(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: persistence.getConflictSuffixStyle(),
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'number',
+                          child: Text(ModStrings.suffixNumber, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'date',
+                          child: Text(ModStrings.suffixDate, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setConflictSuffixStyle(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 26: Timestamp Format
@@ -1119,19 +1245,33 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.schedule),
                   title: Text(ModStrings.timestampFormatLabel),
                   subtitle: Text(ModStrings.subTimestampFormat),
-                  trailing: DropdownButton<String>(
-                    value: persistence.getTimestampFormat(),
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: 'exact24', child: Text(ModStrings.tsExact24)),
-                      DropdownMenuItem(value: 'exact12', child: Text(ModStrings.tsExact12)),
-                      DropdownMenuItem(value: 'relative', child: Text(ModStrings.tsRelative)),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setTimestampFormat(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: persistence.getTimestampFormat(),
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'exact24',
+                          child: Text(ModStrings.tsExact24, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'exact12',
+                          child: Text(ModStrings.tsExact12, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'relative',
+                          child: Text(ModStrings.tsRelative, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setTimestampFormat(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 26: Thermal Guard (Android)
@@ -1211,20 +1351,37 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.music_note_outlined),
                   title: Text(ModStrings.alertToneLabel),
                   subtitle: Text(ModStrings.subAlertTone),
-                  trailing: DropdownButton<String>(
-                    value: persistence.getAlertTone(),
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 'default', child: Text('Default')),
-                      DropdownMenuItem(value: 'chime', child: Text('Chime')),
-                      DropdownMenuItem(value: 'soft', child: Text('Soft')),
-                      DropdownMenuItem(value: 'ping', child: Text('Ping')),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setAlertTone(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: persistence.getAlertTone(),
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'default',
+                          child: Text('Default', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'chime',
+                          child: Text('Chime', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'soft',
+                          child: Text('Soft', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: 'ping',
+                          child: Text('Ping', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setAlertTone(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 27: Start Minimized to Tray (Windows)
@@ -1252,19 +1409,24 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   leading: const Icon(Icons.visibility_outlined),
                   title: Text(ModStrings.autoHideStalePeers),
                   subtitle: Text(ModStrings.subAutoHideStale),
-                  trailing: DropdownButton<int>(
-                    value: const [0, 5, 15].contains(persistence.getAutoHideStalePeersMinutes()) ? persistence.getAutoHideStalePeersMinutes() : 5,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 0, child: Text('Off')),
-                      DropdownMenuItem(value: 5, child: Text('5 min')),
-                      DropdownMenuItem(value: 15, child: Text('15 min')),
-                    ],
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await persistence.setAutoHideStalePeersMinutes(val);
-                      if (mounted) setState(() {});
-                    },
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 145),
+                    child: DropdownButton<int>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: const [0, 5, 15].contains(persistence.getAutoHideStalePeersMinutes()) ? persistence.getAutoHideStalePeersMinutes() : 5,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 0, child: Text('Off', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 5, child: Text('5 min', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 15, child: Text('15 min', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: (val) async {
+                        if (val == null) return;
+                        await persistence.setAutoHideStalePeersMinutes(val);
+                        if (mounted) setState(() {});
+                      },
+                    ),
                   ),
                 ),
                 // Phase 29: Hide File Extensions

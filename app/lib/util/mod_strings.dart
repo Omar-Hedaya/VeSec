@@ -521,8 +521,8 @@ class ModStrings {
 
   // Phase 26: Conflict Suffix, Thermal Guard, Firewall Helper, Timestamp Format, Secure Wipe, Shortcuts Sheet
   static String get conflictSuffixLabel => _isAr ? 'نمط إعادة التسمية التلقائي' : 'Conflict suffix style';
-  static String get suffixNumber => _isAr ? 'رقم (file (2).pdf)' : 'Number (file (2).pdf)';
-  static String get suffixDate => _isAr ? 'تاريخ (file_YYYY-MM-DD.pdf)' : 'Date (file_YYYY-MM-DD.pdf)';
+  static String get suffixNumber => _isAr ? 'رقم (\u2066file (2).pdf\u2069)' : 'Number (file (2).pdf)';
+  static String get suffixDate => _isAr ? 'تاريخ (\u2066file_YYYY-MM-DD.pdf\u2069)' : 'Date (file_YYYY-MM-DD.pdf)';
   static String get thermalGuardLabel => _isAr ? 'حماية الحرارة (Android)' : 'Thermal guard (Android)';
   static String get fixFirewall => _isAr ? 'إصلاح جدار الحماية (منفذ 53317)' : 'Fix firewall (port 53317)';
   static String get firewallApplied => _isAr ? 'تم إرسال طلب إضافة قواعد جدار الحماية' : 'Firewall rule command completed';
