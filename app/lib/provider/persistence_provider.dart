@@ -94,6 +94,8 @@ const _shareViaLinkAutoAccept = 'ls_share_via_link_auto_accept';
 const _receiveViaLinkAutoAccept = 'ls_receive_via_link_auto_accept';
 const _createChecksums = 'ls_create_checksums';
 const _verifyChecksums = 'ls_verify_checksums';
+const _sortFilesByType = 'ls_sort_files_by_type';
+const _warnBeforeAutoAcceptApk = 'ls_warn_before_auto_accept_apk';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -410,6 +412,22 @@ class PersistenceService {
 
   Future<void> setVerifyChecksums(bool verifyChecksums) async {
     await _prefs.setBool(_verifyChecksums, verifyChecksums);
+  }
+
+  bool isSortFilesByType() {
+    return _prefs.getBool(_sortFilesByType) ?? false;
+  }
+
+  Future<void> setSortFilesByType(bool sortFilesByType) async {
+    await _prefs.setBool(_sortFilesByType, sortFilesByType);
+  }
+
+  bool isWarnBeforeAutoAcceptApk() {
+    return _prefs.getBool(_warnBeforeAutoAcceptApk) ?? true;
+  }
+
+  Future<void> setWarnBeforeAutoAcceptApk(bool warnBeforeAutoAcceptApk) async {
+    await _prefs.setBool(_warnBeforeAutoAcceptApk, warnBeforeAutoAcceptApk);
   }
 
   String getMulticastGroup() {

@@ -30,7 +30,9 @@ ThemeData _getLocalSendTheme(ColorMode colorMode, Color customColor, Brightness 
 
   // https://github.com/localsend/localsend/issues/52
   final String? fontFamily;
-  if (checkPlatform([TargetPlatform.windows])) {
+  if (LocaleSettings.currentLocale == AppLocale.ar) {
+    fontFamily = 'Cairo';
+  } else if (checkPlatform([TargetPlatform.windows])) {
     fontFamily = switch (LocaleSettings.currentLocale) {
       AppLocale.ja => 'Yu Gothic UI',
       AppLocale.ko => 'Malgun Gothic',
@@ -50,13 +52,31 @@ ThemeData _getLocalSendTheme(ColorMode colorMode, Color customColor, Brightness 
     fontFamily = null;
   }
 
+  final isOled = colorMode == ColorMode.oled && brightness == Brightness.dark;
+
   return ThemeData(
     colorScheme: colorScheme,
     useMaterial3: true,
+    scaffoldBackgroundColor: isOled ? Colors.black : null,
+    canvasColor: isOled ? Colors.black : null,
+    appBarTheme: isOled
+        ? const AppBarTheme(
+            backgroundColor: Colors.black,
+            surfaceTintColor: Colors.transparent,
+          )
+        : null,
+    cardTheme: isOled
+        ? const CardThemeData(
+            color: Color(0xFF0A0A0A),
+            surfaceTintColor: Colors.transparent,
+          )
+        : null,
     // same density on all platforms so desktop matches mobile (defaults to compact on desktop)
     visualDensity: VisualDensity.standard,
     navigationBarTheme: colorScheme.brightness == Brightness.dark
         ? NavigationBarThemeData(
+            backgroundColor: isOled ? Colors.black : null,
+            surfaceTintColor: isOled ? Colors.transparent : null,
             iconTheme: WidgetStateProperty.all(const IconThemeData(color: Colors.white)),
           )
         : null,

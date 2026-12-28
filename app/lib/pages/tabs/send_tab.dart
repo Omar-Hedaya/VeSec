@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/send_mode.dart';
@@ -82,6 +83,34 @@ class SendTab extends StatelessWidget {
                   );
                 }).toList(),
               ),
+              Padding(
+                padding: const EdgeInsets.only(left: _horizontalPadding, right: _horizontalPadding, bottom: 10),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      final data = await Clipboard.getData(Clipboard.kTextPlain);
+                      final text = data?.text;
+                      if (text == null || text.isEmpty) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Clipboard is empty')),
+                          );
+                        }
+                        return;
+                      }
+                      ref.redux(selectedSendingFilesProvider).dispatch(AddMessageAction(message: text));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Clipboard text ready — tap a device to send')),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.content_paste_go),
+                    label: const Text('Paste & Send Clipboard'),
+                  ),
+                ),
+              ),
             ] else ...[
               Card(
                 margin: const EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
@@ -116,7 +145,7 @@ class SendTab extends StatelessWidget {
                           itemBuilder: (context, index) {
                             final file = vm.selectedFiles[index];
                             return Padding(
-                              padding: const EdgeInsets.only(right: 10),
+                              padding: const EdgeInsetsDirectional.only(end: 10),
                               child: SmartFileThumbnail.fromCrossFile(file),
                             );
                           },
@@ -361,7 +390,7 @@ class _ScanButton extends StatelessWidget {
           ...ips.map(
             (ip) => PopupMenuItem(
               value: ip,
-              padding: const EdgeInsets.only(left: 12, right: 8),
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

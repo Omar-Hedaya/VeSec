@@ -119,5 +119,10 @@ flutter:
     - assets/img/
     - assets/CHANGELOG.md
 
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-Regular.ttf
+
 flutter_gen:
   line_length: 150

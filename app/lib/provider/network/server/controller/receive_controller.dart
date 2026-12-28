@@ -21,6 +21,7 @@ import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/native/tray_helper.dart';
@@ -137,6 +138,10 @@ class ReceiveController {
     if (server.getState().webUpload && settings.receiveViaLinkAutoAccept && server.getState().session?.isMessageRequest != true) {
       // The upload page (receive via link) is being served and requests should be accepted automatically.
       quickSave = true;
+    }
+    if (quickSave && settings.warnBeforeAutoAcceptApk && files.values.any((f) => isExecutableOrApkFile(f.fileName))) {
+      // Always prompt the user before accepting APK or executable files.
+      quickSave = false;
     }
 
     if (quickSave) {
@@ -601,9 +606,21 @@ class ReceiveController {
   }
 
   HttpServerReceiveConfig _buildReceiveConfig(ReceiveSessionState session, Map<String, String> fileNameMap) {
+    final sortFilesByType = server.ref.read(settingsProvider).sortFilesByType;
+    final resolvedFileNameMap = sortFilesByType
+        ? {
+            for (final entry in fileNameMap.entries)
+              entry.key:
+                  (session.saveToGallery &&
+                      (session.files[entry.key]?.file.fileType == FileType.image || session.files[entry.key]?.file.fileType == FileType.video))
+                  ? entry.value
+                  : withTypeSubfolder(entry.value),
+          }
+        : fileNameMap;
+
     return HttpServerReceiveConfig(
       sessionId: session.sessionId,
-      fileNameMap: fileNameMap,
+      fileNameMap: resolvedFileNameMap,
       destinationDirectory: session.destinationDirectory,
       cacheDirectory: session.cacheDirectory,
       saveToGallery: session.saveToGallery,

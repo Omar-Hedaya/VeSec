@@ -485,6 +485,23 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
                               );
                             },
                           ),
+                          if (status == SessionStatus.sending)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    speedInBytes != null ? '${speedInBytes.asReadableFileSize}/s' : '--',
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  Text(
+                                    'ETA: ${_remainingTime ?? '-'}',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
                           AnimatedCrossFade(
                             crossFadeState: _advanced ? CrossFadeState.showSecond : CrossFadeState.showFirst,
                             duration: const Duration(milliseconds: 200),

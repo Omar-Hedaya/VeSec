@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/persistence/receive_history_entry.dart';
@@ -58,6 +60,126 @@ class ReceiveHistoryPage extends StatelessWidget {
         entry.path!,
         onDeleteTap: () => dispatcher.dispatchAsync(RemoveHistoryEntryAction(entry.id)),
       );
+    }
+  }
+
+  Future<void> _copyFilePath(BuildContext context, String filePath) async {
+    await Clipboard.setData(ClipboardData(text: filePath));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('File path copied to clipboard')),
+      );
+    }
+  }
+
+  Future<void> _showSha256Dialog(BuildContext context, ReceiveHistoryEntry entry) async {
+    final filePath = entry.path;
+    if (filePath == null) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('SHA-256 Checksum'),
+          content: FutureBuilder<String>(
+            future: () async {
+              final file = File(filePath);
+              if (!await file.exists()) {
+                return 'File not found on device storage.';
+              }
+              final digest = await sha256.bind(file.openRead()).first;
+              return digest.toString();
+            }(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SizedBox(
+                  height: 64,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final hash = snapshot.data ?? 'Unable to calculate checksum.';
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(entry.fileName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 10),
+                  SelectableText(hash, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                ],
+              );
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                final file = File(filePath);
+                if (await file.exists()) {
+                  final digest = await sha256.bind(file.openRead()).first;
+                  await Clipboard.setData(ClipboardData(text: digest.toString()));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('SHA-256 checksum copied')),
+                    );
+                  }
+                }
+              },
+              child: const Text('Copy'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(t.general.close),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _deleteFileFromStorage(
+    BuildContext context,
+    ReceiveHistoryEntry entry,
+    Dispatcher<ReceiveHistoryService, List<ReceiveHistoryEntry>> dispatcher,
+  ) async {
+    final filePath = entry.path;
+    if (filePath == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete file from storage?'),
+        content: Text('This will permanently delete "${entry.fileName}" from your device and remove it from history.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(t.general.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(t.general.delete),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      final file = File(filePath);
+      if (await file.exists()) {
+        await file.delete();
+      }
+      await dispatcher.dispatchAsync(RemoveHistoryEntryAction(entry.id));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('File deleted from storage')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete file: $e')),
+        );
+      }
     }
   }
 
@@ -126,6 +248,7 @@ class ReceiveHistoryPage extends StatelessWidget {
             ...entries.map((entry) {
               // The same corners as the thumbnail, which the focus highlight and ring hug.
               const borderRadius = BorderRadius.all(Radius.circular(10));
+              final historyDispatcher = context.redux(receiveHistoryProvider);
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
                 child: InkWell(
@@ -167,78 +290,120 @@ class ReceiveHistoryPage extends StatelessWidget {
                             return;
                           }
 
-                          await _openFile(context, entry, context.redux(receiveHistoryProvider));
+                          await _openFile(context, entry, historyDispatcher);
                         }
                       : null,
                   child: TvFocusRing(
                     shape: const RoundedRectangleBorder(borderRadius: borderRadius),
-                    child: Row(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FilePathThumbnail(
-                          path: entry.path,
-                          fileType: entry.fileType,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 3),
-                              Text(
-                                entry.fileName,
-                                style: const TextStyle(fontSize: 16),
-                                maxLines: 1,
-                                overflow: TextOverflow.fade,
-                                softWrap: false,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FilePathThumbnail(
+                              path: entry.path,
+                              fileType: entry.fileType,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    entry.fileName,
+                                    style: const TextStyle(fontSize: 16),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.fade,
+                                    softWrap: false,
+                                  ),
+                                  Text(
+                                    '${entry.timestampString(context)} - ${entry.fileSize.asReadableFileSize} - ${entry.senderAlias}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.fade,
+                                    softWrap: false,
+                                    style: const TextStyle(color: Colors.grey),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                '${entry.timestampString(context)} - ${entry.fileSize.asReadableFileSize} - ${entry.senderAlias}',
-                                maxLines: 1,
-                                overflow: TextOverflow.fade,
-                                softWrap: false,
-                                style: const TextStyle(color: Colors.grey),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        PopupMenuButton<_EntryOption>(
-                          onSelected: (_EntryOption item) async {
-                            switch (item) {
-                              case _EntryOption.open:
-                                await _openFile(context, entry, context.redux(receiveHistoryProvider));
-                                break;
-                              case _EntryOption.showInFolder:
-                                if (entry.path != null) {
-                                  await openFolder(
-                                    folderPath: File(entry.path!).parent.path,
-                                    fileName: path.basename(entry.path!),
-                                  );
+                            ),
+                            const SizedBox(width: 10),
+                            PopupMenuButton<_EntryOption>(
+                              onSelected: (_EntryOption item) async {
+                                switch (item) {
+                                  case _EntryOption.open:
+                                    await _openFile(context, entry, historyDispatcher);
+                                    break;
+                                  case _EntryOption.showInFolder:
+                                    if (entry.path != null) {
+                                      await openFolder(
+                                        folderPath: File(entry.path!).parent.path,
+                                        fileName: path.basename(entry.path!),
+                                      );
+                                    }
+                                    break;
+                                  case _EntryOption.info:
+                                    // ignore: use_build_context_synchronously
+                                    await showDialog(
+                                      context: context,
+                                      builder: (_) => FileInfoDialog(entry: entry),
+                                    );
+                                    break;
+                                  case _EntryOption.delete:
+                                    // ignore: use_build_context_synchronously
+                                    await historyDispatcher.dispatchAsync(RemoveHistoryEntryAction(entry.id));
+                                    break;
                                 }
-                                break;
-                              case _EntryOption.info:
-                                // ignore: use_build_context_synchronously
-                                await showDialog(
-                                  context: context,
-                                  builder: (_) => FileInfoDialog(entry: entry),
-                                );
-                                break;
-                              case _EntryOption.delete:
-                                // ignore: use_build_context_synchronously
-                                await context.redux(receiveHistoryProvider).dispatchAsync(RemoveHistoryEntryAction(entry.id));
-                                break;
-                            }
-                          },
-                          itemBuilder: (BuildContext context) {
-                            return (entry.path != null ? _optionsAll : _optionsWithoutOpen).map((e) {
-                              return PopupMenuItem<_EntryOption>(
-                                value: e,
-                                child: Text(e.label),
-                              );
-                            }).toList();
-                          },
+                              },
+                              itemBuilder: (BuildContext context) {
+                                return (entry.path != null ? _optionsAll : _optionsWithoutOpen).map((e) {
+                                  return PopupMenuItem<_EntryOption>(
+                                    value: e,
+                                    child: Text(e.label),
+                                  );
+                                }).toList();
+                              },
+                            ),
+                          ],
                         ),
+                        if (entry.path != null)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 56),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: t.receiveHistoryPage.entryActions.open,
+                                  iconSize: 18,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.open_in_new),
+                                  onPressed: () async => _openFile(context, entry, historyDispatcher),
+                                ),
+                                IconButton(
+                                  tooltip: 'Copy path',
+                                  iconSize: 18,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.copy),
+                                  onPressed: () async => _copyFilePath(context, entry.path!),
+                                ),
+                                IconButton(
+                                  tooltip: 'SHA-256 Checksum',
+                                  iconSize: 18,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.verified_user_outlined),
+                                  onPressed: () async => _showSha256Dialog(context, entry),
+                                ),
+                                IconButton(
+                                  tooltip: 'Delete file from storage',
+                                  iconSize: 18,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () async => _deleteFileFromStorage(context, entry, historyDispatcher),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),

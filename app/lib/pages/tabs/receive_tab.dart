@@ -154,7 +154,7 @@ class _WhatsNewBanner extends StatelessWidget {
 
     final colors = Theme.of(context).colorScheme;
     return Card(
-      margin: const EdgeInsets.only(right: 8),
+      margin: const EdgeInsetsDirectional.only(end: 8),
       clipBehavior: Clip.antiAlias,
       shape: const StadiumBorder(),
       color: colors.secondaryContainerIfDark,
@@ -169,7 +169,7 @@ class _WhatsNewBanner extends StatelessWidget {
           }
         },
         child: Padding(
-          padding: const EdgeInsets.only(left: 12),
+          padding: const EdgeInsetsDirectional.only(start: 12),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -211,7 +211,7 @@ class _CornerButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Align(
-      alignment: Alignment.topRight,
+      alignment: AlignmentDirectional.topEnd,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Row(
@@ -267,7 +267,7 @@ class _InfoBox extends StatelessWidget {
       duration: const Duration(milliseconds: 200),
       firstChild: Container(),
       secondChild: Align(
-        alignment: Alignment.topRight,
+        alignment: AlignmentDirectional.topEnd,
         child: Padding(
           padding: const EdgeInsets.all(15),
           child: Card(
@@ -285,7 +285,7 @@ class _InfoBox extends StatelessWidget {
                       Text(t.receiveTab.infoBox.alias),
                       const SizedBox(width: 10),
                       Padding(
-                        padding: const EdgeInsets.only(right: 30),
+                        padding: const EdgeInsetsDirectional.only(end: 30),
                         child: SelectableText(serverState?.alias ?? '-'),
                       ),
                     ],

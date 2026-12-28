@@ -77,6 +77,8 @@ class SettingsService extends PureNotifier<SettingsState> {
     receiveViaLinkAutoAccept: _persistence.getReceiveViaLinkAutoAccept(),
     createChecksums: _persistence.getCreateChecksums(),
     verifyChecksums: _persistence.getVerifyChecksums(),
+    sortFilesByType: _persistence.isSortFilesByType(),
+    warnBeforeAutoAcceptApk: _persistence.isWarnBeforeAutoAcceptApk(),
     discoveryTimeout: _persistence.getDiscoveryTimeout(),
     advancedSettings: _persistence.getAdvancedSettingsEnabled(),
   );
@@ -309,6 +311,20 @@ class SettingsService extends PureNotifier<SettingsState> {
     await _persistence.setVerifyChecksums(verifyChecksums);
     state = state.copyWith(
       verifyChecksums: verifyChecksums,
+    );
+  }
+
+  Future<void> setSortFilesByType(bool sortFilesByType) async {
+    await _persistence.setSortFilesByType(sortFilesByType);
+    state = state.copyWith(
+      sortFilesByType: sortFilesByType,
+    );
+  }
+
+  Future<void> setWarnBeforeAutoAcceptApk(bool warnBeforeAutoAcceptApk) async {
+    await _persistence.setWarnBeforeAutoAcceptApk(warnBeforeAutoAcceptApk);
+    state = state.copyWith(
+      warnBeforeAutoAcceptApk: warnBeforeAutoAcceptApk,
     );
   }
 }

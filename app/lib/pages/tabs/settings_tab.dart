@@ -49,7 +49,7 @@ class SettingsTab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 40),
           children: [
             Padding(
-              padding: const EdgeInsets.only(left: 8),
+              padding: const EdgeInsetsDirectional.only(start: 8),
               child: Text(t.settingsTab.title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
             ),
             const SizedBox(height: 30),
@@ -225,6 +225,20 @@ class SettingsTab extends StatelessWidget {
                     }
                   },
                 ),
+                _BooleanEntry(
+                  label: 'Sort received files into subfolders',
+                  value: vm.settings.sortFilesByType,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setSortFilesByType(b);
+                  },
+                ),
+                _BooleanEntry(
+                  label: 'Warn before auto-accepting APK / executables',
+                  value: vm.settings.warnBeforeAutoAcceptApk,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setWarnBeforeAutoAcceptApk(b);
+                  },
+                ),
                 if (checkPlatformWithFileSystem())
                   _SettingsEntry(
                     label: t.settingsTab.receive.destination,
@@ -326,7 +340,7 @@ class SettingsTab extends StatelessWidget {
                       ? CrossFadeState.showSecond
                       : CrossFadeState.showFirst,
                   duration: const Duration(milliseconds: 200),
-                  alignment: Alignment.topLeft,
+                  alignment: AlignmentDirectional.topStart,
                   firstChild: Container(),
                   secondChild: Padding(
                     padding: const EdgeInsets.only(bottom: 15),
@@ -512,7 +526,7 @@ class SettingsTab extends StatelessWidget {
                 AnimatedCrossFade(
                   crossFadeState: vm.settings.port != defaultPort ? CrossFadeState.showSecond : CrossFadeState.showFirst,
                   duration: const Duration(milliseconds: 200),
-                  alignment: Alignment.topLeft,
+                  alignment: AlignmentDirectional.topStart,
                   firstChild: Container(),
                   secondChild: Padding(
                     padding: const EdgeInsets.only(bottom: 15),
@@ -525,7 +539,7 @@ class SettingsTab extends StatelessWidget {
                 AnimatedCrossFade(
                   crossFadeState: vm.settings.multicastGroup != defaultMulticastGroup ? CrossFadeState.showSecond : CrossFadeState.showFirst,
                   duration: const Duration(milliseconds: 200),
-                  alignment: Alignment.topLeft,
+                  alignment: AlignmentDirectional.topStart,
                   firstChild: Container(),
                   secondChild: Padding(
                     padding: const EdgeInsets.only(bottom: 15),

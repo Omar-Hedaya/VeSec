@@ -38,6 +38,8 @@ class SettingsState with SettingsStateMappable {
   final bool receiveViaLinkAutoAccept;
   final bool createChecksums; // create checksums when sending files
   final bool verifyChecksums; // verify checksums when receiving files
+  final bool sortFilesByType; // sort received files into subfolders by extension
+  final bool warnBeforeAutoAcceptApk; // disable quick-save for executable/APK files
   final int discoveryTimeout;
   final bool advancedSettings;
 
@@ -71,6 +73,8 @@ class SettingsState with SettingsStateMappable {
     required this.receiveViaLinkAutoAccept,
     required this.createChecksums,
     required this.verifyChecksums,
+    required this.sortFilesByType,
+    required this.warnBeforeAutoAcceptApk,
     required this.discoveryTimeout,
     required this.advancedSettings,
   });
