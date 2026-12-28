@@ -467,4 +467,32 @@ class ModStrings {
   static String get filesLabel => _isAr ? 'الملفات' : 'Files';
   static String get topPeerLabel => _isAr ? 'أكثر جهاز تفاعلاً' : 'Top peer';
   static String get queuedOffline => _isAr ? 'بالانتظار (غير متصل)' : 'Queued (offline)';
+
+  // Phase 23: Activity Center, UI Scale, Storage Breakdown, Dashboard, Privacy Blur, Diagnostics Footer
+  static String get activityCenter => _isAr ? 'مركز النشاط' : 'Activity center';
+  static String get noActivityYet => _isAr ? 'لا توجد أحداث بعد' : 'No activity recorded yet';
+  static String get globalUiScale => _isAr ? 'حجم واجهة التطبيق' : 'Global UI scale';
+  static String get storageBreakdown => _isAr ? 'تحليل مساحة التخزين' : 'Storage breakdown';
+  static String get transferDashboard => _isAr ? 'لوحة إحصائيات النقل' : 'Global transfer dashboard';
+  static String get topCategoryLabel => _isAr ? 'الفئة الأكثر نقلاً' : 'Top category';
+  static String get blurInRecents => _isAr ? 'تمويه التطبيق في شاشة التطبيقات الأخيرة' : 'Blur in Recents / switcher';
+  static String get diagnosticsFooterLabel => _isAr ? 'معلومات التشخيص (اضغط للنسخ)' : 'Diagnostics (tap to copy)';
+  static String get diagnosticsCopied => _isAr ? 'تم نسخ معلومات التشخيص' : 'Diagnostics copied';
+
+  // Phase 24: Panic Stop All, Alternate Icons, Safe Undo
+  static String get panicStopAll => _isAr ? 'إيقاف الكل فوراً (Stop All)' : 'Stop All (Panic)';
+  static String get panicStoppedMsg => _isAr ? 'تم إيقاف المهام التلقائية والخادم مؤقتاً' : 'Auto tasks and background services halted';
+  static String get alternateAppIcon => _isAr ? 'أيقونة التطبيق (Android)' : 'App icon style (Android)';
+  static String get iconDefault => _isAr ? 'افتراضي' : 'Default';
+  static String get iconAmoled => _isAr ? 'AMOLED أسود' : 'AMOLED Black';
+  static String get iconNeon => _isAr ? 'نيون' : 'Neon Outline';
+  static String get iconMinimal => _isAr ? 'بسيط' : 'Minimal';
+  static String get undoAction => _isAr ? 'تراجع' : 'Undo';
+
+  // Phase 25: Scheduled AMOLED, RAM-Only Mode, Low Battery Stop, Offline FAQ
+  static String get scheduledAmoled => _isAr ? 'وضع AMOLED المجدول' : 'Scheduled AMOLED mode';
+  static String get ramOnlyMode => _isAr ? 'استلام مؤقت في الذاكرة فقط (RAM)' : 'RAM-only quick transfer';
+  static String get ramOnlyModeDesc => _isAr ? 'عدم الحفظ الدائم للملفات المؤقتة ومسحها عند الإغلاق' : 'No permanent disk write; cleared on exit';
+  static String get lowBatterySafetyStop => _isAr ? 'إيقاف الأمان عند انخفاض البطارية (< 10%)' : 'Low battery safety stop (< 10%)';
+  static String get offlineFaqTitle => _isAr ? 'الدليل السريع والأسئلة الشائعة' : 'Offline FAQ & guide';
 }

@@ -15,12 +15,14 @@ import 'package:localsend_app/pages/tabs/settings_tab.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/util/schema_health_check_helper.dart';
 import 'package:localsend_app/widget/dialogs/command_palette_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_app/widget/responsive_builder.dart';
@@ -86,6 +88,7 @@ class _HomePageState extends State<HomePage> with Refena {
     ensureRef((ref) async {
       ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(widget.initialTab));
       await postInit(context, ref, widget.appStart);
+      await SchemaHealthCheckHelper.run(ref.read(persistenceProvider));
       if (Platform.isAndroid) {
         await _handleDirectSendIntent(ref);
       }

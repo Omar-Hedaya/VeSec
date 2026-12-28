@@ -184,6 +184,12 @@ const _chatBackgroundStyleKey = 'ls_chat_bg_style_v1';
 const _chatDensityKey = 'ls_chat_density_v1';
 const _chatRoomsJsonKey = 'ls_chat_rooms_json_v1';
 const _pinnedChatMessagesJsonKey = 'ls_pinned_chat_messages_json_v1';
+const _globalUiScaleKey = 'ls_global_ui_scale_v1';
+const _blurInRecentsKey = 'ls_blur_in_recents_v1';
+const _selectedAppIconKey = 'ls_selected_app_icon_v1';
+const _scheduledAmoledEnabledKey = 'ls_scheduled_amoled_v1';
+const _ramOnlyTempModeKey = 'ls_ram_only_temp_mode_v1';
+const _lowBatteryStopPercentKey = 'ls_low_battery_stop_pct_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -1209,6 +1215,31 @@ class PersistenceService {
   String? getPinnedChatMessagesJson() => _prefs.getString(_pinnedChatMessagesJsonKey);
 
   Future<void> setPinnedChatMessagesJson(String value) async => _prefs.setString(_pinnedChatMessagesJsonKey, value);
+
+  // Phase 23-25 Preferences
+  double getGlobalUiScale() => _prefs.getDouble(_globalUiScaleKey) ?? 1.0;
+
+  Future<void> setGlobalUiScale(double scale) async => _prefs.setDouble(_globalUiScaleKey, scale);
+
+  bool isBlurInRecents() => _prefs.getBool(_blurInRecentsKey) ?? false;
+
+  Future<void> setBlurInRecents(bool value) async => _prefs.setBool(_blurInRecentsKey, value);
+
+  String getSelectedAppIcon() => _prefs.getString(_selectedAppIconKey) ?? 'default';
+
+  Future<void> setSelectedAppIcon(String icon) async => _prefs.setString(_selectedAppIconKey, icon);
+
+  bool isScheduledAmoledEnabled() => _prefs.getBool(_scheduledAmoledEnabledKey) ?? false;
+
+  Future<void> setScheduledAmoledEnabled(bool value) async => _prefs.setBool(_scheduledAmoledEnabledKey, value);
+
+  bool isRamOnlyTempMode() => _prefs.getBool(_ramOnlyTempModeKey) ?? false;
+
+  Future<void> setRamOnlyTempMode(bool value) async => _prefs.setBool(_ramOnlyTempModeKey, value);
+
+  int getLowBatteryStopPercent() => _prefs.getInt(_lowBatteryStopPercentKey) ?? 10;
+
+  Future<void> setLowBatteryStopPercent(int pct) async => _prefs.setInt(_lowBatteryStopPercentKey, pct.clamp(5, 30));
 
   Future<void> clear() async {
     await _prefs.clear();

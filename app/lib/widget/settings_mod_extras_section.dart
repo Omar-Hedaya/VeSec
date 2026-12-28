@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/receive_history_provider.dart';
@@ -13,9 +16,13 @@ import 'package:localsend_app/util/transfer_report_helper.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/util/usb_tethering_helper.dart';
 import 'package:localsend_app/widget/arabic_font_preview_card.dart';
+import 'package:localsend_app/widget/dialogs/activity_center_dialog.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
 import 'package:localsend_app/widget/dialogs/group_chat_rooms_dialog.dart';
+import 'package:localsend_app/widget/dialogs/offline_faq_dialog.dart';
 import 'package:localsend_app/widget/dialogs/session_inspector_dialog.dart';
+import 'package:localsend_app/widget/dialogs/storage_breakdown_dialog.dart';
+import 'package:localsend_app/widget/dialogs/transfer_dashboard_dialog.dart';
 import 'package:localsend_app/widget/mesh_topology_view.dart';
 import 'package:localsend_app/widget/theme_accent_carousel.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
@@ -725,6 +732,138 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
             ),
             // Phase 17: Live Arabic Font Preview Card
             ArabicFontPreviewCard(fontFamily: persistence.getArabicFontFamily()),
+            const Divider(height: 1),
+            // Phase 23: Activity Center
+            ListTile(
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: Text(ModStrings.activityCenter),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async => ActivityCenterDialog.open(context),
+            ),
+            // Phase 23: Global UI Scale
+            ListTile(
+              leading: const Icon(Icons.format_size),
+              title: Text(ModStrings.globalUiScale),
+              trailing: DropdownButton<double>(
+                value: const [0.85, 1.0, 1.15, 1.3].contains(persistence.getGlobalUiScale()) ? persistence.getGlobalUiScale() : 1.0,
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 0.85, child: Text('85%')),
+                  DropdownMenuItem(value: 1.0, child: Text('100%')),
+                  DropdownMenuItem(value: 1.15, child: Text('115%')),
+                  DropdownMenuItem(value: 1.3, child: Text('130%')),
+                ],
+                onChanged: (val) async {
+                  if (val == null) return;
+                  await persistence.setGlobalUiScale(val);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            // Phase 23: Storage Breakdown Analyzer
+            ListTile(
+              leading: const Icon(Icons.pie_chart_outline),
+              title: Text(ModStrings.storageBreakdown),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async => StorageBreakdownDialog.open(context, ref.read(receiveHistoryProvider)),
+            ),
+            // Phase 23: Global Transfer Dashboard
+            ListTile(
+              leading: const Icon(Icons.dashboard_outlined),
+              title: Text(ModStrings.transferDashboard),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async => TransferDashboardDialog.open(context, ref.read(receiveHistoryProvider)),
+            ),
+            // Phase 23: Blur in Recents
+            SwitchListTile(
+              secondary: const Icon(Icons.blur_circular),
+              title: Text(ModStrings.blurInRecents),
+              value: persistence.isBlurInRecents(),
+              onChanged: (val) async {
+                await persistence.setBlurInRecents(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 24: Alternate App Icon (Android)
+            if (Platform.isAndroid)
+              ListTile(
+                leading: const Icon(Icons.apps_outlined),
+                title: Text(ModStrings.alternateAppIcon),
+                trailing: DropdownButton<String>(
+                  value: persistence.getSelectedAppIcon(),
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    DropdownMenuItem(value: 'default', child: Text(ModStrings.iconDefault)),
+                    DropdownMenuItem(value: 'amoled', child: Text(ModStrings.iconAmoled)),
+                    DropdownMenuItem(value: 'neon', child: Text(ModStrings.iconNeon)),
+                    DropdownMenuItem(value: 'minimal', child: Text(ModStrings.iconMinimal)),
+                  ],
+                  onChanged: (val) async {
+                    if (val == null) return;
+                    await persistence.setSelectedAppIcon(val);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
+            // Phase 25: Scheduled AMOLED Mode
+            SwitchListTile(
+              secondary: const Icon(Icons.dark_mode_outlined),
+              title: Text(ModStrings.scheduledAmoled),
+              value: persistence.isScheduledAmoledEnabled(),
+              onChanged: (val) async {
+                await persistence.setScheduledAmoledEnabled(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 25: RAM-Only Quick Transfer
+            SwitchListTile(
+              secondary: const Icon(Icons.memory_outlined),
+              title: Text(ModStrings.ramOnlyMode),
+              subtitle: Text(ModStrings.ramOnlyModeDesc),
+              value: persistence.isRamOnlyTempMode(),
+              onChanged: (val) async {
+                await persistence.setRamOnlyTempMode(val);
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 25: Offline FAQ & Guide
+            ListTile(
+              leading: const Icon(Icons.help_outline),
+              title: Text(ModStrings.offlineFaqTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async => OfflineFaqDialog.open(context),
+            ),
+            // Phase 24: Panic / Stop All
+            ListTile(
+              leading: const Icon(Icons.stop_circle_outlined, color: Colors.redAccent),
+              title: Text(ModStrings.panicStopAll, style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w600)),
+              onTap: () async {
+                await persistence.setWatchFolderEnabled(false);
+                await persistence.setSnoozeUntilMs(0);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.panicStoppedMsg)));
+                }
+                if (mounted) setState(() {});
+              },
+            ),
+            // Phase 23: Lightweight Diagnostics Footer
+            InkWell(
+              onTap: () async {
+                final settings = ref.read(settingsProvider);
+                final line = 'LocalSend Mod • ${Platform.operatingSystem} • Port ${settings.port} • Profile: ${persistence.getActiveProfile()}';
+                await Clipboard.setData(ClipboardData(text: line));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.diagnosticsCopied)));
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text(
+                  '${ModStrings.diagnosticsFooterLabel} • ${Platform.operatingSystem} • Port ${ref.read(settingsProvider).port}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey, fontSize: 11),
+                ),
+              ),
+            ),
           ],
         ),
       ),
