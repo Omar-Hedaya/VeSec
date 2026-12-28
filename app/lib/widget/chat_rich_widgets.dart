@@ -182,46 +182,7 @@ class LightweightMarkdownText extends StatelessWidget {
         if (before.isNotEmpty) parts.add(_buildInline(context, before));
       }
       final code = (m.group(1) ?? '').trimRight();
-      parts.add(
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.black54,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-          ),
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 28),
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(code, style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5, color: Color(0xFFE0E0E0))),
-                ),
-              ),
-              PositionedDirectional(
-                top: -6,
-                end: -6,
-                child: IconButton(
-                  icon: const Icon(Icons.copy, size: 14),
-                  visualDensity: VisualDensity.compact,
-                  tooltip: ModStrings.copy,
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: code));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(ModStrings.copied), duration: const Duration(seconds: 1)),
-                      );
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+      parts.add(_CollapsibleCodeBlock(code: code));
       cursor = m.end;
     }
     if (cursor < text.length) {
@@ -267,6 +228,84 @@ class LightweightMarkdownText extends StatelessWidget {
     return Directionality(
       textDirection: detectLineDirection(raw),
       child: RichText(text: TextSpan(style: baseStyle, children: spans)),
+    );
+  }
+}
+
+class _CollapsibleCodeBlock extends StatefulWidget {
+  final String code;
+
+  const _CollapsibleCodeBlock({required this.code});
+
+  @override
+  State<_CollapsibleCodeBlock> createState() => _CollapsibleCodeBlockState();
+}
+
+class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
+  static const _maxCollapsedLines = 12;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = widget.code.split('\n');
+    final isLong = lines.length > _maxCollapsedLines;
+    final displayCode = (isLong && !_expanded) ? lines.take(_maxCollapsedLines).join('\n') : widget.code;
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 28),
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(displayCode, style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5, color: Color(0xFFE0E0E0))),
+                  ),
+                ),
+                PositionedDirectional(
+                  top: -6,
+                  end: -6,
+                  child: IconButton(
+                    icon: const Icon(Icons.copy, size: 14),
+                    visualDensity: VisualDensity.compact,
+                    tooltip: ModStrings.copy,
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: widget.code));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(ModStrings.copied), duration: const Duration(seconds: 1)),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            if (isLong)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  child: Text(_expanded ? ModStrings.collapseCode : '${ModStrings.showFullCode} (${lines.length})', style: const TextStyle(fontSize: 11)),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

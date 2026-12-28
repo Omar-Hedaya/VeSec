@@ -18,6 +18,7 @@ import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
+import 'package:localsend_app/widget/chat_phase22_widgets.dart';
 import 'package:localsend_app/widget/chat_rich_widgets.dart';
 import 'package:localsend_app/widget/dialogs/chat_checklist_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
@@ -32,6 +33,7 @@ import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:window_manager/window_manager.dart';
 
 class _ChatPeer {
   final String id;
@@ -59,8 +61,37 @@ class _ChatTabState extends State<ChatTab> with Refena {
   String? _activePeerId;
   String? _activePeerAlias;
   bool _isRecording = false;
+  bool _alwaysOnTop = false;
+  String? _clipboardSuggestion;
   final _composerController = TextEditingController();
   final _scrollController = ScrollController();
+
+  Future<void> _toggleMiniChat() async {
+    if (!Platform.isWindows) return;
+    final next = !_alwaysOnTop;
+    try {
+      await windowManager.setAlwaysOnTop(next);
+      if (mounted) {
+        setState(() => _alwaysOnTop = next);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(next ? ModStrings.alwaysOnTopEnabled : ModStrings.alwaysOnTopDisabled), duration: const Duration(seconds: 1)),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _checkClipboardSuggestion() async {
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text?.trim();
+      if (text == null || text.isEmpty) return;
+      final isUrl = text.startsWith('http://') || text.startsWith('https://');
+      final isCode = text.contains('{') && text.contains('}') || text.contains('\n');
+      if ((isUrl || isCode) && mounted) {
+        setState(() => _clipboardSuggestion = text);
+      }
+    } catch (_) {}
+  }
 
   bool _isVoiceAttachment(String? name) {
     if (name == null) return false;
@@ -117,6 +148,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
   void initState() {
     super.initState();
     WakelockPlus.enable().catchError((_) {});
+    _checkClipboardSuggestion();
   }
 
   @override
@@ -449,6 +481,22 @@ class _ChatTabState extends State<ChatTab> with Refena {
                     ],
                   ),
                 ),
+                if (Platform.isWindows)
+                  IconButton(
+                    tooltip: ModStrings.miniChatToggle,
+                    icon: Icon(_alwaysOnTop ? Icons.push_pin : Icons.push_pin_outlined),
+                    onPressed: _toggleMiniChat,
+                  ),
+                IconButton(
+                  tooltip: ModStrings.chatStatsTitle,
+                  icon: const Icon(Icons.bar_chart_outlined),
+                  onPressed: () async {
+                    await showDialog<void>(
+                      context: context,
+                      builder: (_) => AnimatedChatStatsCard(messages: messages, topPeer: peer.alias),
+                    );
+                  },
+                ),
                 IconButton(
                   tooltip: ModStrings.exportChatToFile,
                   icon: const Icon(Icons.save_alt),
@@ -504,109 +552,115 @@ class _ChatTabState extends State<ChatTab> with Refena {
                 alignment: msg.isMe ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
-                  child: Card(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    color: msg.isMe ? colors.primaryContainer : null,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () async {
-                        if (isUrl) {
-                          await UrlPreviewDialog.confirmAndOpen(context, msg.text.trim());
-                        } else if (msg.text.isNotEmpty) {
-                          await Clipboard.setData(ClipboardData(text: msg.text));
-                          ModHaptics.selection(ref);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(ModStrings.messageCopied), duration: const Duration(seconds: 1)),
-                            );
+                  child: GestureDetector(
+                    onDoubleTap: () async {
+                      ModHaptics.selection(ref);
+                      await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, '❤️');
+                    },
+                    child: Card(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      color: msg.isMe ? colors.primaryContainer : null,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () async {
+                          if (isUrl) {
+                            await UrlPreviewDialog.confirmAndOpen(context, msg.text.trim());
+                          } else if (msg.text.isNotEmpty) {
+                            await Clipboard.setData(ClipboardData(text: msg.text));
+                            ModHaptics.selection(ref);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(ModStrings.messageCopied), duration: const Duration(seconds: 1)),
+                              );
+                            }
                           }
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (msg.attachmentName != null)
-                              _isVoiceAttachment(msg.attachmentName)
-                                  ? Padding(
-                                      padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
-                                      child: WaveformAudioBubble(
-                                        label: msg.attachmentName!,
-                                        onPlay: msg.attachmentPath == null
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (msg.attachmentName != null)
+                                _isVoiceAttachment(msg.attachmentName)
+                                    ? Padding(
+                                        padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                        child: WaveformAudioBubble(
+                                          label: msg.attachmentName!,
+                                          onPlay: msg.attachmentPath == null
+                                              ? null
+                                              : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
+                                        ),
+                                      )
+                                    : InkWell(
+                                        onTap: msg.attachmentPath == null
                                             ? null
                                             : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
-                                      ),
-                                    )
-                                  : InkWell(
-                                      onTap: msg.attachmentPath == null
-                                          ? null
-                                          : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
-                                      child: Padding(
-                                        padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(Icons.attach_file, size: 16),
-                                            const SizedBox(width: 6),
-                                            Flexible(
-                                              child: Text(
-                                                msg.attachmentSize != null
-                                                    ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
-                                                    : msg.attachmentName!,
-                                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                        child: Padding(
+                                          padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(Icons.attach_file, size: 16),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  msg.attachmentSize != null
+                                                      ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
+                                                      : msg.attachmentName!,
+                                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       ),
-                                    ),
-                            if (msg.text.isNotEmpty)
-                              msg.isSpoiler
-                                  ? SpoilerBlurText(
-                                      child: LightweightMarkdownText(
+                              if (msg.text.isNotEmpty)
+                                msg.isSpoiler
+                                    ? SpoilerBlurText(
+                                        child: LightweightMarkdownText(
+                                          msg.text,
+                                          style: TextStyle(
+                                            decoration: isUrl ? TextDecoration.underline : null,
+                                            color: isUrl ? colors.primary : null,
+                                          ),
+                                        ),
+                                      )
+                                    : LightweightMarkdownText(
                                         msg.text,
                                         style: TextStyle(
                                           decoration: isUrl ? TextDecoration.underline : null,
                                           color: isUrl ? colors.primary : null,
                                         ),
                                       ),
-                                    )
-                                  : LightweightMarkdownText(
-                                      msg.text,
-                                      style: TextStyle(
-                                        decoration: isUrl ? TextDecoration.underline : null,
-                                        color: isUrl ? colors.primary : null,
-                                      ),
-                                    ),
-                            if (msg.reactions.isNotEmpty)
-                              EmojiReactionPills(
-                                reactions: msg.reactions,
-                                onTapEmoji: (emoji) async => ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji),
-                              ),
-                            const SizedBox(height: 3),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (msg.isEdited) ...[
-                                  Text(
-                                    ModStrings.editedLabel,
-                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey, fontStyle: FontStyle.italic),
-                                  ),
-                                  const SizedBox(width: 4),
-                                ],
-                                Text(
-                                  _formatTime(msg.timestampMs),
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
+                              if (msg.reactions.isNotEmpty)
+                                EmojiReactionPills(
+                                  reactions: msg.reactions,
+                                  onTapEmoji: (emoji) async => ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji),
                                 ),
-                                if (msg.isMe) ...[
-                                  const SizedBox(width: 4),
-                                  MessageStatusTicks(isDelivered: true, isRead: isOnline),
+                              const SizedBox(height: 3),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (msg.isEdited) ...[
+                                    Text(
+                                      ModStrings.editedLabel,
+                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey, fontStyle: FontStyle.italic),
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  Text(
+                                    _formatTime(msg.timestampMs),
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
+                                  ),
+                                  if (msg.isMe) ...[
+                                    const SizedBox(width: 4),
+                                    isOnline ? MessageStatusTicks(isDelivered: true, isRead: true) : const OfflineQueueIndicator(),
+                                  ],
                                 ],
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -616,6 +670,17 @@ class _ChatTabState extends State<ChatTab> with Refena {
             },
           ),
         ),
+        if (_clipboardSuggestion != null)
+          ClipboardSuggestionChip(
+            preview: _clipboardSuggestion!,
+            onSend: () async {
+              final text = _clipboardSuggestion!;
+              setState(() => _clipboardSuggestion = null);
+              _composerController.text = text;
+              await _sendTextMessage(peer);
+            },
+            onDismiss: () => setState(() => _clipboardSuggestion = null),
+          ),
         SafeArea(
           top: false,
           child: Padding(

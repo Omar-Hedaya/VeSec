@@ -453,4 +453,18 @@ class ModStrings {
   static String get createChecklist => _isAr ? 'قائمة مهام' : 'Shared checklist';
   static String get checklistTitleHint => _isAr ? 'عنوان القائمة...' : 'Checklist title...';
   static String get themeCarouselTitle => _isAr ? 'معاينة السمات والألوان' : 'Theme & style preview';
+
+  // Phase 22: Mini-Chat, Double-Tap Heart, Collapsible Code, Clipboard Chip, Presence, Stats
+  static String get miniChatToggle => _isAr ? 'نافذة دردشة عائمة (فوق الكل)' : 'Always-on-top mini chat';
+  static String get alwaysOnTopEnabled => _isAr ? 'تم تفعيل وضع النافذة فوق الكل' : 'Always-on-top enabled';
+  static String get alwaysOnTopDisabled => _isAr ? 'تم تعطيل وضع النافذة فوق الكل' : 'Always-on-top disabled';
+  static String get showFullCode => _isAr ? 'عرض الكود بالكامل' : 'Show full code';
+  static String get collapseCode => _isAr ? 'طي الكود' : 'Collapse code';
+  static String get pasteAndSendSuggestion => _isAr ? 'لصق وإرسال الحافظة؟' : 'Paste & Send?';
+  static String get chatStatsTitle => _isAr ? 'إحصائيات الدردشة' : 'Chat stats';
+  static String get totalMessagesLabel => _isAr ? 'الرسائل' : 'Messages';
+  static String get imagesLabel => _isAr ? 'الصور' : 'Images';
+  static String get filesLabel => _isAr ? 'الملفات' : 'Files';
+  static String get topPeerLabel => _isAr ? 'أكثر جهاز تفاعلاً' : 'Top peer';
+  static String get queuedOffline => _isAr ? 'بالانتظار (غير متصل)' : 'Queued (offline)';
 }
