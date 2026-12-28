@@ -39,6 +39,7 @@ class UpdateCheckerHelper {
   UpdateCheckerHelper._();
 
   static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases/latest';
+  static const _releasesListUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases?per_page=10';
   static const _releasesPageUrl = 'https://github.com/Omar-Hedaya/localsend/releases';
   static final _sha256Regex = RegExp(r'\b([a-fA-F0-9]{64})\b');
 
@@ -77,6 +78,93 @@ class UpdateCheckerHelper {
     );
   }
 
+  static UpdateCheckResult _parseReleaseJson(Map<String, dynamic> json, String current) {
+    final rawTag = (json['tag_name'] as String? ?? '').trim();
+    final latest = rawTag.startsWith('v') ? rawTag.substring(1) : rawTag;
+    final releaseUrl = json['html_url'] as String? ?? _releasesPageUrl;
+    final releaseNotes = json['body'] as String? ?? '';
+
+    String? assetUrl;
+    String? assetName;
+    String? fallbackUrl;
+    String? fallbackName;
+    String? sha256SumsUrl;
+    final sha256Assets = <String, String>{};
+    final assets = json['assets'];
+    if (assets is List) {
+      final platformTag = detectTargetPlatformTag();
+      final targetExt = Platform.isAndroid ? '.apk' : (Platform.isWindows ? '.zip' : '');
+      final otherArch = platformTag.endsWith('-arm64') ? 'x64' : (platformTag.endsWith('-x64') ? 'arm64' : '');
+      for (final item in assets.whereType<Map<String, dynamic>>()) {
+        final rawName = item['name'] as String? ?? '';
+        final name = rawName.toLowerCase();
+        final url = item['browser_download_url'] as String?;
+        if (url == null) continue;
+        if (name == 'sha256sums.txt' || name == 'sha256sums') {
+          sha256SumsUrl = url;
+          continue;
+        }
+        if (name.endsWith('.sha256') || name.endsWith('.sha256sum')) {
+          sha256Assets[name] = url;
+          continue;
+        }
+        if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
+          if (platformTag.isNotEmpty && name.contains(platformTag)) {
+            assetUrl = url;
+            assetName = rawName;
+          } else if (Platform.isAndroid && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('android')) {
+            fallbackUrl ??= url;
+            fallbackName ??= rawName;
+          } else if (Platform.isWindows && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('windows')) {
+            fallbackUrl ??= url;
+            fallbackName ??= rawName;
+          }
+        }
+      }
+    }
+    assetUrl ??= fallbackUrl;
+    assetName ??= fallbackName;
+
+    String? sha256AssetUrl = sha256SumsUrl;
+    if (sha256AssetUrl == null && assetName != null) {
+      final lowerAsset = assetName.toLowerCase();
+      sha256AssetUrl = sha256Assets['$lowerAsset.sha256'] ?? sha256Assets['$lowerAsset.sha256sum'];
+    }
+    if (sha256AssetUrl == null && sha256Assets.length == 1) {
+      sha256AssetUrl = sha256Assets.values.first;
+    }
+
+    String? expectedSha256;
+    if (releaseNotes.isNotEmpty) {
+      for (final line in const LineSplitter().convert(releaseNotes)) {
+        final lowerLine = line.toLowerCase();
+        final matchesAsset = assetName != null && lowerLine.contains(assetName.toLowerCase());
+        if (matchesAsset || lowerLine.contains('sha-256') || lowerLine.contains('sha256')) {
+          final match = _sha256Regex.firstMatch(line);
+          if (match != null) {
+            expectedSha256 = match.group(1)!.toLowerCase();
+            if (matchesAsset) break;
+          }
+        }
+      }
+    }
+
+    final isRollingTag = rawTag.toLowerCase() == 'rolling-main' || latest.toLowerCase().startsWith('rolling');
+    final hasUpdate = isRollingTag || (latest.isNotEmpty && _isNewerVersion(latest, current));
+    return UpdateCheckResult(
+      status: hasUpdate ? UpdateCheckStatus.updateAvailable : UpdateCheckStatus.upToDate,
+      currentVersion: current,
+      latestVersion: latest.isEmpty ? current : latest,
+      hasUpdate: hasUpdate,
+      releaseUrl: releaseUrl,
+      assetDownloadUrl: assetUrl,
+      assetFileName: assetName,
+      expectedSha256: expectedSha256,
+      sha256AssetUrl: sha256AssetUrl,
+      statusCode: 200,
+    );
+  }
+
   static Future<UpdateCheckResult> checkLatest() async {
     String current = '';
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
@@ -90,6 +178,33 @@ class UpdateCheckerHelper {
       final response = await request.close().timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 404) {
+        // Fallback: /releases/latest skips prereleases, so scan recent releases for rolling-main or matching platform assets.
+        final listRequest = await client.getUrl(Uri.parse(_releasesListUrl)).timeout(const Duration(seconds: 10));
+        listRequest.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
+        listRequest.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+        final listResponse = await listRequest.close().timeout(const Duration(seconds: 10));
+        if (listResponse.statusCode == 403 || listResponse.statusCode == 429) {
+          return _errorResult(UpdateCheckStatus.rateLimited, current, statusCode: listResponse.statusCode);
+        }
+        if (listResponse.statusCode != 200) {
+          return _errorResult(UpdateCheckStatus.noReleasePublished, current, statusCode: 404);
+        }
+        final listBody = await listResponse.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
+        final decodedList = jsonDecode(listBody);
+        if (decodedList is List) {
+          UpdateCheckResult? fallbackRelease;
+          for (final item in decodedList.whereType<Map<String, dynamic>>()) {
+            if (item['draft'] == true) continue;
+            final parsed = _parseReleaseJson(item, current);
+            if (parsed.assetDownloadUrl != null) {
+              return parsed;
+            }
+            fallbackRelease ??= parsed;
+          }
+          if (fallbackRelease != null) {
+            return fallbackRelease;
+          }
+        }
         return _errorResult(UpdateCheckStatus.noReleasePublished, current, statusCode: 404);
       }
       if (response.statusCode == 403 || response.statusCode == 429) {
@@ -101,89 +216,7 @@ class UpdateCheckerHelper {
 
       final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
       final json = jsonDecode(body) as Map<String, dynamic>;
-      final rawTag = (json['tag_name'] as String? ?? '').trim();
-      final latest = rawTag.startsWith('v') ? rawTag.substring(1) : rawTag;
-      final releaseUrl = json['html_url'] as String? ?? _releasesPageUrl;
-      final releaseNotes = json['body'] as String? ?? '';
-
-      String? assetUrl;
-      String? assetName;
-      String? fallbackUrl;
-      String? fallbackName;
-      String? sha256SumsUrl;
-      final sha256Assets = <String, String>{};
-      final assets = json['assets'];
-      if (assets is List) {
-        final platformTag = detectTargetPlatformTag();
-        final targetExt = Platform.isAndroid ? '.apk' : (Platform.isWindows ? '.zip' : '');
-        final otherArch = platformTag.endsWith('-arm64') ? 'x64' : (platformTag.endsWith('-x64') ? 'arm64' : '');
-        for (final item in assets.whereType<Map<String, dynamic>>()) {
-          final rawName = item['name'] as String? ?? '';
-          final name = rawName.toLowerCase();
-          final url = item['browser_download_url'] as String?;
-          if (url == null) continue;
-          if (name == 'sha256sums.txt' || name == 'sha256sums') {
-            sha256SumsUrl = url;
-            continue;
-          }
-          if (name.endsWith('.sha256') || name.endsWith('.sha256sum')) {
-            sha256Assets[name] = url;
-            continue;
-          }
-          if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
-            if (platformTag.isNotEmpty && name.contains(platformTag)) {
-              assetUrl = url;
-              assetName = rawName;
-            } else if (Platform.isAndroid && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('android')) {
-              fallbackUrl ??= url;
-              fallbackName ??= rawName;
-            } else if (Platform.isWindows && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('windows')) {
-              fallbackUrl ??= url;
-              fallbackName ??= rawName;
-            }
-          }
-        }
-      }
-      assetUrl ??= fallbackUrl;
-      assetName ??= fallbackName;
-
-      String? sha256AssetUrl = sha256SumsUrl;
-      if (sha256AssetUrl == null && assetName != null) {
-        final lowerAsset = assetName.toLowerCase();
-        sha256AssetUrl = sha256Assets['$lowerAsset.sha256'] ?? sha256Assets['$lowerAsset.sha256sum'];
-      }
-      if (sha256AssetUrl == null && sha256Assets.length == 1) {
-        sha256AssetUrl = sha256Assets.values.first;
-      }
-
-      String? expectedSha256;
-      if (releaseNotes.isNotEmpty) {
-        for (final line in const LineSplitter().convert(releaseNotes)) {
-          final lowerLine = line.toLowerCase();
-          final matchesAsset = assetName != null && lowerLine.contains(assetName.toLowerCase());
-          if (matchesAsset || lowerLine.contains('sha-256') || lowerLine.contains('sha256')) {
-            final match = _sha256Regex.firstMatch(line);
-            if (match != null) {
-              expectedSha256 = match.group(1)!.toLowerCase();
-              if (matchesAsset) break;
-            }
-          }
-        }
-      }
-
-      final hasUpdate = latest.isNotEmpty && _isNewerVersion(latest, current);
-      return UpdateCheckResult(
-        status: hasUpdate ? UpdateCheckStatus.updateAvailable : UpdateCheckStatus.upToDate,
-        currentVersion: current,
-        latestVersion: latest.isEmpty ? current : latest,
-        hasUpdate: hasUpdate,
-        releaseUrl: releaseUrl,
-        assetDownloadUrl: assetUrl,
-        assetFileName: assetName,
-        expectedSha256: expectedSha256,
-        sha256AssetUrl: sha256AssetUrl,
-        statusCode: 200,
-      );
+      return _parseReleaseJson(json, current);
     } on SocketException {
       return _errorResult(UpdateCheckStatus.networkError, current);
     } on TimeoutException {

@@ -15,7 +15,6 @@ import 'package:localsend_app/util/conflict_suffix_helper.dart';
 import 'package:localsend_app/util/debug_log_export_helper.dart';
 import 'package:localsend_app/util/duplicate_detection_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
-import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/network_troubleshooter_helper.dart';
 import 'package:localsend_app/util/transfer_report_helper.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
@@ -96,253 +95,27 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
     }
 
     final url = result.assetDownloadUrl ?? result.releaseUrl;
-    final canInstallAndroid = Platform.isAndroid && (result.assetDownloadUrl?.toLowerCase().endsWith('.apk') ?? false);
-    final canUpdateWindows = Platform.isWindows && (result.assetDownloadUrl?.toLowerCase().endsWith('.zip') ?? false);
-    var downloading = false;
-    var verifying = false;
-    var extracting = false;
-    var relaunching = false;
-    var cancelled = false;
-    String? errorMsg;
-    double progress = 0;
+    final versionLabel = result.latestVersion.startsWith('rolling') ? result.latestVersion : 'v${result.latestVersion}';
 
     await showDialog<void>(
       context: context,
-      builder: (dCtx) => StatefulBuilder(
-        builder: (dCtx, setDialogState) {
-          Future<void> startUpdate() async {
-            if (downloading || verifying || extracting || relaunching) return;
-            cancelled = false;
-            setDialogState(() => errorMsg = null);
-
-            if (canInstallAndroid) {
-              final allowed = await canRequestPackageInstallsAndroid();
-              if (!dCtx.mounted) return;
-              if (!allowed) {
-                Navigator.of(dCtx).pop();
-                if (!mounted) return;
-                await showDialog<void>(
-                  context: context,
-                  builder: (pCtx) => AlertDialog(
-                    title: Text(ModStrings.installPermissionRequired),
-                    content: Text(ModStrings.installPermissionDesc),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.of(pCtx).pop(), child: Text(ModStrings.keepGoing)),
-                      FilledButton(
-                        onPressed: () async {
-                          Navigator.of(pCtx).pop();
-                          await openInstallPermissionSettingsAndroid();
-                        },
-                        child: Text(ModStrings.openSettings),
-                      ),
-                    ],
-                  ),
-                );
-                return;
-              }
-
-              setDialogState(() {
-                downloading = true;
-                progress = 0;
-              });
-
-              final apkPath = await UpdateCheckerHelper.downloadApk(
-                result.assetDownloadUrl!,
-                onProgress: (p) {
-                  if (dCtx.mounted && !cancelled) {
-                    setDialogState(() => progress = p);
-                  }
-                },
-                isCancelled: () => cancelled,
-              );
-
-              if (!dCtx.mounted || cancelled) return;
-              if (apkPath == null) {
-                setDialogState(() {
-                  downloading = false;
-                  errorMsg = ModStrings.updateIncompleteDownload;
-                });
-                return;
-              }
-
-              final expectedHash =
-                  result.expectedSha256 ??
-                  (result.sha256AssetUrl != null
-                      ? await UpdateCheckerHelper.fetchSha256FromAsset(
-                          result.sha256AssetUrl!,
-                          assetFileName: result.assetFileName,
-                        )
-                      : null);
-              if (!dCtx.mounted) return;
-
-              setDialogState(() {
-                downloading = false;
-                verifying = true;
-              });
-              final valid = await UpdateCheckerHelper.verifyApkIntegrity(apkPath, expectedSha256: expectedHash);
-              if (!dCtx.mounted) return;
-              if (!valid) {
-                await UpdateCheckerHelper.cleanupDownloadedApks();
-                if (!dCtx.mounted) return;
-                setDialogState(() {
-                  verifying = false;
-                  errorMsg = expectedHash != null ? ModStrings.updateChecksumMismatch : ModStrings.updateIncompleteDownload;
-                });
-                return;
-              }
-
-              setDialogState(() {
-                verifying = false;
-                relaunching = true;
-              });
-              final launched = await installApkAndroid(apkPath);
-              if (!dCtx.mounted) return;
-              if (!launched) {
-                setDialogState(() {
-                  relaunching = false;
-                  errorMsg = ModStrings.updateInstallFailed;
-                });
-                return;
-              }
+      builder: (dCtx) => AlertDialog(
+        title: Text(ModStrings.updateAvailable(versionLabel)),
+        content: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Text('${result.currentVersion} → ${result.latestVersion}'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing)),
+          FilledButton.icon(
+            onPressed: () async {
               Navigator.of(dCtx).pop();
-              return;
-            }
-
-            if (canUpdateWindows) {
-              setDialogState(() {
-                downloading = true;
-                progress = 0;
-              });
-
-              final zipPath = await UpdateCheckerHelper.downloadWindowsUpdateZip(
-                result.assetDownloadUrl!,
-                onProgress: (p) {
-                  if (dCtx.mounted && !cancelled) {
-                    setDialogState(() => progress = p);
-                  }
-                },
-                isCancelled: () => cancelled,
-              );
-              if (!dCtx.mounted || cancelled) return;
-              if (zipPath == null) {
-                setDialogState(() {
-                  downloading = false;
-                  errorMsg = ModStrings.updateIncompleteDownload;
-                });
-                return;
-              }
-
-              final expectedHash =
-                  result.expectedSha256 ??
-                  (result.sha256AssetUrl != null
-                      ? await UpdateCheckerHelper.fetchSha256FromAsset(
-                          result.sha256AssetUrl!,
-                          assetFileName: result.assetFileName,
-                        )
-                      : null);
-              if (!dCtx.mounted) return;
-              if (expectedHash != null && expectedHash.isNotEmpty) {
-                setDialogState(() {
-                  downloading = false;
-                  verifying = true;
-                });
-                final valid = await UpdateCheckerHelper.verifyFileSha256(zipPath, expectedHash);
-                if (!dCtx.mounted) return;
-                if (!valid) {
-                  try {
-                    await File(zipPath).delete();
-                  } catch (_) {}
-                  setDialogState(() {
-                    verifying = false;
-                    errorMsg = ModStrings.updateChecksumMismatch;
-                  });
-                  return;
-                }
-              }
-
-              setDialogState(() {
-                downloading = false;
-                verifying = false;
-                extracting = true;
-              });
-              final launched = await UpdateCheckerHelper.launchWindowsUpdater(zipPath);
-              if (!dCtx.mounted) return;
-              if (!launched) {
-                setDialogState(() {
-                  extracting = false;
-                  errorMsg = ModStrings.updaterLaunchFailed;
-                });
-                return;
-              }
-
-              setDialogState(() {
-                extracting = false;
-                relaunching = true;
-              });
-              await Future<void>.delayed(const Duration(milliseconds: 500));
-              await SystemNavigator.pop();
-              return;
-            }
-
-            Navigator.of(dCtx).pop();
-            await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-          }
-
-          final busy = downloading || verifying || extracting || relaunching;
-          return AlertDialog(
-            title: Text(ModStrings.updateAvailable(result.latestVersion)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text('${result.currentVersion} → ${result.latestVersion}'),
-                ),
-                if (busy) ...[
-                  const SizedBox(height: 16),
-                  LinearProgressIndicator(value: (verifying || extracting || relaunching) ? null : (progress >= 0 ? progress : null)),
-                  const SizedBox(height: 8),
-                  Text(
-                    verifying
-                        ? ModStrings.verifyingUpdate
-                        : extracting
-                        ? ModStrings.extractingUpdate
-                        : relaunching
-                        ? ModStrings.relaunchingApp
-                        : progress >= 0
-                        ? '${ModStrings.downloadingUpdate} ${(progress * 100).toStringAsFixed(0)}%'
-                        : ModStrings.downloadingUpdate,
-                    style: Theme.of(dCtx).textTheme.bodySmall,
-                  ),
-                ] else if (errorMsg != null) ...[
-                  const SizedBox(height: 12),
-                  Text(errorMsg!, style: const TextStyle(color: Colors.redAccent)),
-                ],
-              ],
-            ),
-            actions: [
-              if (downloading)
-                TextButton(
-                  onPressed: () {
-                    cancelled = true;
-                    setDialogState(() {
-                      downloading = false;
-                      progress = 0;
-                    });
-                  },
-                  child: Text(ModStrings.cancel),
-                )
-              else if (!busy)
-                TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(ModStrings.keepGoing)),
-              FilledButton.icon(
-                onPressed: busy ? null : startUpdate,
-                icon: Icon(errorMsg != null ? Icons.refresh : Icons.download, size: 18),
-                label: Text(errorMsg != null ? ModStrings.retry : ModStrings.updateNow),
-              ),
-            ],
-          );
-        },
+              await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+            },
+            icon: const Icon(Icons.open_in_browser, size: 18),
+            label: Text(ModStrings.updateNow),
+          ),
+        ],
       ),
     );
   }

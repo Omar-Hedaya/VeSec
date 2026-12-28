@@ -41,7 +41,7 @@ jobs:
             PRERELEASE="false"
           elif [[ "${GITHUB_REF}" == refs/heads/main ]]; then
             TAG="rolling-main"
-            PRERELEASE="true"
+            PRERELEASE="false"
           else
             VERSION=$(sed -n 's/^version: \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' app/pubspec.yaml)
             TAG="v${VERSION}"
