@@ -60,6 +60,7 @@ class LocalSendApp extends StatelessWidget {
     );
     final dynamicColors = ref.watch(dynamicColorsProvider);
     final isTv = ref.watch(tvProvider);
+    final uiScale = ref.watch(globalUiScaleProvider).clamp(0.80, 1.30);
     return TrayWatcher(
       child: WindowWatcher(
         child: LifeCycleWatcher(
@@ -97,10 +98,9 @@ class LocalSendApp extends StatelessWidget {
               darkTheme: getTheme(colorMode, customColor, Brightness.dark, dynamicColors, isTv: isTv, arabicFontFamily: arabicFontFamily),
               themeMode: colorMode == ColorMode.oled ? ThemeMode.dark : themeMode,
               builder: (context, child) {
-                final scale = ref.read(persistenceProvider).getGlobalUiScale().clamp(0.8, 1.3);
                 final media = MediaQuery.of(context);
                 return MediaQuery(
-                  data: media.copyWith(textScaler: TextScaler.linear(scale)),
+                  data: media.copyWith(textScaler: TextScaler.linear(uiScale)),
                   child: WindowBrightnessWatcher(child: TvTextFieldShortcuts(child: child!)),
                 );
               },

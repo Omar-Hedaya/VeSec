@@ -194,6 +194,11 @@ class ModStrings {
   static String get recordingVoiceNote => _isAr ? 'جاري تسجيل رسالة صوتية...' : 'Recording voice note...';
   static String get cancelRecording => _isAr ? 'إلغاء التسجيل' : 'Cancel recording';
   static String get voiceRecordingCancelled => _isAr ? 'تم إلغاء التسجيل وحذف الملف' : 'Recording cancelled';
+  static String get replyingTo => _isAr ? 'رد على' : 'Replying to';
+  static String get cancelReply => _isAr ? 'إلغاء الرد' : 'Cancel reply';
+  static String get resetScale => _isAr ? 'إعادة تعيين إلى 100%' : 'Reset to 100%';
+  static String get openExternally => _isAr ? 'فتح' : 'Open';
+  static String get reactToMessage => _isAr ? 'تفاعل مع الرسالة' : 'React to message';
   static String get openWith => _isAr ? 'فتح باستخدام' : 'Open with';
   static String get quarantineWarningBadge => _isAr ? 'ملف غير موثوق' : 'Untrusted exec';
   static String get quarantineWarningTitle => _isAr ? 'تحذير أمني' : 'Security Warning';

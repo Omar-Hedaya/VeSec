@@ -1101,29 +1101,53 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async => ActivityCenterDialog.open(context),
                 ),
-                // Phase 23: Global UI Scale
+                // Phase 23: Global UI Scale (80% to 130%, step 5%, with 100% reset)
                 ListTile(
                   leading: const Icon(Icons.format_size),
                   title: Text(ModStrings.globalUiScale),
                   subtitle: Text(ModStrings.subGlobalUiScale),
                   trailing: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 145),
-                    child: DropdownButton<double>(
-                      isExpanded: true,
-                      isDense: true,
-                      value: const [0.85, 1.0, 1.15, 1.3].contains(persistence.getGlobalUiScale()) ? persistence.getGlobalUiScale() : 1.0,
-                      underline: const SizedBox.shrink(),
-                      items: const [
-                        DropdownMenuItem(value: 0.85, child: Text('85%', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                        DropdownMenuItem(value: 1.0, child: Text('100%', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                        DropdownMenuItem(value: 1.15, child: Text('115%', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                        DropdownMenuItem(value: 1.3, child: Text('130%', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (context.watch(globalUiScaleProvider) != 1.0)
+                          IconButton(
+                            tooltip: ModStrings.resetScale,
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                            icon: const Icon(Icons.restart_alt, size: 18),
+                            onPressed: () async {
+                              await ref.notifier(globalUiScaleProvider).setScale(1.0);
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        Flexible(
+                          child: DropdownButton<double>(
+                            isExpanded: true,
+                            isDense: true,
+                            value: () {
+                              final raw = context.watch(globalUiScaleProvider);
+                              final snapped = (raw * 20).round() / 20.0;
+                              return snapped.clamp(0.80, 1.30).toDouble();
+                            }(),
+                            underline: const SizedBox.shrink(),
+                            items: [
+                              for (var pct = 80; pct <= 130; pct += 5)
+                                DropdownMenuItem(
+                                  value: pct / 100.0,
+                                  child: Text('$pct%', maxLines: 1, overflow: TextOverflow.ellipsis),
+                                ),
+                            ],
+                            onChanged: (val) async {
+                              if (val == null) return;
+                              await ref.notifier(globalUiScaleProvider).setScale(val);
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        ),
                       ],
-                      onChanged: (val) async {
-                        if (val == null) return;
-                        await persistence.setGlobalUiScale(val);
-                        if (mounted) setState(() {});
-                      },
                     ),
                   ),
                 ),

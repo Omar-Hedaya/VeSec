@@ -9,6 +9,7 @@ import 'package:localsend_app/pages/home_page.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
 import 'package:localsend_app/pages/progress_page.dart';
 import 'package:localsend_app/pages/send_page.dart';
+import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/http_provider.dart';
@@ -813,6 +814,23 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
                   );
               _updateForegroundServiceProgress(sessionId);
               ref.notifier(fileTransferProvider).setStatus(sessionId: sessionId, fileId: event.fileId, status: FileStatus.finished);
+              final finishedSession = state[sessionId];
+              final finishedFile = finishedSession?.files[event.fileId];
+              if (finishedSession != null && finishedFile != null && finishedFile.file.fileType != FileType.text) {
+                unawaited(
+                  ref
+                      .notifier(chatProvider)
+                      .addOrUpdateTransferMessage(
+                        transferId: '$sessionId:${event.fileId}',
+                        peerFingerprint: finishedSession.target.fingerprint,
+                        peerAlias: finishedSession.target.alias,
+                        isMe: true,
+                        attachmentName: finishedFile.file.fileName,
+                        attachmentPath: finishedFile.path,
+                        attachmentSize: finishedFile.file.size,
+                      ),
+                );
+              }
             case HttpUploadFileFailedEvent():
               _logger.warning('Error while sending file ${state[sessionId]?.files[event.fileId]?.file.fileName}: ${event.error}');
               errorMessages[event.fileId] = event.error;

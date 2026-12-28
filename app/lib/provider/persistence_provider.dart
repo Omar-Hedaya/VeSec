@@ -1368,3 +1368,23 @@ class PersistenceService {
     await _prefs.clear();
   }
 }
+
+/// Live UI/font scale factor (clamped to `0.80..1.30`) persisted via [PersistenceService].
+final globalUiScaleProvider = NotifierProvider<GlobalUiScaleService, double>((ref) {
+  return GlobalUiScaleService(ref.read(persistenceProvider));
+});
+
+class GlobalUiScaleService extends PureNotifier<double> {
+  final PersistenceService _persistence;
+
+  GlobalUiScaleService(this._persistence);
+
+  @override
+  double init() => _persistence.getGlobalUiScale().clamp(0.80, 1.30).toDouble();
+
+  Future<void> setScale(double value) async {
+    final clamped = value.clamp(0.80, 1.30).toDouble();
+    await _persistence.setGlobalUiScale(clamped);
+    state = clamped;
+  }
+}

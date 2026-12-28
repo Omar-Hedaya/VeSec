@@ -23,6 +23,8 @@ class ChatMessage {
   final int? attachmentSize;
   final List<String> reactions;
   final String? replyToText;
+  final String? replyToId;
+  final String? transferId;
   final bool isEdited;
   final bool isSpoiler;
 
@@ -38,12 +40,17 @@ class ChatMessage {
     this.attachmentSize,
     this.reactions = const [],
     this.replyToText,
+    this.replyToId,
+    this.transferId,
     this.isEdited = false,
     this.isSpoiler = false,
   });
 
   ChatMessage copyWith({
     String? text,
+    String? attachmentName,
+    String? attachmentPath,
+    int? attachmentSize,
     List<String>? reactions,
     bool? isEdited,
     bool? isSpoiler,
@@ -54,11 +61,13 @@ class ChatMessage {
     isMe: isMe,
     text: text ?? this.text,
     timestampMs: timestampMs,
-    attachmentName: attachmentName,
-    attachmentPath: attachmentPath,
-    attachmentSize: attachmentSize,
+    attachmentName: attachmentName ?? this.attachmentName,
+    attachmentPath: attachmentPath ?? this.attachmentPath,
+    attachmentSize: attachmentSize ?? this.attachmentSize,
     reactions: reactions ?? this.reactions,
     replyToText: replyToText,
+    replyToId: replyToId,
+    transferId: transferId,
     isEdited: isEdited ?? this.isEdited,
     isSpoiler: isSpoiler ?? this.isSpoiler,
   );
@@ -75,6 +84,8 @@ class ChatMessage {
     'attachmentSize': attachmentSize,
     'reactions': reactions,
     'replyToText': replyToText,
+    'replyToId': replyToId,
+    'transferId': transferId,
     'isEdited': isEdited,
     'isSpoiler': isSpoiler,
   };
@@ -91,6 +102,8 @@ class ChatMessage {
     attachmentSize: json['attachmentSize'] as int?,
     reactions: (json['reactions'] as List?)?.whereType<String>().toList() ?? const [],
     replyToText: json['replyToText'] as String?,
+    replyToId: json['replyToId'] as String?,
+    transferId: json['transferId'] as String?,
     isEdited: json['isEdited'] as bool? ?? false,
     isSpoiler: json['isSpoiler'] as bool? ?? false,
   );
@@ -129,6 +142,29 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     return const {};
   }
 
+  /// Resolves the canonical thread key: prefers non-empty [peerFingerprint],
+  /// then matches any existing thread with the same [peerAlias] (case-insensitive),
+  /// otherwise falls back to [peerAlias].
+  String resolvePeerKey({String? peerFingerprint, required String peerAlias}) {
+    final fp = peerFingerprint?.trim() ?? '';
+    if (fp.isNotEmpty) {
+      if (state.containsKey(fp)) return fp;
+      return fp;
+    }
+    final normalizedAlias = peerAlias.trim().toLowerCase();
+    if (normalizedAlias.isNotEmpty) {
+      for (final entry in state.entries) {
+        if (entry.key.trim().toLowerCase() == normalizedAlias) {
+          return entry.key;
+        }
+        if (entry.value.isNotEmpty && entry.value.last.peerAlias.trim().toLowerCase() == normalizedAlias) {
+          return entry.key;
+        }
+      }
+    }
+    return peerAlias.trim().isNotEmpty ? peerAlias.trim() : 'unknown';
+  }
+
   Future<void> addMessage({
     required String peerId,
     required String peerAlias,
@@ -138,6 +174,8 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     String? attachmentPath,
     int? attachmentSize,
     String? replyToText,
+    String? replyToId,
+    String? transferId,
     bool isSpoiler = false,
   }) async {
     final msg = ChatMessage(
@@ -151,12 +189,87 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
       attachmentPath: attachmentPath,
       attachmentSize: attachmentSize,
       replyToText: replyToText,
+      replyToId: replyToId,
+      transferId: transferId,
       isSpoiler: isSpoiler,
     );
     final updatedThread = List<ChatMessage>.unmodifiable([...(state[peerId] ?? const []), msg]);
     final updated = Map<String, List<ChatMessage>>.unmodifiable({
       ...state,
       peerId: updatedThread,
+    });
+    await _save(updated);
+    state = updated;
+  }
+
+  /// Records or reconciles a completed incoming/outgoing file transfer inside the peer's chat thread.
+  /// Deduplicates by [transferId] and avoids duplicating an attachment already sent from ChatTab
+  /// within the last 60 seconds.
+  Future<void> addOrUpdateTransferMessage({
+    required String transferId,
+    String? peerFingerprint,
+    required String peerAlias,
+    required bool isMe,
+    required String attachmentName,
+    String? attachmentPath,
+    int? attachmentSize,
+  }) async {
+    final key = resolvePeerKey(peerFingerprint: peerFingerprint, peerAlias: peerAlias);
+    final existingThread = List<ChatMessage>.from(state[key] ?? const []);
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+
+    var matchIndex = existingThread.indexWhere((m) => m.transferId == transferId);
+    if (matchIndex == -1 && isMe) {
+      // Reconcile an outgoing attachment already logged from ChatTab within the last minute.
+      matchIndex = existingThread.lastIndexWhere(
+        (m) =>
+            m.isMe &&
+            m.transferId == null &&
+            m.attachmentName == attachmentName &&
+            m.attachmentSize == attachmentSize &&
+            (nowMs - m.timestampMs).abs() < 60000,
+      );
+    }
+
+    if (matchIndex != -1) {
+      final old = existingThread[matchIndex];
+      existingThread[matchIndex] = ChatMessage(
+        id: old.id,
+        peerId: key,
+        peerAlias: peerAlias.isNotEmpty ? peerAlias : old.peerAlias,
+        isMe: old.isMe,
+        text: old.text,
+        timestampMs: old.timestampMs,
+        attachmentName: attachmentName,
+        attachmentPath: attachmentPath ?? old.attachmentPath,
+        attachmentSize: attachmentSize ?? old.attachmentSize,
+        reactions: old.reactions,
+        replyToText: old.replyToText,
+        replyToId: old.replyToId,
+        transferId: transferId,
+        isEdited: old.isEdited,
+        isSpoiler: old.isSpoiler,
+      );
+    } else {
+      existingThread.add(
+        ChatMessage(
+          id: _uuid.v4(),
+          peerId: key,
+          peerAlias: peerAlias,
+          isMe: isMe,
+          text: '',
+          timestampMs: nowMs,
+          attachmentName: attachmentName,
+          attachmentPath: attachmentPath,
+          attachmentSize: attachmentSize,
+          transferId: transferId,
+        ),
+      );
+    }
+
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({
+      ...state,
+      key: List<ChatMessage>.unmodifiable(existingThread),
     });
     await _save(updated);
     state = updated;

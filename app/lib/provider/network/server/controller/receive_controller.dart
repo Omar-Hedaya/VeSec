@@ -487,6 +487,21 @@ class ReceiveController {
               timestamp: DateTime.now().toUtc(),
             ),
           );
+
+      // Sync completed incoming file into the peer's Chat conversation thread (deduped by session:fileId)
+      unawaited(
+        server.ref
+            .notifier(chatProvider)
+            .addOrUpdateTransferMessage(
+              transferId: '${event.sessionId}:$fileId',
+              peerFingerprint: receiveState.sender.fingerprint,
+              peerAlias: receiveState.senderAlias,
+              isMe: false,
+              attachmentName: receivingFile.desiredName!,
+              attachmentPath: filePath,
+              attachmentSize: receivingFile.file.size,
+            ),
+      );
     } else {
       server.ref.notifier(fileTransferProvider).setStatus(sessionId: event.sessionId, fileId: fileId, status: FileStatus.failed);
       server.setState(
