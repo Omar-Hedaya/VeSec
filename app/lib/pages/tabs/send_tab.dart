@@ -390,7 +390,7 @@ class _ScanButton extends StatelessWidget {
           ...ips.map(
             (ip) => PopupMenuItem(
               value: ip,
-              padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+              padding: const EdgeInsets.only(left: 12, right: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
