@@ -13,9 +13,11 @@ import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/chat_export_helper.dart';
 import 'package:localsend_app/util/chat_html_export_helper.dart';
+import 'package:localsend_app/util/chat_media_storage.dart';
 import 'package:localsend_app/util/haptics_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
@@ -72,6 +74,43 @@ class _ChatTabState extends State<ChatTab> with Refena {
   final _searchController = TextEditingController();
   final _composerController = TextEditingController();
   final _scrollController = ScrollController();
+
+  Future<void> _openChatAttachment(
+    BuildContext context,
+    ChatMessage msg, {
+    ls.FileType fileType = ls.FileType.other,
+  }) async {
+    final dest = ref.read(settingsProvider).destination;
+    final resolved = await ChatMediaStorage.resolveExistingPath(
+      msg.attachmentPath,
+      fileName: msg.attachmentName,
+      destinationDir: dest,
+    );
+    if (!context.mounted) return;
+    if (resolved == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ModStrings.chatAttachmentMissing)),
+      );
+      return;
+    }
+    if (fileType == ls.FileType.image) {
+      await ImmersiveImageViewer.open(
+        context,
+        filePath: resolved,
+        title: msg.attachmentName ?? p.basename(resolved),
+      );
+    } else {
+      try {
+        await openFile(context, fileType, resolved);
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(ModStrings.chatAttachmentMissing)),
+          );
+        }
+      }
+    }
+  }
 
   Future<void> _toggleMiniChat() async {
     if (!Platform.isWindows) return;
@@ -1152,19 +1191,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                         filePath: msg.attachmentPath,
                                                         onPlay: msg.attachmentPath == null
                                                             ? null
-                                                            : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
+                                                            : () async => _openChatAttachment(context, msg, fileType: ls.FileType.other),
                                                       ),
                                                     )
                                                   : (_isImageAttachment(msg.attachmentName) &&
                                                         msg.attachmentPath != null &&
-                                                        File(msg.attachmentPath!).existsSync())
+                                                        File(ChatMediaStorage.normalizePath(msg.attachmentPath!)).existsSync())
                                                   ? InkWell(
                                                       borderRadius: BorderRadius.circular(10),
-                                                      onTap: () async => ImmersiveImageViewer.open(
-                                                        context,
-                                                        filePath: msg.attachmentPath!,
-                                                        title: msg.attachmentName!,
-                                                      ),
+                                                      onTap: () async => _openChatAttachment(context, msg, fileType: ls.FileType.image),
                                                       child: Padding(
                                                         padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
                                                         child: Column(
@@ -1222,15 +1257,13 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                       borderRadius: BorderRadius.circular(10),
                                                       onTap: msg.attachmentPath == null
                                                           ? null
-                                                          : () async {
-                                                              try {
-                                                                await openFile(
-                                                                  context,
-                                                                  _isVideoAttachment(msg.attachmentName) ? ls.FileType.video : ls.FileType.other,
-                                                                  msg.attachmentPath!,
-                                                                );
-                                                              } catch (_) {}
-                                                            },
+                                                          : () async => _openChatAttachment(
+                                                              context,
+                                                              msg,
+                                                              fileType: _isVideoAttachment(msg.attachmentName)
+                                                                  ? ls.FileType.video
+                                                                  : ls.FileType.other,
+                                                            ),
                                                       child: Container(
                                                         margin: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
                                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1291,7 +1324,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                   : InkWell(
                                                       onTap: msg.attachmentPath == null
                                                           ? null
-                                                          : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
+                                                          : () async => _openChatAttachment(context, msg, fileType: ls.FileType.other),
                                                       child: Padding(
                                                         padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
                                                         child: Row(

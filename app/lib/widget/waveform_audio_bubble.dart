@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:localsend_app/util/chat_media_storage.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 
@@ -79,13 +80,14 @@ class _WaveformAudioBubbleState extends State<WaveformAudioBubble> {
   }
 
   Future<void> _togglePlayPause() async {
-    final path = widget.filePath;
-    if (path == null || !isAudioPlaybackSupported) {
+    final rawPath = widget.filePath;
+    if (rawPath == null || !isAudioPlaybackSupported) {
       widget.onPlay?.call();
       return;
     }
 
-    if (!await File(path).exists()) {
+    final resolvedPath = await ChatMediaStorage.resolveExistingPath(rawPath, fileName: widget.label);
+    if (resolvedPath == null || !await File(resolvedPath).exists()) {
       widget.onPlay?.call();
       return;
     }
@@ -112,7 +114,7 @@ class _WaveformAudioBubbleState extends State<WaveformAudioBubble> {
     }
 
     try {
-      final durationMs = await playAudioFile(path);
+      final durationMs = await playAudioFile(resolvedPath);
       if (!mounted) {
         await stopAudioFile();
         return;

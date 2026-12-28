@@ -220,6 +220,9 @@ class ModStrings {
       ? 'سيتم إعادة ضبط المظهر، نمط الدردشة، الخلفية، الكثافة، وأصوات الإشعارات للإعدادات الافتراضية دون حذف السجل أو الأجهزة المقترنة.'
       : 'Resets UI, chat style, theme, background, density, and notification sounds to defaults without wiping history or paired devices.';
   static String get resetSettingsDone => _isAr ? 'تمت إعادة تعيين الإعدادات الافتراضية' : 'Settings reset to defaults';
+  static String get chatAttachmentMissing => _isAr
+      ? 'تم حذف الملف المؤقت من ذاكرة الجهاز، أعد إرساله أو افتحه من مجلد التنزيلات'
+      : 'The temporary file was cleared from device cache. Resend it or open it from your Downloads folder.';
   static String get updaterLaunchFailed => _isAr ? 'تعذر تشغيل أداة التحديث' : 'Could not launch updater';
   static String get alwaysTrustDevice => _isAr ? 'الوثوق بهذا الجهاز دائماً' : 'Always trust this device';
   static String get alwaysTrustEnabled => _isAr ? 'تم تفعيل الثقة الدائمة بهذا الجهاز' : 'Device marked as always trusted';

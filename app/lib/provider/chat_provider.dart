@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/util/chat_media_storage.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -180,6 +181,10 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     String? transferId,
     bool isSpoiler = false,
   }) async {
+    final persistedPath = await ChatMediaStorage.persistIfTemporary(
+      attachmentPath,
+      preferredName: attachmentName,
+    );
     final msg = ChatMessage(
       id: _uuid.v4(),
       peerId: peerId,
@@ -188,7 +193,7 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
       text: text,
       timestampMs: DateTime.now().millisecondsSinceEpoch,
       attachmentName: attachmentName,
-      attachmentPath: attachmentPath,
+      attachmentPath: persistedPath,
       attachmentSize: attachmentSize,
       replyToText: replyToText,
       replyToId: replyToId,
@@ -219,6 +224,10 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     String? attachmentPath,
     int? attachmentSize,
   }) async {
+    final persistedPath = await ChatMediaStorage.persistIfTemporary(
+      attachmentPath,
+      preferredName: attachmentName,
+    );
     final key = resolvePeerKey(peerFingerprint: peerFingerprint, peerAlias: peerAlias);
     final existingThread = List<ChatMessage>.from(state[key] ?? const []);
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -246,7 +255,7 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
         text: old.text,
         timestampMs: old.timestampMs,
         attachmentName: attachmentName,
-        attachmentPath: attachmentPath ?? old.attachmentPath,
+        attachmentPath: persistedPath ?? old.attachmentPath,
         attachmentSize: attachmentSize ?? old.attachmentSize,
         reactions: old.reactions,
         replyToText: old.replyToText,
@@ -265,7 +274,7 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
           text: '',
           timestampMs: nowMs,
           attachmentName: attachmentName,
-          attachmentPath: attachmentPath,
+          attachmentPath: persistedPath,
           attachmentSize: attachmentSize,
           transferId: transferId,
         ),
