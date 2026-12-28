@@ -10,6 +10,7 @@ import 'package:localsend_app/pages/home_page.dart';
 import 'package:localsend_app/pages/progress_page.dart';
 import 'package:localsend_app/pages/receive_page.dart';
 import 'package:localsend_app/provider/app_arguments_provider.dart';
+import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
@@ -234,31 +235,50 @@ class ReceiveController {
     }
 
     final message = server.getState().session?.message;
-    if (message != null) {
+    final isChatMessage = message != null && message.startsWith(chatMessagePrefix);
+    final cleanMessage = isChatMessage ? message.substring(chatMessagePrefix.length) : message;
+    final chatSession = server.getState().session;
+    final chatPeerId = chatSession == null
+        ? null
+        : (senderFavorite?.fingerprint ??
+              (chatSession.sender.fingerprint.isNotEmpty ? chatSession.sender.fingerprint : chatSession.senderAlias));
+    if (message != null && cleanMessage != null) {
       // Message already received
       await server.ref
           .redux(receiveHistoryProvider)
           .dispatchAsync(
             AddHistoryEntryAction(
               entryId: const Uuid().v4(),
-              fileName: message,
+              fileName: cleanMessage,
               fileType: FileType.text,
               path: null,
               savedToGallery: false,
               isMessage: true,
-              fileSize: utf8.encode(message).length,
+              fileSize: utf8.encode(cleanMessage).length,
               senderAlias: server.getState().session!.senderAlias,
               timestamp: DateTime.now().toUtc(),
             ),
           );
 
-      // Trusted/Favorite devices only: optionally auto-copy text or open URLs.
+      // Trusted/Favorite devices only: optionally auto-copy text, open URLs, or append chat directly.
       if (senderFavorite != null) {
+        if (isChatMessage && chatPeerId != null && chatSession != null) {
+          unawaited(
+            server.ref
+                .notifier(chatProvider)
+                .addMessage(
+                  peerId: chatPeerId,
+                  peerAlias: chatSession.senderAlias,
+                  isMe: false,
+                  text: cleanMessage,
+                ),
+          );
+        }
         if (settings.autoCopyTextFromFavorites) {
-          unawaited(Clipboard.setData(ClipboardData(text: message)));
+          unawaited(Clipboard.setData(ClipboardData(text: cleanMessage)));
         }
         if (settings.autoOpenUrlsFromFavorites) {
-          final trimmed = message.trim();
+          final trimmed = cleanMessage.trim();
           final uri = Uri.tryParse(trimmed);
           if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty) {
             unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
@@ -277,9 +297,22 @@ class ReceiveController {
         // An anonymous sender (empty fingerprint) has nothing to verify.
         showSenderInfo: session == null || session.sender.fingerprint.isNotEmpty,
         files: session?.files.values.map((f) => f.file).toList() ?? [],
-        message: message,
+        message: cleanMessage,
         onAccept: () async {
           if (message != null) {
+            // Unknown devices only append chat messages after explicit acceptance/confirmation.
+            if (isChatMessage && senderFavorite == null && cleanMessage != null && chatPeerId != null && chatSession != null) {
+              unawaited(
+                ref
+                    .notifier(chatProvider)
+                    .addMessage(
+                      peerId: chatPeerId,
+                      peerAlias: chatSession.senderAlias,
+                      isMe: false,
+                      text: cleanMessage,
+                    ),
+              );
+            }
             // accept nothing
             await ref.notifier(serverProvider).acceptFileRequest({});
             return;

@@ -97,6 +97,22 @@ class ModStrings {
   static String get csvExported => _isAr ? 'تم تصدير السجل بصيغة CSV' : 'History exported to CSV';
   static String get privateIncomingBody => _isAr ? 'طلب استقبال ملف جديد' : 'New incoming transfer request';
 
+  // Chat tab
+  static String get chatTab => _isAr ? 'الدردشة' : 'Chat';
+  static String get noChatDevices => _isAr ? 'لا توجد أجهزة متاحة أو محادثات بعد' : 'No devices or conversations yet';
+  static String get typeMessageHint => _isAr ? 'اكتب رسالة...' : 'Type a message...';
+  static String get clearChat => _isAr ? 'مسح المحادثة' : 'Clear Chat';
+  static String get clearChatTitle => _isAr ? 'مسح المحادثة؟' : 'Clear Chat?';
+  static String clearChatBody(String alias) =>
+      _isAr ? 'سيتم حذف جميع الرسائل مع "$alias" من هذا الجهاز.' : 'All messages with "$alias" will be removed from this device.';
+  static String get deviceOfflineCannotChat => _isAr ? 'الجهاز غير متصل حالياً على الشبكة المحلية' : 'Device is currently offline on the LAN';
+  static String get attachFile => _isAr ? 'إرفاق ملف / صورة' : 'Attach file / image';
+  static String get onlineLabel => _isAr ? 'متصل' : 'Online';
+  static String get offlineLabel => _isAr ? 'غير متصل' : 'Offline';
+  static String get messageCopied => _isAr ? 'تم نسخ الرسالة' : 'Message copied';
+  static String get chatTrustedOnlyNote =>
+      _isAr ? 'الرسائل من الأجهزة المفضلة تُضاف تلقائياً. الأجهزة غير المعروفة تتطلب تأكيداً.' : 'Favorites append directly. Unknown devices require confirmation.';
+
   // History
   static String get searchHistoryHint => _isAr ? 'ابحث في الملفات أو المرسلين...' : 'Search files or senders...';
   static String get noMatchingFiles => _isAr ? 'لا توجد ملفات مطابقة' : 'No matching files';

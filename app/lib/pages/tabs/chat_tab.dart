@@ -1,0 +1,488 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:localsend_app/gen/strings.g.dart';
+import 'package:localsend_app/model/cross_file.dart';
+import 'package:localsend_app/provider/chat_provider.dart';
+import 'package:localsend_app/provider/favorites_provider.dart';
+import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
+import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/util/haptics_helper.dart';
+import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/native/open_file.dart';
+import 'package:localsend_app/widget/animations/staggered_entry.dart';
+import 'package:localsend_app/widget/responsive_list_view.dart';
+import 'package:localsend_isolates/model/device.dart';
+import 'package:localsend_isolates/model/file_type.dart' as ls;
+import 'package:localsend_isolates/util/file_size_helper.dart';
+import 'package:refena_flutter/refena_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+class _ChatPeer {
+  final String id;
+  final String alias;
+  final Device? onlineDevice;
+  final ChatMessage? lastMessage;
+
+  const _ChatPeer({
+    required this.id,
+    required this.alias,
+    required this.onlineDevice,
+    required this.lastMessage,
+  });
+}
+
+class ChatTab extends StatefulWidget {
+  const ChatTab({super.key});
+
+  @override
+  State<ChatTab> createState() => _ChatTabState();
+}
+
+class _ChatTabState extends State<ChatTab> with Refena {
+  String? _activePeerId;
+  String? _activePeerAlias;
+  final _composerController = TextEditingController();
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _composerController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  String _formatTime(int timestampMs) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(timestampMs);
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  List<_ChatPeer> _buildPeerList(
+    Map<String, List<ChatMessage>> threads,
+    Iterable<Device> onlineDevices,
+    List favoriteDevices,
+  ) {
+    final map = <String, _ChatPeer>{};
+
+    for (final entry in threads.entries) {
+      final msgs = entry.value;
+      if (msgs.isEmpty) continue;
+      map[entry.key] = _ChatPeer(
+        id: entry.key,
+        alias: msgs.last.peerAlias,
+        onlineDevice: null,
+        lastMessage: msgs.last,
+      );
+    }
+
+    for (final fav in favoriteDevices) {
+      final existing = map[fav.fingerprint];
+      map[fav.fingerprint] = _ChatPeer(
+        id: fav.fingerprint,
+        alias: fav.alias,
+        onlineDevice: existing?.onlineDevice,
+        lastMessage: existing?.lastMessage,
+      );
+    }
+
+    for (final device in onlineDevices) {
+      final key = device.fingerprint.isNotEmpty ? device.fingerprint : device.alias;
+      final existing = map[key];
+      map[key] = _ChatPeer(
+        id: key,
+        alias: existing?.alias ?? device.alias,
+        onlineDevice: device,
+        lastMessage: existing?.lastMessage,
+      );
+    }
+
+    final list = map.values.toList();
+    list.sort((a, b) {
+      final ta = a.lastMessage?.timestampMs ?? 0;
+      final tb = b.lastMessage?.timestampMs ?? 0;
+      if (ta != tb) return tb.compareTo(ta);
+      if ((a.onlineDevice != null) != (b.onlineDevice != null)) {
+        return a.onlineDevice != null ? -1 : 1;
+      }
+      return a.alias.toLowerCase().compareTo(b.alias.toLowerCase());
+    });
+    return list;
+  }
+
+  Future<void> _sendTextMessage(_ChatPeer peer) async {
+    final text = _composerController.text.trim();
+    if (text.isEmpty) return;
+
+    final target = peer.onlineDevice;
+    if (target == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ModStrings.deviceOfflineCannotChat)),
+        );
+      }
+      return;
+    }
+
+    _composerController.clear();
+    ModHaptics.light(ref);
+
+    await ref
+        .notifier(chatProvider)
+        .addMessage(
+          peerId: peer.id,
+          peerAlias: peer.alias,
+          isMe: true,
+          text: text,
+        );
+    _scrollToBottom();
+
+    final encoded = utf8.encode('$chatMessagePrefix$text');
+    final msgFile = CrossFile(
+      name: 'message.txt',
+      fileType: ls.FileType.text,
+      size: encoded.length,
+      thumbnail: null,
+      asset: null,
+      path: null,
+      bytes: encoded,
+      lastModified: null,
+      lastAccessed: null,
+    );
+
+    await ref.notifier(sendProvider).startSession(target: target, files: [msgFile], background: true);
+  }
+
+  Future<void> _sendAttachment(_ChatPeer peer) async {
+    final target = peer.onlineDevice;
+    if (target == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ModStrings.deviceOfflineCannotChat)),
+        );
+      }
+      return;
+    }
+
+    final result = await FilePicker.pickFiles();
+    if (result == null || result.files.isEmpty) return;
+
+    final picked = result.files.first;
+    final filePath = picked.path;
+    if (filePath == null) return;
+
+    final crossFile = await CrossFileConverters.convertFile(File(filePath));
+    ModHaptics.light(ref);
+
+    await ref
+        .notifier(chatProvider)
+        .addMessage(
+          peerId: peer.id,
+          peerAlias: peer.alias,
+          isMe: true,
+          text: '',
+          attachmentName: crossFile.name,
+          attachmentPath: crossFile.path,
+          attachmentSize: crossFile.size,
+        );
+    _scrollToBottom();
+
+    await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
+  }
+
+  Future<void> _confirmClearChat(_ChatPeer peer) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(ModStrings.clearChatTitle),
+        content: Text(ModStrings.clearChatBody(peer.alias)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(t.general.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(t.general.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await ref.notifier(chatProvider).clearThread(peer.id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final threads = context.watch(chatProvider);
+    final onlineDevices = context.watch(nearbyDevicesProvider).devices.values;
+    final favorites = context.watch(favoritesProvider);
+    final peers = _buildPeerList(threads, onlineDevices, favorites);
+
+    final activePeer = _activePeerId == null
+        ? null
+        : peers.where((p) => p.id == _activePeerId).firstOrNull ??
+              _ChatPeer(
+                id: _activePeerId!,
+                alias: _activePeerAlias ?? _activePeerId!,
+                onlineDevice: null,
+                lastMessage: null,
+              );
+
+    if (activePeer == null) {
+      return _buildPeerListView(context, peers);
+    }
+
+    return _buildConversationView(context, activePeer, threads[activePeer.id] ?? const []);
+  }
+
+  Widget _buildPeerListView(BuildContext context, List<_ChatPeer> peers) {
+    return ResponsiveListView(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 20),
+      children: [
+        Text(ModStrings.chatTab, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text(
+          ModStrings.chatTrustedOnlyNote,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
+        ),
+        const SizedBox(height: 16),
+        if (peers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 80),
+            child: Center(
+              child: Text(ModStrings.noChatDevices, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.grey)),
+            ),
+          )
+        else
+          ...peers.asMap().entries.map((entry) {
+            final index = entry.key;
+            final peer = entry.value;
+            final isOnline = peer.onlineDevice != null;
+            final last = peer.lastMessage;
+            final preview = last == null
+                ? (isOnline ? ModStrings.onlineLabel : ModStrings.offlineLabel)
+                : (last.attachmentName != null && last.text.isEmpty ? '📎 ${last.attachmentName}' : last.text);
+            return StaggeredEntry(
+              key: ValueKey('chat-peer-${peer.id}'),
+              index: index,
+              child: Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  leading: Stack(
+                    children: [
+                      const CircleAvatar(child: Icon(Icons.devices)),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(
+                            color: isOnline ? Colors.green : Colors.grey,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 1.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  title: Text(peer.alias, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: last == null ? null : Text(_formatTime(last.timestampMs), style: Theme.of(context).textTheme.bodySmall),
+                  onTap: () {
+                    ModHaptics.selection(ref);
+                    setState(() {
+                      _activePeerId = peer.id;
+                      _activePeerAlias = peer.alias;
+                    });
+                    _scrollToBottom();
+                  },
+                ),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildConversationView(BuildContext context, _ChatPeer peer, List<ChatMessage> messages) {
+    final isOnline = peer.onlineDevice != null;
+    final colors = Theme.of(context).colorScheme;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Card(
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const BackButtonIcon(),
+                  onPressed: () {
+                    setState(() {
+                      _activePeerId = null;
+                      _activePeerAlias = null;
+                    });
+                  },
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(peer.alias, style: Theme.of(context).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(
+                        isOnline ? ModStrings.onlineLabel : ModStrings.offlineLabel,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: isOnline ? Colors.green : Colors.grey),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: ModStrings.clearChat,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: messages.isEmpty ? null : () async => _confirmClearChat(peer),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            controller: _scrollController,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            itemCount: messages.length,
+            itemBuilder: (context, index) {
+              final msg = messages[index];
+              final isUrl = Uri.tryParse(msg.text.trim())?.let((u) => (u.scheme == 'http' || u.scheme == 'https') && u.host.isNotEmpty) ?? false;
+              return Align(
+                alignment: msg.isMe ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+                  child: Card(
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    color: msg.isMe ? colors.primaryContainer : null,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () async {
+                        if (isUrl) {
+                          await launchUrl(Uri.parse(msg.text.trim()), mode: LaunchMode.externalApplication);
+                        } else if (msg.text.isNotEmpty) {
+                          await Clipboard.setData(ClipboardData(text: msg.text));
+                          ModHaptics.selection(ref);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(ModStrings.messageCopied), duration: const Duration(seconds: 1)),
+                            );
+                          }
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (msg.attachmentName != null)
+                              InkWell(
+                                onTap: msg.attachmentPath == null
+                                    ? null
+                                    : () async => openFile(context, ls.FileType.other, msg.attachmentPath!),
+                                child: Padding(
+                                  padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.attach_file, size: 16),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          msg.attachmentSize != null
+                                              ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
+                                              : msg.attachmentName!,
+                                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            if (msg.text.isNotEmpty)
+                              Text(
+                                msg.text,
+                                style: TextStyle(
+                                  decoration: isUrl ? TextDecoration.underline : null,
+                                  color: isUrl ? colors.primary : null,
+                                ),
+                              ),
+                            const SizedBox(height: 3),
+                            Text(
+                              _formatTime(msg.timestampMs),
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: ModStrings.attachFile,
+                  icon: const Icon(Icons.attach_file),
+                  onPressed: () async => _sendAttachment(peer),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _composerController,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) async => _sendTextMessage(peer),
+                    decoration: InputDecoration(
+                      hintText: ModStrings.typeMessageHint,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filled(
+                  icon: const Icon(Icons.send),
+                  onPressed: () async => _sendTextMessage(peer),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+extension _LetExt<T> on T {
+  R let<R>(R Function(T) block) => block(this);
+}

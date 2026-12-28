@@ -116,6 +116,7 @@ const _enableHaptics = 'ls_enable_haptics';
 const _notificationPrivacyMode = 'ls_notification_privacy_mode';
 const _autoStopServerMinutes = 'ls_auto_stop_server_minutes';
 const _receiveOnceMode = 'ls_receive_once_mode';
+const _chatThreadsKey = 'ls_chat_threads_v1';
 const _advancedSettingsKey = 'ls_advanced_settings';
 const _whatsNewKey = 'ls_whats_new';
 
@@ -608,6 +609,14 @@ class PersistenceService {
 
   Future<void> setReceiveOnceMode(bool value) async {
     await _prefs.setBool(_receiveOnceMode, value);
+  }
+
+  String? getChatThreadsJson() {
+    return _prefs.getString(_chatThreadsKey);
+  }
+
+  Future<void> setChatThreadsJson(String value) async {
+    await _prefs.setString(_chatThreadsKey, value);
   }
 
   String getMulticastGroup() {

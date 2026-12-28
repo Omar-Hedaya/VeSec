@@ -8,6 +8,7 @@ import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
 import 'package:localsend_app/pages/receive_history_page.dart';
+import 'package:localsend_app/pages/tabs/chat_tab.dart';
 import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab.dart';
 import 'package:localsend_app/pages/tabs/settings_tab.dart';
@@ -29,6 +30,7 @@ import 'package:routerino/routerino.dart';
 enum HomeTab {
   receive(Icons.wifi),
   send(Icons.send),
+  chat(Icons.chat_bubble_outline),
   settings(Icons.settings)
   ;
 
@@ -42,6 +44,8 @@ enum HomeTab {
         return t.receiveTab.title;
       case HomeTab.send:
         return t.sendTab.title;
+      case HomeTab.chat:
+        return ModStrings.chatTab;
       case HomeTab.settings:
         return t.settingsTab.title;
     }
@@ -246,6 +250,7 @@ class _HomePageState extends State<HomePage> with Refena {
                           child: switch (vm.currentTab) {
                             HomeTab.receive => const ReceiveTab(),
                             HomeTab.send => const SendTab(),
+                            HomeTab.chat => const ChatTab(),
                             HomeTab.settings => const SettingsTab(),
                           },
                         );
