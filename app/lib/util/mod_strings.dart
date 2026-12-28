@@ -535,4 +535,25 @@ class ModStrings {
   static String get ephemeralTransfer => _isAr ? 'نقل مؤقت (دون تسجيل في السجل)' : 'Ephemeral transfer (no history)';
   static String get saveACopy => _isAr ? 'حفظ نسخة في مجلد...' : 'Save a copy...';
   static String get starredFilter => _isAr ? 'المميزة بنجمة' : 'Starred';
+
+  // Phase 30: VeSec Rebrand (Velocity + Security)
+  static String get vesecBrand => 'VeSec';
+  static String get vesecSubtitle => _isAr ? 'السرعة • الأمان' : 'Velocity • Security';
+  static String get vesecVersion => 'v1.0.0';
+  static String get vesecRepoUrl => 'https://github.com/Omar-Hedaya/localsend';
+  static String get vesecReleasesUrl => 'https://github.com/Omar-Hedaya/localsend/releases/latest';
+  static String get copyBuildInfo => _isAr ? 'نسخ معلومات الإصدار' : 'Copy build info';
+  static String get buildInfoCopied => _isAr ? 'تم نسخ معلومات الإصدار' : 'Build info copied';
+  static String get shareVesec => _isAr ? 'مشاركة VeSec (QR)' : 'Share VeSec (QR)';
+  static String get shareVesecHint => _isAr ? 'امسح الرمز لتنزيل VeSec من GitHub Releases' : 'Scan to download VeSec from GitHub Releases';
+  static String get onboardingTitle1 => _isAr ? 'سرعة فائقة على الشبكة المحلية' : 'Instant LAN Velocity';
+  static String get onboardingDesc1 =>
+      _isAr ? 'نقل الملفات بدون إنترنت وبسرعة Wi-Fi كاملة مع توافق تام على منفذ 53317.' : 'Offline transfers at full LAN speed, compatible on port 53317.';
+  static String get onboardingTitle2 => _isAr ? 'دردشة محلية وتشفير قوي' : 'Local Chat & Security';
+  static String get onboardingDesc2 =>
+      _isAr ? 'غرف دردشة جماعية، ملاحظات مشفرة بكلمة مرور، والتحقق من بصمة SHA-256.' : 'Group chat rooms, encrypted notes, and SHA-256 verification.';
+  static String get onboardingTitle3 => _isAr ? 'تصميم AMOLED لكل الأجهزة' : 'AMOLED Cross-Platform';
+  static String get onboardingDesc3 =>
+      _isAr ? 'واجهة سوداء نقية لـ Android و Windows مع دعم كامل للعربية.' : 'Pure black AMOLED interface for Android & Windows with full RTL.';
+  static String get getStarted => _isAr ? 'ابدأ الآن' : 'Get started';
 }

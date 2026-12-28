@@ -1,9 +1,14 @@
+import 'dart:io';
+
 import 'package:collection/collection.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/pages/debug/debug_page.dart';
 import 'package:localsend_app/util/i18n.dart';
+import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/widget/dialogs/share_vesec_dialog.dart';
 import 'package:localsend_app/widget/local_send_logo.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:routerino/routerino.dart';
@@ -31,19 +36,52 @@ class AboutPage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 15),
         children: [
           const SizedBox(height: 20),
-          const LocalSendLogo(withText: true),
+          const LocalSendLogo(withText: false),
+          const SizedBox(height: 10),
           Text(
-            '© ${DateTime.now().year} Tien Nam Do',
+            '${ModStrings.vesecBrand} ${ModStrings.vesecVersion}',
             textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 1.5),
+          ),
+          Text(
+            ModStrings.vesecSubtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: primaryColor, fontWeight: FontWeight.w600, letterSpacing: 1.2),
           ),
           const SizedBox(height: 10),
-          Center(
-            child: TextButton(
-              onPressed: () async {
-                await launchUrl(Uri.parse('https://localsend.org'));
-              },
-              child: const Text('localsend.org'),
-            ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () async => launchUrl(Uri.parse(ModStrings.vesecRepoUrl), mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.code, size: 16),
+                label: const Text('GitHub'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final info = 'VeSec ${ModStrings.vesecVersion} • ${Platform.operatingSystem} • Port 53317 • ${ModStrings.vesecRepoUrl}';
+                  await Clipboard.setData(ClipboardData(text: info));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.buildInfoCopied)));
+                  }
+                },
+                icon: const Icon(Icons.copy, size: 16),
+                label: Text(ModStrings.copyBuildInfo),
+              ),
+              FilledButton.icon(
+                onPressed: () async => ShareVesecDialog.open(context),
+                icon: const Icon(Icons.qr_code_2, size: 16),
+                label: Text(ModStrings.shareVesec),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Based on LocalSend • © ${DateTime.now().year} Tien Nam Do',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.grey, fontSize: 12),
           ),
           const SizedBox(height: 10),
           Text(t.aboutPage.description.join('\n\n')),
