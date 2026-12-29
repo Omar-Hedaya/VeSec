@@ -56,6 +56,112 @@ if ($PSBoundParameters.ContainsKey("NoWipeUserData")) {
     $PreserveData = [bool]$NoWipeUserData
 }
 
+function Format-QuotedArg {
+    param([string]$Value)
+    $Escaped = $Value.Replace('"', '\"')
+    return '"' + $Escaped + '"'
+}
+
+function Test-IsProtectedProgramFilesDir {
+    param([string]$PathToCheck)
+    if ([string]::IsNullOrWhiteSpace($PathToCheck)) {
+        return $false
+    }
+    try {
+        $Normalized = [System.IO.Path]::GetFullPath($PathToCheck).TrimEnd('\', '/')
+    }
+    catch {
+        $Normalized = $PathToCheck.TrimEnd('\', '/')
+    }
+    $ProtectedRoots = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+        $ProtectedRoots += $env:ProgramFiles.TrimEnd('\', '/')
+    }
+    $ProgramFilesX86 = ${env:ProgramFiles(x86)}
+    if (-not [string]::IsNullOrWhiteSpace($ProgramFilesX86)) {
+        $ProtectedRoots += $ProgramFilesX86.TrimEnd('\', '/')
+    }
+    foreach ($Root in $ProtectedRoots) {
+        if ($Normalized.Equals($Root, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+        $Prefix = $Root + '\'
+        if ($Normalized.StartsWith($Prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+    }
+    return $false
+}
+
+# Automatic self-elevation (UAC) when updating inside Program Files without Administrator rights.
+if (Test-IsProtectedProgramFilesDir -PathToCheck $InstallDir) {
+    $CurrentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $CurrentPrincipal = New-Object Security.Principal.WindowsPrincipal($CurrentIdentity)
+    $IsAdmin = $CurrentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $IsAdmin) {
+        $CurrentScriptPath = ""
+        if ($MyInvocation.MyCommand -and -not [string]::IsNullOrWhiteSpace($MyInvocation.MyCommand.Path)) {
+            $CurrentScriptPath = $MyInvocation.MyCommand.Path
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($PSCommandPath)) {
+            $CurrentScriptPath = $PSCommandPath
+        }
+        else {
+            $CurrentScriptPath = Join-Path $InstallDir "vesec-updater.ps1"
+        }
+
+        $ForwardArgs = @(
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            (Format-QuotedArg -Value $CurrentScriptPath),
+            "-InstallDir",
+            (Format-QuotedArg -Value $InstallDir),
+            "-Repo",
+            (Format-QuotedArg -Value $Repo)
+        )
+        if (-not [string]::IsNullOrWhiteSpace($ZipPath)) {
+            $ForwardArgs += @("-ZipPath", (Format-QuotedArg -Value $ZipPath))
+        }
+        if ($ParentPid -gt 0) {
+            $ForwardArgs += @("-ParentPid", $ParentPid.ToString())
+        }
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedSha256)) {
+            $ForwardArgs += @("-ExpectedSha256", (Format-QuotedArg -Value $ExpectedSha256))
+        }
+        if (-not [string]::IsNullOrWhiteSpace($OldVersion)) {
+            $ForwardArgs += @("-OldVersion", (Format-QuotedArg -Value $OldVersion))
+        }
+        if (-not [string]::IsNullOrWhiteSpace($OldVersionCode)) {
+            $ForwardArgs += @("-OldVersionCode", (Format-QuotedArg -Value $OldVersionCode))
+        }
+        if (-not [string]::IsNullOrWhiteSpace($TargetVersion)) {
+            $ForwardArgs += @("-TargetVersion", (Format-QuotedArg -Value $TargetVersion))
+        }
+        if (-not [string]::IsNullOrWhiteSpace($TargetVersionCode)) {
+            $ForwardArgs += @("-TargetVersionCode", (Format-QuotedArg -Value $TargetVersionCode))
+        }
+        $ForwardArgs += @("-WaitTimeoutSeconds", $WaitTimeoutSeconds.ToString())
+        if ($ShouldRelaunch) {
+            $ForwardArgs += "-Relaunch"
+        }
+        if ($PreserveData) {
+            $ForwardArgs += "-NoWipeUserData"
+        }
+
+        try {
+            Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $ForwardArgs | Out-Null
+            exit 0
+        }
+        catch {
+            $ElevErr = $_.Exception.Message
+            Write-Host "ERROR: Administrator permission (UAC) is required to update VeSec in '$InstallDir'. Elevation was canceled or failed: $ElevErr" -ForegroundColor Red
+            exit 1
+        }
+    }
+}
+
 $ApiUrl = "https://api.github.com/repos/$Repo/releases/latest"
 $BaseTemp = if (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP } else { [System.IO.Path]::GetTempPath() }
 $TempRoot = Join-Path $BaseTemp ("vesec-update-" + [guid]::NewGuid().ToString("N"))

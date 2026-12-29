@@ -858,8 +858,6 @@ class UpdateCheckerHelper {
     } catch (_) {}
   }
 
-  static String _psQuote(String value) => "'${value.replaceAll("'", "''")}'";
-
   static Future<bool> _needsWindowsElevation(String installDir) async {
     final lower = installDir.toLowerCase();
     if (lower.contains(r'\program files\') ||
@@ -881,7 +879,8 @@ class UpdateCheckerHelper {
   }
 
   /// Launches `vesec-updater.ps1` detached from a unique temp copy so in-place extraction can
-  /// safely replace `InstallDir\vesec-updater.ps1`, elevating with UAC when `installDir` is protected.
+  /// safely replace `InstallDir\vesec-updater.ps1`. The script itself handles UAC self-elevation
+  /// when `installDir` is inside `Program Files` / `Program Files (x86)`.
   static Future<({bool ok, bool elevated, String? error})> launchWindowsUpdater(
     String zipPath, {
     String? expectedSha256,
@@ -923,12 +922,11 @@ class UpdateCheckerHelper {
         'Bypass',
         '-File',
         stagedScript,
-        '-ZipPath',
-        zipPath,
         '-InstallDir',
         installDir,
         '-ParentPid',
         pid.toString(),
+        if (zipPath.trim().isNotEmpty) ...['-ZipPath', zipPath],
         if (expectedSha256 != null && expectedSha256.trim().isNotEmpty) ...[
           '-ExpectedSha256',
           expectedSha256.trim().toLowerCase(),
@@ -942,25 +940,17 @@ class UpdateCheckerHelper {
       ];
 
       final needsElevation = await _needsWindowsElevation(installDir);
-      if (needsElevation) {
-        final argList = updaterArgs.map(_psQuote).join(', ');
-        final elevateCmd = "Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argList";
-        await _appendLauncherLog('Launching elevated updater via UAC for protected dir: $installDir');
-        await Process.start(
-          'powershell.exe',
-          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', elevateCmd],
-          mode: ProcessStartMode.detached,
-        );
-        return (ok: true, elevated: true, error: null);
-      }
-
-      await _appendLauncherLog('Launching updater script: $stagedScript');
+      await _appendLauncherLog(
+        needsElevation
+            ? 'Launching updater script (self-elevation expected for protected dir): $stagedScript'
+            : 'Launching updater script: $stagedScript',
+      );
       await Process.start(
         'powershell.exe',
         updaterArgs,
         mode: ProcessStartMode.detached,
       );
-      return (ok: true, elevated: false, error: null);
+      return (ok: true, elevated: needsElevation, error: null);
     } catch (e) {
       final msg = 'Failed to launch Windows updater: $e';
       await _appendLauncherLog(msg);
