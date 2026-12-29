@@ -418,7 +418,7 @@ class MainActivity : FlutterActivity() {
                     } else {
                         try {
                             val serviceIntent = Intent(this, FloatingCaptureService::class.java).apply {
-                                action = FloatingCaptureService.ACTION_SHOW
+                                action = FloatingCaptureService.ACTION_START_BUBBLE
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 startForegroundService(serviceIntent)
@@ -435,7 +435,7 @@ class MainActivity : FlutterActivity() {
                 "stopFloatingCaptureBubble" -> {
                     try {
                         val serviceIntent = Intent(this, FloatingCaptureService::class.java).apply {
-                            action = FloatingCaptureService.ACTION_STOP
+                            action = FloatingCaptureService.ACTION_STOP_SERVICE
                         }
                         startService(serviceIntent)
                     } catch (_: Exception) {
