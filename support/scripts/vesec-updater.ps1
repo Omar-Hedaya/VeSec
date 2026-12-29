@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Zero-uninstall in-place updater for VeSec on Windows with visible progress UI, logging, locked-file retries, and automatic rollback.
 .DESCRIPTION
@@ -12,7 +12,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$InstallDir = $PSScriptRoot,
+    [string]$InstallDir = "",
     [string]$Repo = "Omar-Hedaya/localsend",
     [string]$ZipPath = "",
     [int]$ParentPid = 0,
@@ -29,6 +29,23 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+# Resolve InstallDir safely under StrictMode (works when run via -File, dot-sourced, or staged copy)
+if ([string]::IsNullOrWhiteSpace($InstallDir)) {
+    if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+        $InstallDir = $PSScriptRoot
+    }
+    elseif ($MyInvocation.MyCommand -and -not [string]::IsNullOrWhiteSpace($MyInvocation.MyCommand.Path)) {
+        $InstallDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+    }
+    else {
+        $InstallDir = (Get-Location).Path
+    }
+}
+if ([string]::IsNullOrWhiteSpace($InstallDir)) {
+    throw "Could not resolve VeSec install directory. Please pass -InstallDir explicitly."
+}
+$InstallDir = $InstallDir.TrimEnd('\', '/')
+
 # Default to relaunching and preserving user data even when invoked standalone with no switches.
 $ShouldRelaunch = $true
 if ($PSBoundParameters.ContainsKey("Relaunch")) {
@@ -40,26 +57,33 @@ if ($PSBoundParameters.ContainsKey("NoWipeUserData")) {
 }
 
 $ApiUrl = "https://api.github.com/repos/$Repo/releases/latest"
-$TempRoot = Join-Path $env:TEMP ("vesec-update-" + [guid]::NewGuid().ToString("N"))
+$BaseTemp = if (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP } else { [System.IO.Path]::GetTempPath() }
+$TempRoot = Join-Path $BaseTemp ("vesec-update-" + [guid]::NewGuid().ToString("N"))
 $DownloadedZip = Join-Path $TempRoot "vesec-update.zip"
 $ExtractDir = Join-Path $TempRoot "extracted"
 $BackupDir = Join-Path $TempRoot "backup"
 $ProtectedDataFiles = @("settings.json", "identity.pem", "paired-v2.json")
 
 # Persistent update log at %LOCALAPPDATA%\VeSec\update.log
-$LogDir = Join-Path $env:LOCALAPPDATA "VeSec"
-$LogFile = Join-Path $LogDir "update.log"
-try {
-    if (-not (Test-Path -Path $LogDir)) {
-        New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
+$LogFile = Join-Path $BaseTemp "vesec-update.log"
+if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+    $LogDir = Join-Path $env:LOCALAPPDATA "VeSec"
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($LogDir) -and -not (Test-Path -Path $LogDir)) {
+            New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
+        }
+        $LogFile = Join-Path $LogDir "update.log"
     }
-}
-catch {
-    $LogFile = Join-Path $env:TEMP "vesec-update.log"
+    catch {
+        $LogFile = Join-Path $BaseTemp "vesec-update.log"
+    }
 }
 
 function Write-UpdateLog {
     param([string]$Message, [string]$Level = "INFO")
+    if ([string]::IsNullOrWhiteSpace($LogFile)) {
+        return
+    }
     $Ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss.fff")
     $Line = "[$Ts] [$Level] $Message"
     try {
@@ -71,12 +95,15 @@ function Write-UpdateLog {
 function Get-ProtectedFileState {
     param([string]$BaseDir)
     $State = @{}
-    if (-not (Test-Path -Path $BaseDir)) {
+    if ([string]::IsNullOrWhiteSpace($BaseDir) -or -not (Test-Path -Path $BaseDir)) {
         return $State
     }
     foreach ($Name in $ProtectedDataFiles) {
+        if ([string]::IsNullOrWhiteSpace($Name)) {
+            continue
+        }
         $Full = Join-Path $BaseDir $Name
-        if (Test-Path -Path $Full) {
+        if (-not [string]::IsNullOrWhiteSpace($Full) -and (Test-Path -Path $Full)) {
             $State[$Name] = (Get-FileHash -Path $Full -Algorithm SHA256).Hash
         }
     }
@@ -90,6 +117,12 @@ function Copy-DirectoryWithRetry {
         [int]$MaxAttempts = 6,
         [int]$DelayMs = 800
     )
+    if ([string]::IsNullOrWhiteSpace($Source)) {
+        throw "Copy-DirectoryWithRetry called with empty Source path."
+    }
+    if ([string]::IsNullOrWhiteSpace($Destination)) {
+        throw "Copy-DirectoryWithRetry called with empty Destination path."
+    }
     if (-not (Test-Path -Path $Destination)) {
         New-Item -ItemType Directory -Path $Destination -Force | Out-Null
     }
@@ -100,7 +133,13 @@ function Copy-DirectoryWithRetry {
 
     foreach ($Item in $Items) {
         $RelPath = $Item.FullName.Substring($SourceRoot.Length).TrimStart('\', '/')
+        if ([string]::IsNullOrWhiteSpace($RelPath)) {
+            continue
+        }
         $TargetPath = Join-Path $Destination $RelPath
+        if ([string]::IsNullOrWhiteSpace($TargetPath)) {
+            continue
+        }
 
         if ($Item.PSIsContainer) {
             if (-not (Test-Path -Path $TargetPath)) {
@@ -110,7 +149,7 @@ function Copy-DirectoryWithRetry {
         }
 
         $TargetDir = Split-Path -Parent $TargetPath
-        if ($TargetDir -and -not (Test-Path -Path $TargetDir)) {
+        if (-not [string]::IsNullOrWhiteSpace($TargetDir) -and -not (Test-Path -Path $TargetDir)) {
             New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
         }
 
@@ -125,10 +164,12 @@ function Copy-DirectoryWithRetry {
             }
             catch {
                 if ($Attempt -ge $MaxAttempts) {
-                    Write-UpdateLog -Level "ERROR" -Message "Failed copying '$RelPath' after $MaxAttempts attempts: $($_.Exception.Message)"
-                    throw "Failed to replace '$RelPath' (file may be locked or permission denied): $($_.Exception.Message)"
+                    $ErrMsg = $_.Exception.Message
+                    Write-UpdateLog -Level "ERROR" -Message "Failed copying '$RelPath' after $MaxAttempts attempts: $ErrMsg"
+                    throw "Failed to replace '$RelPath' (file may be locked or permission denied): $ErrMsg"
                 }
-                Write-UpdateLog -Level "WARN" -Message "Locked/busy '$RelPath' (attempt $Attempt/$MaxAttempts): $($_.Exception.Message). Retrying..."
+                $ErrMsg = $_.Exception.Message
+                Write-UpdateLog -Level "WARN" -Message "Locked/busy '$RelPath' (attempt $Attempt/$MaxAttempts): $ErrMsg. Retrying..."
                 Start-Sleep -Milliseconds $DelayMs
                 if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
                     [System.Windows.Forms.Application]::DoEvents()
@@ -336,6 +377,9 @@ try {
         throw "Extracted archive does not contain VeSec.exe or localsend_app.exe."
     }
 
+    if ([string]::IsNullOrWhiteSpace($InstallDir)) {
+        throw "VeSec install directory is empty or unresolved."
+    }
     if (-not (Test-Path -Path $InstallDir)) {
         New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     }
@@ -345,10 +389,13 @@ try {
     $AppDataBefore = @{}
     if ($PreserveData) {
         $LocalDataBefore = Get-ProtectedFileState -BaseDir $InstallDir
-        $AppDataDirs = @(
-            (Join-Path $env:APPDATA "LocalSend"),
-            (Join-Path $env:APPDATA "VeSec")
-        ) | Where-Object { $_ -and (Test-Path -Path $_) }
+        $AppDataDirs = @()
+        if (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
+            $AppDataDirs = @(
+                (Join-Path $env:APPDATA "LocalSend"),
+                (Join-Path $env:APPDATA "VeSec")
+            ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path -Path $_) }
+        }
         foreach ($Dir in $AppDataDirs) {
             $AppDataBefore[$Dir] = Get-ProtectedFileState -BaseDir $Dir
         }
@@ -356,12 +403,16 @@ try {
 
     # Back up existing installation binaries for rollback on failure
     $HasBackup = $false
-    $ExistingItems = Get-ChildItem -Path $InstallDir -Force -ErrorAction SilentlyContinue
-    if ($ExistingItems -and $ExistingItems.Count -gt 0) {
-        Show-UpdaterStatus -Message "Backing up current installation..." -Percent 62
-        New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
-        Copy-Item -Path (Join-Path $InstallDir "*") -Destination $BackupDir -Recurse -Force
-        $HasBackup = $true
+    if (-not [string]::IsNullOrWhiteSpace($InstallDir) -and -not [string]::IsNullOrWhiteSpace($BackupDir)) {
+        $ExistingItems = Get-ChildItem -Path $InstallDir -Force -ErrorAction SilentlyContinue
+        if ($ExistingItems -and $ExistingItems.Count -gt 0) {
+            Show-UpdaterStatus -Message "Backing up current installation..." -Percent 62
+            if (-not (Test-Path -Path $BackupDir)) {
+                New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
+            }
+            Copy-Item -Path (Join-Path $InstallDir "*") -Destination $BackupDir -Recurse -Force
+            $HasBackup = $true
+        }
     }
 
     # Stage 3: Copy/replace files with locked-file retry
@@ -374,7 +425,7 @@ try {
             foreach ($Name in $LocalDataBefore.Keys) {
                 $BackupFile = Join-Path $BackupDir $Name
                 $TargetFile = Join-Path $InstallDir $Name
-                if (Test-Path -Path $BackupFile) {
+                if (-not [string]::IsNullOrWhiteSpace($BackupFile) -and (Test-Path -Path $BackupFile) -and -not [string]::IsNullOrWhiteSpace($TargetFile)) {
                     Copy-Item -Path $BackupFile -Destination $TargetFile -Force
                     Write-UpdateLog -Message "Preserved existing local $Name"
                 }
@@ -382,15 +433,17 @@ try {
         }
     }
     catch {
-        Write-UpdateLog -Level "ERROR" -Message "Copy failed: $($_.Exception.Message)"
-        if ($HasBackup -and (Test-Path -Path $BackupDir)) {
+        $CopyErr = $_.Exception.Message
+        Write-UpdateLog -Level "ERROR" -Message "Copy failed: $CopyErr"
+        if ($HasBackup -and -not [string]::IsNullOrWhiteSpace($BackupDir) -and (Test-Path -Path $BackupDir) -and -not [string]::IsNullOrWhiteSpace($InstallDir)) {
             Show-UpdaterStatus -Message "Update failed - rolling back previous files..." -Percent 80 -IsError
             try {
                 Copy-DirectoryWithRetry -Source $BackupDir -Destination $InstallDir -MaxAttempts 4 -DelayMs 500 | Out-Null
                 Write-UpdateLog -Message "Rollback completed."
             }
             catch {
-                Write-UpdateLog -Level "ERROR" -Message "Rollback error: $($_.Exception.Message)"
+                $RollbackErr = $_.Exception.Message
+                Write-UpdateLog -Level "ERROR" -Message "Rollback error: $RollbackErr"
             }
         }
         throw
@@ -401,10 +454,13 @@ try {
     if (-not (Test-Path -Path $ExePath)) {
         $ExePath = Join-Path $InstallDir "localsend_app.exe"
     }
-    if (-not (Test-Path -Path $ExePath) -or (Get-Item -Path $ExePath).Length -le 0) {
-        throw "Verification failed: updated executable is missing or empty at '$ExePath'."
+    if ([string]::IsNullOrWhiteSpace($ExePath) -or -not (Test-Path -Path $ExePath)) {
+        throw "Verification failed: updated executable is missing at '$ExePath'."
     }
     $ExeSize = (Get-Item -Path $ExePath).Length
+    if ($ExeSize -le 0) {
+        throw "Verification failed: updated executable is empty at '$ExePath'."
+    }
     Write-UpdateLog -Message "Verified updated binary at '$ExePath' ($ExeSize bytes)."
 
     # Verify protected user data files remain intact
@@ -439,8 +495,9 @@ try {
 catch {
     $Failed = $true
     $ErrText = $_.Exception.Message
+    $ErrDetail = $_.Exception.ToString()
     Show-UpdaterStatus -Message "UPDATE FAILED: $ErrText`r`nLog: $LogFile" -IsError
-    Write-UpdateLog -Level "ERROR" -Message "Fatal updater error: $($_.Exception.ToString())"
+    Write-UpdateLog -Level "ERROR" -Message "Fatal updater error: $ErrDetail"
 
     if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
         $ProgressForm.Text = "VeSec Updater - Error"
@@ -462,7 +519,7 @@ finally {
         $ProgressForm.Close()
         $ProgressForm.Dispose()
     }
-    if (Test-Path -Path $TempRoot) {
+    if (-not [string]::IsNullOrWhiteSpace($TempRoot) -and (Test-Path -Path $TempRoot)) {
         Remove-Item -Path $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
     Write-UpdateLog -Message "=== VeSec Updater finished (failed=$Failed) ==="
