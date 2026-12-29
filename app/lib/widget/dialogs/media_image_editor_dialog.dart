@@ -248,7 +248,7 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
         Positioned.fill(
           child: CustomPaint(
             painter: _EditorOverlayPainter(
-              strokes: [..._strokes, if (activePreviewStroke != null) activePreviewStroke],
+              strokes: [..._strokes, ?activePreviewStroke],
               redacts: [..._redacts, if (_activeRedact != null) _RedactBox(_activeRedact!)],
             ),
           ),
