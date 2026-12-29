@@ -128,7 +128,17 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> w
       fromVersionCode: running.versionCode,
     );
 
-    final launched = await UpdateCheckerHelper.launchWindowsUpdater(
+    final logFile = File(UpdateCheckerHelper.getWindowsUpdateLogPath());
+    DateTime? preLaunchLogModified;
+    int preLaunchLogSize = 0;
+    try {
+      if (await logFile.exists()) {
+        preLaunchLogModified = await logFile.lastModified();
+        preLaunchLogSize = await logFile.length();
+      }
+    } catch (_) {}
+
+    final launchResult = await UpdateCheckerHelper.launchWindowsUpdater(
       packagePath,
       expectedSha256: expectedSha,
       oldVersion: running.version,
@@ -136,12 +146,47 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> w
       targetVersion: targetVer,
       targetVersionCode: targetCode,
     );
-    if (!launched) {
+    if (!launchResult.ok) {
       await persistence.clearPendingUpdate();
       if (mounted) {
-        setState(() => _error = ModStrings.updaterLaunchFailed);
+        final detail = launchResult.error;
+        setState(
+          () => _error = detail != null && detail.isNotEmpty
+              ? '${ModStrings.updaterLaunchFailed}\n$detail\n${logFile.path}'
+              : ModStrings.updaterLaunchFailed,
+        );
       }
       return;
+    }
+
+    // For non-elevated launches, briefly verify update.log shows updater activity before closing VeSec.
+    if (!launchResult.elevated) {
+      var sawActivity = false;
+      for (var i = 0; i < 12; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        try {
+          if (await logFile.exists()) {
+            final modified = await logFile.lastModified();
+            final size = await logFile.length();
+            final grew = size > preLaunchLogSize;
+            final touched = preLaunchLogModified == null || modified.isAfter(preLaunchLogModified);
+            if (grew || touched) {
+              final tail = await logFile.readAsString();
+              if (tail.contains('VeSec Updater started')) {
+                sawActivity = true;
+                break;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      if (!sawActivity) {
+        await persistence.clearPendingUpdate();
+        if (mounted) {
+          setState(() => _error = '${ModStrings.updaterLaunchFailed}\nNo startup activity detected in:\n${logFile.path}');
+        }
+        return;
+      }
     }
 
     if (mounted) {

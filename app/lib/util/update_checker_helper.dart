@@ -839,9 +839,50 @@ class UpdateCheckerHelper {
     return (version: version, versionCode: code);
   }
 
-  /// Launches `vesec-updater.ps1` detached from a temp copy so in-place extraction can
-  /// safely replace `InstallDir\vesec-updater.ps1`, passing version metadata for `update.log`.
-  static Future<bool> launchWindowsUpdater(
+  static String getWindowsUpdateLogPath() {
+    final localAppData = Platform.environment['LOCALAPPDATA'];
+    if (localAppData != null && localAppData.isNotEmpty) {
+      return '$localAppData\\VeSec\\update.log';
+    }
+    return '${Directory.systemTemp.path}\\vesec-update.log';
+  }
+
+  static Future<void> _appendLauncherLog(String message) async {
+    try {
+      final logFile = File(getWindowsUpdateLogPath());
+      if (!await logFile.parent.exists()) {
+        await logFile.parent.create(recursive: true);
+      }
+      final ts = DateTime.now().toIso8601String();
+      await logFile.writeAsString('[$ts] [LAUNCHER] $message\n', mode: FileMode.append);
+    } catch (_) {}
+  }
+
+  static String _psQuote(String value) => "'${value.replaceAll("'", "''")}'";
+
+  static Future<bool> _needsWindowsElevation(String installDir) async {
+    final lower = installDir.toLowerCase();
+    if (lower.contains(r'\program files\') ||
+        lower.endsWith(r'\program files') ||
+        lower.contains(r'\program files (x86)\') ||
+        lower.endsWith(r'\program files (x86)')) {
+      return true;
+    }
+    final probe = File('$installDir\\.vesec_write_test_${DateTime.now().millisecondsSinceEpoch}');
+    try {
+      await probe.writeAsString('ok', flush: true);
+      if (await probe.exists()) {
+        await probe.delete();
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Launches `vesec-updater.ps1` detached from a unique temp copy so in-place extraction can
+  /// safely replace `InstallDir\vesec-updater.ps1`, elevating with UAC when `installDir` is protected.
+  static Future<({bool ok, bool elevated, String? error})> launchWindowsUpdater(
     String zipPath, {
     String? expectedSha256,
     String? oldVersion,
@@ -849,7 +890,9 @@ class UpdateCheckerHelper {
     String? targetVersion,
     int? targetVersionCode,
   }) async {
-    if (!Platform.isWindows) return false;
+    if (!Platform.isWindows) {
+      return (ok: false, elevated: false, error: 'Unsupported platform');
+    }
     try {
       final installDir = File(Platform.resolvedExecutable).parent.path;
       final candidates = [
@@ -863,13 +906,18 @@ class UpdateCheckerHelper {
           break;
         }
       }
-      if (scriptPath == null) return false;
+      if (scriptPath == null) {
+        final msg = 'vesec-updater.ps1 not found (checked: ${candidates.join(', ')})';
+        await _appendLauncherLog(msg);
+        return (ok: false, elevated: false, error: msg);
+      }
 
-      // Run from a temp copy so in-place extraction can safely replace InstallDir\vesec-updater.ps1.
-      final stagedScript = '${Directory.systemTemp.path}\\vesec-updater-run.ps1';
+      // Run from a unique temp copy so in-place extraction can safely replace InstallDir\vesec-updater.ps1
+      // and avoid colliding with a locked previous temp script.
+      final stagedScript = '${Directory.systemTemp.path}\\vesec-updater-run-${DateTime.now().millisecondsSinceEpoch}.ps1';
       await File(scriptPath).copy(stagedScript);
 
-      final args = <String>[
+      final updaterArgs = <String>[
         '-NoProfile',
         '-ExecutionPolicy',
         'Bypass',
@@ -893,14 +941,30 @@ class UpdateCheckerHelper {
         '-NoWipeUserData',
       ];
 
+      final needsElevation = await _needsWindowsElevation(installDir);
+      if (needsElevation) {
+        final argList = updaterArgs.map(_psQuote).join(', ');
+        final elevateCmd = "Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argList";
+        await _appendLauncherLog('Launching elevated updater via UAC for protected dir: $installDir');
+        await Process.start(
+          'powershell.exe',
+          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', elevateCmd],
+          mode: ProcessStartMode.detached,
+        );
+        return (ok: true, elevated: true, error: null);
+      }
+
+      await _appendLauncherLog('Launching updater script: $stagedScript');
       await Process.start(
         'powershell.exe',
-        args,
+        updaterArgs,
         mode: ProcessStartMode.detached,
       );
-      return true;
-    } catch (_) {
-      return false;
+      return (ok: true, elevated: false, error: null);
+    } catch (e) {
+      final msg = 'Failed to launch Windows updater: $e';
+      await _appendLauncherLog(msg);
+      return (ok: false, elevated: false, error: msg);
     }
   }
 

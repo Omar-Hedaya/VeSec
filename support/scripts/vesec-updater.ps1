@@ -384,7 +384,7 @@ try {
     catch {
         Write-UpdateLog -Level "ERROR" -Message "Copy failed: $($_.Exception.Message)"
         if ($HasBackup -and (Test-Path -Path $BackupDir)) {
-            Show-UpdaterStatus -Message "Update failed — rolling back previous files..." -Percent 80 -IsError
+            Show-UpdaterStatus -Message "Update failed - rolling back previous files..." -Percent 80 -IsError
             try {
                 Copy-DirectoryWithRetry -Source $BackupDir -Destination $InstallDir -MaxAttempts 4 -DelayMs 500 | Out-Null
                 Write-UpdateLog -Message "Rollback completed."
@@ -404,7 +404,8 @@ try {
     if (-not (Test-Path -Path $ExePath) -or (Get-Item -Path $ExePath).Length -le 0) {
         throw "Verification failed: updated executable is missing or empty at '$ExePath'."
     }
-    Write-UpdateLog -Message "Verified updated binary at '$ExePath' ($((Get-Item -Path $ExePath).Length) bytes)."
+    $ExeSize = (Get-Item -Path $ExePath).Length
+    Write-UpdateLog -Message "Verified updated binary at '$ExePath' ($ExeSize bytes)."
 
     # Verify protected user data files remain intact
     if ($PreserveData) {
@@ -442,7 +443,7 @@ catch {
     Write-UpdateLog -Level "ERROR" -Message "Fatal updater error: $($_.Exception.ToString())"
 
     if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
-        $ProgressForm.Text = "VeSec Updater — Error"
+        $ProgressForm.Text = "VeSec Updater - Error"
         if ($CloseButton) {
             $CloseButton.Enabled = $true
             $CloseButton.Focus()
