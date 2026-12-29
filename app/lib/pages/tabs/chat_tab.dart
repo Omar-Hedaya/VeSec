@@ -90,6 +90,67 @@ class _ChatTabState extends State<ChatTab> with Refena {
   final Map<String, String> _translationsByMsgId = {};
   final Set<String> _translatingMsgIds = {};
 
+  String _activeFilterLabel() {
+    switch (_messageFilter) {
+      case 'files':
+        return ModStrings.chatFilterFiles;
+      case 'links':
+        return ModStrings.chatFilterLinks;
+      case 'voice':
+        return ModStrings.chatFilterVoice;
+      default:
+        return ModStrings.chatFilterAll;
+    }
+  }
+
+  Future<void> _showMessageFilterSheet() async {
+    final options = [
+      (key: 'all', label: ModStrings.chatFilterAll, icon: Icons.all_inclusive),
+      (key: 'files', label: ModStrings.chatFilterFiles, icon: Icons.insert_drive_file_outlined),
+      (key: 'links', label: ModStrings.chatFilterLinks, icon: Icons.link),
+      (key: 'voice', label: ModStrings.chatFilterVoice, icon: Icons.mic_none),
+    ];
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        final primary = Theme.of(sheetCtx).colorScheme.primary;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  ModStrings.chatFilterTitle,
+                  style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                for (final opt in options)
+                  ListTile(
+                    leading: Icon(opt.icon, color: _messageFilter == opt.key ? primary : null),
+                    title: Text(
+                      opt.label,
+                      style: TextStyle(
+                        fontWeight: _messageFilter == opt.key ? FontWeight.w700 : FontWeight.normal,
+                        color: _messageFilter == opt.key ? primary : null,
+                      ),
+                    ),
+                    trailing: _messageFilter == opt.key ? Icon(Icons.check, color: primary) : null,
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      setState(() => _messageFilter = opt.key);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _sendSingleCrossFile(_ChatPeer peer, CrossFile crossFile) async {
     final target = peer.onlineDevice;
     if (target == null) {
@@ -1446,9 +1507,16 @@ class _ChatTabState extends State<ChatTab> with Refena {
                           ),
                           PopupMenuButton<String>(
                             tooltip: ModStrings.moreActions,
-                            icon: const Icon(Icons.more_vert),
+                            icon: Badge(
+                              isLabelVisible: _messageFilter != 'all',
+                              smallSize: 8,
+                              backgroundColor: Theme.of(context).colorScheme.primary,
+                              child: const Icon(Icons.more_vert),
+                            ),
                             onSelected: (action) async {
                               switch (action) {
+                                case 'filter':
+                                  await _showMessageFilterSheet();
                                 case 'theme':
                                   await ChatThemeSheet.open(context, ref.read(persistenceProvider));
                                 case 'trust':
@@ -1487,6 +1555,18 @@ class _ChatTabState extends State<ChatTab> with Refena {
                               }
                             },
                             itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: 'filter',
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    Icons.filter_list,
+                                    color: _messageFilter != 'all' ? Theme.of(context).colorScheme.primary : null,
+                                  ),
+                                  title: Text(ModStrings.chatFilterMenuLabel(_activeFilterLabel())),
+                                ),
+                              ),
                               PopupMenuItem(
                                 value: 'theme',
                                 child: ListTile(
@@ -1588,38 +1668,6 @@ class _ChatTabState extends State<ChatTab> with Refena {
                     ],
                   ),
                 ),
-              ),
-              SizedBox(
-                height: 36,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  children: [
-                    for (final f in [
-                      (key: 'all', label: ModStrings.chatFilterAll),
-                      (key: 'files', label: ModStrings.chatFilterFiles),
-                      (key: 'links', label: ModStrings.chatFilterLinks),
-                      (key: 'voice', label: ModStrings.chatFilterVoice),
-                    ])
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: ChoiceChip(
-                          label: Text(f.label, style: const TextStyle(fontSize: 12)),
-                          selected: _messageFilter == f.key,
-                          visualDensity: VisualDensity.compact,
-                          onSelected: (_) => setState(() => _messageFilter = f.key),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
-              LiveGroupPresenceBar(
-                members: [
-                  (alias: peer.alias, online: isOnline),
-                  for (final d in ref.watch(nearbyDevicesProvider).devices.values)
-                    if (d.fingerprint != peer.id) (alias: d.alias, online: true),
-                ],
               ),
               Expanded(
                 child: ValueListenableBuilder<int>(

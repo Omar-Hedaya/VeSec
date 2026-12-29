@@ -203,6 +203,8 @@ class ModStrings {
   static String get chatFilterFiles => _isAr ? 'ملفات' : 'Files';
   static String get chatFilterLinks => _isAr ? 'روابط' : 'Links';
   static String get chatFilterVoice => _isAr ? 'ريكوردات' : 'Voice';
+  static String get chatFilterTitle => _isAr ? 'تصفية الرسائل' : 'Filter messages';
+  static String chatFilterMenuLabel(String current) => _isAr ? 'تصفية: $current' : 'Filter: $current';
   static String get chatNoMatches => _isAr ? 'لا توجد رسائل مطابقة' : 'No matching messages';
   static String get peerInfoTitle => _isAr ? 'معلومات الجهاز' : 'Device Info';
   static String get moreActions => _isAr ? 'خيارات إضافية' : 'More actions';
