@@ -11,10 +11,14 @@ import 'package:localsend_app/pages/home_page.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
 import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/ai_assistant_service.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/widget/ai_rich_message.dart';
+import 'package:localsend_app/widget/ai_usage_cards.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
 enum _AiQuickMode {
@@ -188,18 +192,30 @@ class _AiTabState extends State<AiTab> with Refena {
 
   bool _loading = false;
   int _requestToken = 0;
+  AiRequestHandle? _activeHandle;
+  String? _statusText;
+  bool _userScrolledUp = false;
 
   @override
   void initState() {
     super.initState();
     _loadConversations();
+    _scrollController.addListener(_onScrollChanged);
   }
 
   @override
   void dispose() {
+    _activeHandle?.cancel();
+    _scrollController.removeListener(_onScrollChanged);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onScrollChanged() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    _userScrolledUp = (pos.maxScrollExtent - pos.pixels) > 90;
   }
 
   void _loadConversations() {
@@ -237,22 +253,26 @@ class _AiTabState extends State<AiTab> with Refena {
   List<_AiChatMsg> get _activeMessages => _activeConversation?.messages ?? const [];
 
   void _startNewChat() {
+    _activeHandle?.cancel();
     setState(() {
       _activeId = null;
       _pendingAttachmentName = null;
       _pendingAttachmentExcerpt = null;
       _loading = false;
+      _statusText = null;
+      _userScrolledUp = false;
       _requestToken++;
     });
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool force = false}) {
+    if (!force && _userScrolledUp) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         unawaited(
           _scrollController.animateTo(
             _scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 220),
+            duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
           ),
         );
@@ -294,7 +314,7 @@ class _AiTabState extends State<AiTab> with Refena {
     return buffer.toString();
   }
 
-  Future<void> _sendPrompt({String? overrideText, bool isRegenerate = false}) async {
+  Future<void> _sendPrompt({String? overrideText, bool isRegenerate = false, int? truncateFromIndex}) async {
     final rawText = (overrideText ?? _inputController.text).trim();
     final attName = isRegenerate ? null : _pendingAttachmentName;
     final attExcerpt = isRegenerate ? null : _pendingAttachmentExcerpt;
@@ -317,7 +337,10 @@ class _AiTabState extends State<AiTab> with Refena {
     final existing = _activeConversation;
 
     final updatedMsgs = List<_AiChatMsg>.from(existing?.messages ?? const []);
-    if (isRegenerate) {
+    if (truncateFromIndex != null && truncateFromIndex >= 0 && truncateFromIndex < updatedMsgs.length) {
+      updatedMsgs.removeRange(truncateFromIndex, updatedMsgs.length);
+      updatedMsgs.add(userMsg);
+    } else if (isRegenerate) {
       if (updatedMsgs.isNotEmpty && !updatedMsgs.last.isUser) {
         updatedMsgs.removeLast();
       }
@@ -325,30 +348,42 @@ class _AiTabState extends State<AiTab> with Refena {
       updatedMsgs.add(userMsg);
     }
 
-    final title = existing != null ? existing.title : (displayText.length > 42 ? '${displayText.substring(0, 42)}…' : displayText);
+    final cleanTitle = displayText.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final title = existing != null && truncateFromIndex != 0
+        ? existing.title
+        : (cleanTitle.length > 40 ? '${cleanTitle.substring(0, 40)}…' : cleanTitle);
 
+    final placeholderAssistant = const _AiChatMsg(isUser: false, text: '');
     final updatedConv = _AiConversation(
       id: convId,
       title: title,
       updatedAtMs: nowMs,
-      messages: updatedMsgs,
+      messages: [...updatedMsgs, placeholderAssistant],
     );
 
+    final p = ref.read(persistenceProvider);
+    final kind = AiProviderKind.fromId(p.getAiProvider());
+    final activeModel = AiAssistantService.resolveModel(p, kind);
+
+    final handle = AiRequestHandle();
+    _activeHandle = handle;
     final token = ++_requestToken;
+    _userScrolledUp = false;
+
     setState(() {
       _activeId = convId;
       _pendingAttachmentName = null;
       _pendingAttachmentExcerpt = null;
       _loading = true;
+      _statusText = ModStrings.aiConnectingTo(activeModel);
       _conversations = [
         updatedConv,
         ..._conversations.where((c) => c.id != convId),
       ];
     });
-    _scrollToBottom();
+    _scrollToBottom(force: true);
     await _persistConversations();
 
-    final p = ref.read(persistenceProvider);
     final composed = _composePrompt(
       displayText,
       attachmentName: attName,
@@ -356,46 +391,206 @@ class _AiTabState extends State<AiTab> with Refena {
     );
 
     try {
-      final reply = await AiAssistantService.sendPrompt(
+      final reply = await AiAssistantService.streamPrompt(
         p,
         userPrompt: composed,
+        handle: handle,
         includeSchema: _mode == _AiQuickMode.standard || _mode == _AiQuickMode.appActions,
+        onUpdate: (partial) {
+          if (!mounted || token != _requestToken) return;
+          _replaceLastAssistantMsg(convId, _AiChatMsg(isUser: false, text: partial), persist: false);
+          if (_statusText != null) {
+            setState(() => _statusText = null);
+          }
+          _scrollToBottom();
+        },
       );
       if (!mounted || token != _requestToken) return;
-      _appendAssistantMsg(
+      final finalText = reply.text.isEmpty && handle.isCancelled ? ModStrings.aiStoppedResponse : reply.text;
+      _replaceLastAssistantMsg(
         convId,
-        _AiChatMsg(
-          isUser: false,
-          text: reply.text,
-          proposal: reply.toolProposal,
-        ),
+        _AiChatMsg(isUser: false, text: finalText, proposal: reply.toolProposal),
+        persist: true,
       );
     } catch (e) {
       if (!mounted || token != _requestToken) return;
-      _appendAssistantMsg(
+      _replaceLastAssistantMsg(
         convId,
-        _AiChatMsg(
-          isUser: false,
-          text: '$e',
-          isError: true,
-        ),
+        _AiChatMsg(isUser: false, text: '$e', isError: true),
+        persist: true,
       );
     } finally {
       if (mounted && token == _requestToken) {
-        setState(() => _loading = false);
+        setState(() {
+          _loading = false;
+          _statusText = null;
+          _activeHandle = null;
+        });
       }
+    }
+  }
+
+  void _replaceLastAssistantMsg(String convId, _AiChatMsg msg, {required bool persist}) {
+    final idx = _conversations.indexWhere((c) => c.id == convId);
+    if (idx == -1) return;
+    final conv = _conversations[idx];
+    final msgs = List<_AiChatMsg>.from(conv.messages);
+    if (msgs.isNotEmpty && !msgs.last.isUser) {
+      msgs[msgs.length - 1] = msg;
+    } else {
+      msgs.add(msg);
+    }
+    final updated = conv.copyWith(updatedAtMs: DateTime.now().millisecondsSinceEpoch, messages: msgs);
+    setState(() {
+      _conversations = [updated, ..._conversations.where((c) => c.id != convId)];
+    });
+    if (persist) {
+      unawaited(_persistConversations());
+      _scrollToBottom();
     }
   }
 
   void _stopGeneration() {
     final convId = _activeId;
+    _activeHandle?.cancel();
+    _activeHandle = null;
     _requestToken++;
-    setState(() => _loading = false);
+    setState(() {
+      _loading = false;
+      _statusText = null;
+    });
     if (convId != null) {
-      _appendAssistantMsg(
-        convId,
-        _AiChatMsg(isUser: false, text: ModStrings.aiStoppedResponse),
-      );
+      final conv = _activeConversation;
+      if (conv != null && conv.messages.isNotEmpty && !conv.messages.last.isUser && conv.messages.last.text.trim().isEmpty) {
+        _replaceLastAssistantMsg(convId, _AiChatMsg(isUser: false, text: ModStrings.aiStoppedResponse), persist: true);
+      } else {
+        unawaited(_persistConversations());
+      }
+    }
+  }
+
+  Future<void> _editAndResend(int index, String originalText) async {
+    final ctrl = TextEditingController(text: originalText);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(ModStrings.aiEditMessage),
+        content: TextField(
+          controller: ctrl,
+          minLines: 2,
+          maxLines: 6,
+          autofocus: true,
+          decoration: InputDecoration(
+            filled: true,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: Text(t.general.cancel)),
+          FilledButton(onPressed: () => Navigator.of(dialogCtx).pop(ctrl.text.trim()), child: Text(ModStrings.aiEditAndResend)),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (updated != null && updated.isNotEmpty && mounted) {
+      await _sendPrompt(overrideText: updated, truncateFromIndex: index);
+    }
+  }
+
+  String _formatConversationExport(_AiConversation conv, {required bool markdown}) {
+    final buf = StringBuffer();
+    if (markdown) {
+      buf.writeln('# ${conv.title}');
+      buf.writeln();
+    } else {
+      buf.writeln(conv.title);
+      buf.writeln('=' * conv.title.length.clamp(6, 40));
+      buf.writeln();
+    }
+    for (final m in conv.messages) {
+      final speaker = m.isUser ? (markdown ? '### User' : 'User:') : (markdown ? '### VeSec AI' : 'VeSec AI:');
+      buf.writeln(speaker);
+      buf.writeln(m.text);
+      buf.writeln();
+    }
+    return buf.toString().trimRight();
+  }
+
+  Future<void> _exportContent(String content, String fileStem) async {
+    final safeStem = fileStem.replaceAll(RegExp(r'[^a-zA-Z0-9_\u0600-\u06FF-]+'), '_').trim();
+    final stem = safeStem.isEmpty ? 'vesec_ai_export' : (safeStem.length > 36 ? safeStem.substring(0, 36) : safeStem);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text(ModStrings.aiExportMd),
+              onTap: () async {
+                Navigator.of(sheetCtx).pop();
+                await _saveExportFile(content, '$stem.md');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.text_snippet_outlined),
+              title: Text(ModStrings.aiExportTxt),
+              onTap: () async {
+                Navigator.of(sheetCtx).pop();
+                await _saveExportFile(content, '$stem.txt');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.send_rounded),
+              title: Text(ModStrings.aiExportSendLan),
+              onTap: () async {
+                Navigator.of(sheetCtx).pop();
+                await _sendExportOverLan(content, '$stem.md');
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveExportFile(String content, String fileName) async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final outDir = Directory('${dir.path}${Platform.pathSeparator}VeSec_AI');
+      if (!await outDir.exists()) {
+        await outDir.create(recursive: true);
+      }
+      final file = File('${outDir.path}${Platform.pathSeparator}$fileName');
+      await file.writeAsString(content);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.aiExportSaved(file.path))));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
+  Future<void> _sendExportOverLan(String content, String fileName) async {
+    try {
+      final file = File('${Directory.systemTemp.path}${Platform.pathSeparator}$fileName');
+      await file.writeAsString(content);
+      await ref
+          .redux(selectedSendingFilesProvider)
+          .dispatchAsync(
+            AddFilesAction(files: [file], converter: CrossFileConverters.convertFile),
+          );
+      if (mounted) {
+        ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(HomeTab.send));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
     }
   }
 
@@ -628,6 +823,7 @@ class _AiTabState extends State<AiTab> with Refena {
   }
 
   Future<void> _openHistorySheet() async {
+    var query = '';
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -635,9 +831,16 @@ class _AiTabState extends State<AiTab> with Refena {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final q = query.toLowerCase();
+            final filtered = q.isEmpty
+                ? _conversations
+                : _conversations.where((c) {
+                    if (c.title.toLowerCase().contains(q)) return true;
+                    return c.messages.any((m) => m.text.toLowerCase().contains(q));
+                  }).toList();
             return SafeArea(
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.72),
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.78),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -674,8 +877,32 @@ class _AiTabState extends State<AiTab> with Refena {
                         ],
                       ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: TextField(
+                        onChanged: (v) => setSheetState(() => query = v.trim()),
+                        decoration: InputDecoration(
+                          hintText: ModStrings.aiSearchHistoryHint,
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: Icon(Icons.data_usage_rounded, size: 18, color: Theme.of(ctx).colorScheme.primary),
+                      title: Text(ModStrings.aiUsageTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                      onTap: () {
+                        final kind = AiProviderKind.fromId(ref.read(persistenceProvider).getAiProvider());
+                        Navigator.of(sheetCtx).pop();
+                        unawaited(AiUsageCards.showSheet(context, kind));
+                      },
+                    ),
                     const Divider(height: 1),
-                    if (_conversations.isEmpty)
+                    if (filtered.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
                         child: Text(
@@ -687,9 +914,9 @@ class _AiTabState extends State<AiTab> with Refena {
                       Flexible(
                         child: ListView.builder(
                           shrinkWrap: true,
-                          itemCount: _conversations.length,
+                          itemCount: filtered.length,
                           itemBuilder: (_, i) {
-                            final conv = _conversations[i];
+                            final conv = filtered[i];
                             final isActive = conv.id == _activeId;
                             return ListTile(
                               selected: isActive,
@@ -716,7 +943,7 @@ class _AiTabState extends State<AiTab> with Refena {
                               onTap: () {
                                 setState(() => _activeId = conv.id);
                                 Navigator.of(sheetCtx).pop();
-                                _scrollToBottom();
+                                _scrollToBottom(force: true);
                               },
                             );
                           },
@@ -812,10 +1039,54 @@ class _AiTabState extends State<AiTab> with Refena {
             tooltip: ModStrings.aiNewChat,
             icon: const Icon(Icons.edit_square, size: 20),
           ),
-          IconButton(
-            onPressed: _openAiSettings,
+          PopupMenuButton<String>(
             tooltip: ModStrings.aiOpenSettings,
-            icon: const Icon(Icons.tune_rounded, size: 20),
+            icon: const Icon(Icons.more_vert_rounded, size: 20),
+            onSelected: (value) {
+              if (value == 'usage') {
+                unawaited(AiUsageCards.showSheet(context, kind));
+              } else if (value == 'export') {
+                final conv = _activeConversation;
+                if (conv != null && conv.messages.isNotEmpty) {
+                  unawaited(_exportContent(_formatConversationExport(conv, markdown: true), conv.title));
+                }
+              } else if (value == 'settings') {
+                _openAiSettings();
+              }
+            },
+            itemBuilder: (_) => [
+              if (_activeConversation != null && _activeConversation!.messages.isNotEmpty)
+                PopupMenuItem(
+                  value: 'export',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.ios_share_rounded, size: 18),
+                      const SizedBox(width: 8),
+                      Text(ModStrings.aiExportChat),
+                    ],
+                  ),
+                ),
+              PopupMenuItem(
+                value: 'usage',
+                child: Row(
+                  children: [
+                    const Icon(Icons.data_usage_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(ModStrings.aiUsageTitle),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'settings',
+                child: Row(
+                  children: [
+                    const Icon(Icons.tune_rounded, size: 18),
+                    const SizedBox(width: 8),
+                    Text(ModStrings.aiOpenSettings),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -969,6 +1240,18 @@ class _AiTabState extends State<AiTab> with Refena {
                   msg.text,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
                 ),
+                const SizedBox(height: 2),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: _loading ? null : () => unawaited(_editAndResend(index, msg.text)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Icon(Icons.edit_outlined, size: 14, color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1003,7 +1286,18 @@ class _AiTabState extends State<AiTab> with Refena {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (msg.text.isNotEmpty)
+                    if (msg.text.isEmpty && _loading && isLast)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          _statusText ?? ModStrings.aiThinking,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.primary,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      )
+                    else if (msg.text.isNotEmpty)
                       if (msg.isError)
                         SelectableText(
                           msg.text,
@@ -1054,41 +1348,50 @@ class _AiTabState extends State<AiTab> with Refena {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          iconSize: 16,
-                          tooltip: ModStrings.aiCopy,
-                          icon: Icon(Icons.copy_rounded, color: colors.onSurfaceVariant),
-                          onPressed: () async {
-                            await Clipboard.setData(ClipboardData(text: msg.text));
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(ModStrings.aiCopied), duration: const Duration(seconds: 1)),
-                              );
-                            }
-                          },
-                        ),
-                        if (isLast && index > 0)
+                    if (msg.text.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           IconButton(
                             visualDensity: VisualDensity.compact,
                             iconSize: 16,
-                            tooltip: ModStrings.aiRegenerate,
-                            icon: Icon(Icons.refresh_rounded, color: colors.onSurfaceVariant),
-                            onPressed: _loading
-                                ? null
-                                : () {
-                                    final prev = _activeMessages[index - 1];
-                                    if (prev.isUser) {
-                                      unawaited(_sendPrompt(overrideText: prev.text, isRegenerate: true));
-                                    }
-                                  },
+                            tooltip: ModStrings.aiCopy,
+                            icon: Icon(Icons.copy_rounded, color: colors.onSurfaceVariant),
+                            onPressed: () async {
+                              await Clipboard.setData(ClipboardData(text: msg.text));
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(ModStrings.aiCopied), duration: const Duration(seconds: 1)),
+                                );
+                              }
+                            },
                           ),
-                      ],
-                    ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 16,
+                            tooltip: ModStrings.aiExportChat,
+                            icon: Icon(Icons.ios_share_rounded, color: colors.onSurfaceVariant),
+                            onPressed: () => unawaited(_exportContent(msg.text, 'vesec_ai_reply')),
+                          ),
+                          if (isLast && index > 0)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 16,
+                              tooltip: ModStrings.aiRegenerate,
+                              icon: Icon(Icons.refresh_rounded, color: colors.onSurfaceVariant),
+                              onPressed: _loading
+                                  ? null
+                                  : () {
+                                      final prev = _activeMessages[index - 1];
+                                      if (prev.isUser) {
+                                        unawaited(_sendPrompt(overrideText: prev.text, isRegenerate: true));
+                                      }
+                                    },
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

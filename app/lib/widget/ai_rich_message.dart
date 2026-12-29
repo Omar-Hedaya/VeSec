@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Rich, cross-platform (Android + Windows) renderer for AI assistant responses.
 /// Supports Markdown headings, bold/italic/strikethrough, inline code, lists,
@@ -304,8 +305,11 @@ List<InlineSpan> _buildInlineSpans(BuildContext context, String input, TextStyle
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final spans = <InlineSpan>[];
 
-  // Order matters: inline code, inline math $...$, bold **...**, italic *...*, strikethrough ~~...~~
-  final tokenRe = RegExp(r'(`[^`\n]+`|\$[^$\n]+\$|\*\*[^*\n]+?\*\*|__[^_\n]+?__|~~[^~\n]+?~~|\*[^*\n]+?\*)');
+  // Order matters: inline code, markdown links, bare URLs, inline math $...$, bold **...**, italic *...*, strikethrough ~~...~~
+  final tokenRe = RegExp(
+    r'(`[^`\n]+`|\[[^\]\n]+\]\(https?://[^\s)]+\)|https?://[^\s<>()]+|\$[^$\n]+\$|\*\*[^*\n]+?\*\*|__[^_\n]+?__|~~[^~\n]+?~~|\*[^*\n]+?\*)',
+  );
+  final mdLinkRe = RegExp(r'^\[([^\]]+)\]\((https?://[^\s)]+)\)$');
 
   var pos = 0;
   for (final m in tokenRe.allMatches(input)) {
@@ -313,7 +317,32 @@ List<InlineSpan> _buildInlineSpans(BuildContext context, String input, TextStyle
       spans.add(TextSpan(text: input.substring(pos, m.start)));
     }
     final tok = m.group(0)!;
-    if (tok.startsWith('`') && tok.endsWith('`')) {
+    final linkMatch = mdLinkRe.firstMatch(tok);
+    if (linkMatch != null || tok.startsWith('http://') || tok.startsWith('https://')) {
+      final label = linkMatch != null ? linkMatch.group(1)! : tok;
+      final url = linkMatch != null ? linkMatch.group(2)! : tok;
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: InkWell(
+            onTap: () async {
+              try {
+                await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+              } catch (_) {}
+            },
+            child: Text(
+              label,
+              style: baseStyle.copyWith(
+                color: colors.primary,
+                decoration: TextDecoration.underline,
+                decorationColor: colors.primary,
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (tok.startsWith('`') && tok.endsWith('`')) {
       final inner = tok.substring(1, tok.length - 1);
       spans.add(
         WidgetSpan(

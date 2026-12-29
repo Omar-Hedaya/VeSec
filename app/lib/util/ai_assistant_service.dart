@@ -22,6 +22,26 @@ class AiReply {
   const AiReply({required this.text, this.toolProposal});
 }
 
+/// Cancellation handle attached to an in-flight AI request or SSE stream.
+class AiRequestHandle {
+  HttpClient? _client;
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void attach(HttpClient client) {
+    _client = client;
+    if (_cancelled) {
+      client.close(force: true);
+    }
+  }
+
+  void cancel() {
+    _cancelled = true;
+    _client?.close(force: true);
+  }
+}
+
 /// Supported multi-provider BYOK & local AI backends.
 enum AiProviderKind {
   gemini('gemini', 'Gemini API', 'gemini-2.5-flash', ''),
@@ -157,31 +177,7 @@ class AiAssistantService {
     return reply.text.trim();
   }
 
-  static Future<AiReply> sendPrompt(
-    PersistenceService persistence, {
-    required String userPrompt,
-    bool includeSchema = true,
-  }) async {
-    final kind = AiProviderKind.fromId(persistence.getAiProvider());
-    final apiKey = persistence.getAiApiKey(kind.id);
-    final model = resolveModel(persistence, kind);
-    final baseUrl = resolveBaseUrl(persistence, kind);
-
-    if (kind != AiProviderKind.local && apiKey.isEmpty) {
-      throw StateError(ModStrings.aiErrMissingKey);
-    }
-
-    final systemText = includeSchema ? vesecCapabilitySchema : 'You are a concise, accurate translator and assistant.';
-    final rawText = kind == AiProviderKind.gemini
-        ? await _callGemini(apiKey: apiKey, model: model, systemText: systemText, userPrompt: userPrompt)
-        : await _callOpenAiCompatible(
-            baseUrl: baseUrl,
-            apiKey: apiKey,
-            model: model,
-            systemText: systemText,
-            userPrompt: userPrompt,
-          );
-
+  static AiReply _parseReply(String rawText) {
     final match = _toolBlockRegex.firstMatch(rawText);
     AiToolProposal? proposal;
     var cleanText = rawText;
@@ -200,11 +196,249 @@ class AiAssistantService {
         }
       } catch (_) {}
     }
-
     return AiReply(text: cleanText, toolProposal: proposal);
   }
 
-  static Future<String> _callGemini({
+  static int _estimateTokens(String systemText, String userPrompt, String replyText) {
+    final totalChars = systemText.length + userPrompt.length + replyText.length;
+    return (totalChars / 4).ceil().clamp(1, 500000);
+  }
+
+  static Future<void> _recordUsage(
+    PersistenceService persistence,
+    AiProviderKind kind,
+    int? reportedTokens,
+    String sys,
+    String usr,
+    String out,
+  ) async {
+    if (kind == AiProviderKind.local) return;
+    final tokens = (reportedTokens != null && reportedTokens > 0) ? reportedTokens : _estimateTokens(sys, usr, out);
+    await persistence.recordAiTokenUsage(tokens);
+  }
+
+  static Future<AiReply> sendPrompt(
+    PersistenceService persistence, {
+    required String userPrompt,
+    bool includeSchema = true,
+  }) async {
+    final kind = AiProviderKind.fromId(persistence.getAiProvider());
+    final apiKey = persistence.getAiApiKey(kind.id);
+    final model = resolveModel(persistence, kind);
+    final baseUrl = resolveBaseUrl(persistence, kind);
+
+    if (kind != AiProviderKind.local && apiKey.isEmpty) {
+      throw StateError(ModStrings.aiErrMissingKey);
+    }
+
+    final systemText = includeSchema ? vesecCapabilitySchema : 'You are a concise, accurate translator and assistant.';
+    final res = kind == AiProviderKind.gemini
+        ? await _callGemini(apiKey: apiKey, model: model, systemText: systemText, userPrompt: userPrompt)
+        : await _callOpenAiCompatible(
+            baseUrl: baseUrl,
+            apiKey: apiKey,
+            model: model,
+            systemText: systemText,
+            userPrompt: userPrompt,
+          );
+
+    await _recordUsage(persistence, kind, res.tokens, systemText, userPrompt, res.text);
+    return _parseReply(res.text);
+  }
+
+  /// Streams tokens in real time via SSE (`streamGenerateContent?alt=sse` for Gemini,
+  /// `stream: true` for OpenAI-compatible providers). Falls back to [sendPrompt] cleanly
+  /// if streaming is unsupported by the endpoint before any chunks are emitted.
+  static Future<AiReply> streamPrompt(
+    PersistenceService persistence, {
+    required String userPrompt,
+    required void Function(String fullTextSoFar) onUpdate,
+    AiRequestHandle? handle,
+    bool includeSchema = true,
+  }) async {
+    final kind = AiProviderKind.fromId(persistence.getAiProvider());
+    final apiKey = persistence.getAiApiKey(kind.id);
+    final model = resolveModel(persistence, kind);
+    final baseUrl = resolveBaseUrl(persistence, kind);
+
+    if (kind != AiProviderKind.local && apiKey.isEmpty) {
+      throw StateError(ModStrings.aiErrMissingKey);
+    }
+
+    final systemText = includeSchema ? vesecCapabilitySchema : 'You are a concise, accurate translator and assistant.';
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    handle?.attach(client);
+
+    final buffer = StringBuffer();
+    int? reportedTokens;
+    var emittedAny = false;
+
+    try {
+      final Uri uri;
+      final headers = <String, String>{};
+      final Map<String, dynamic> payload;
+
+      if (kind == AiProviderKind.gemini) {
+        uri = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse&key=$apiKey');
+        payload = {
+          'systemInstruction': {
+            'parts': [
+              {'text': systemText},
+            ],
+          },
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {'text': userPrompt},
+              ],
+            },
+          ],
+        };
+      } else {
+        final normalized = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+        final endpoint = normalized.endsWith('/chat/completions') ? normalized : '$normalized/chat/completions';
+        uri = Uri.parse(endpoint);
+        if (apiKey.isNotEmpty) {
+          headers[HttpHeaders.authorizationHeader] = 'Bearer $apiKey';
+        }
+        payload = {
+          'model': model,
+          'stream': true,
+          'messages': [
+            {'role': 'system', 'content': systemText},
+            {'role': 'user', 'content': userPrompt},
+          ],
+        };
+      }
+
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 30));
+      req.headers.contentType = ContentType.json;
+      req.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+      headers.forEach(req.headers.set);
+      req.add(utf8.encode(jsonEncode(payload)));
+
+      final res = await req.close().timeout(const Duration(seconds: 90));
+      if (res.statusCode == 404) {
+        throw StateError(ModStrings.aiErrModelNotFound);
+      }
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        throw StateError('${ModStrings.aiErrInvalidKey} (HTTP ${res.statusCode})');
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        final errBody = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 20));
+        throw StateError('HTTP ${res.statusCode}: ${errBody.length > 180 ? '${errBody.substring(0, 180)}…' : errBody}');
+      }
+
+      final contentType = res.headers.contentType?.mimeType.toLowerCase() ?? '';
+      if (contentType.contains('application/json') && !contentType.contains('event-stream')) {
+        // Endpoint replied with non-SSE JSON despite stream request.
+        final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 45));
+        final decoded = jsonDecode(body);
+        if (decoded is Map<String, dynamic>) {
+          final extracted = kind == AiProviderKind.gemini ? _extractGeminiChunk(decoded) : _extractOpenAiChunk(decoded);
+          final tok = kind == AiProviderKind.gemini ? _extractGeminiTokens(decoded) : _extractOpenAiTokens(decoded);
+          if (extracted != null && extracted.isNotEmpty) {
+            buffer.write(extracted);
+            onUpdate(buffer.toString());
+            emittedAny = true;
+          }
+          if (tok != null) reportedTokens = tok;
+        }
+      } else {
+        await for (final line in res.transform(utf8.decoder).transform(const LineSplitter()).timeout(const Duration(seconds: 90))) {
+          if (handle?.isCancelled == true) break;
+          final trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          final dataStr = trimmed.substring(5).trim();
+          if (dataStr.isEmpty || dataStr == '[DONE]') continue;
+          try {
+            final decoded = jsonDecode(dataStr);
+            if (decoded is Map<String, dynamic>) {
+              final chunk = kind == AiProviderKind.gemini ? _extractGeminiChunk(decoded) : _extractOpenAiChunk(decoded);
+              final tok = kind == AiProviderKind.gemini ? _extractGeminiTokens(decoded) : _extractOpenAiTokens(decoded);
+              if (tok != null && tok > 0) reportedTokens = tok;
+              if (chunk != null && chunk.isNotEmpty) {
+                buffer.write(chunk);
+                emittedAny = true;
+                onUpdate(buffer.toString());
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (handle?.isCancelled == true) {
+        return _parseReply(buffer.toString());
+      }
+
+      if (!emittedAny) {
+        return await sendPrompt(persistence, userPrompt: userPrompt, includeSchema: includeSchema);
+      }
+
+      final fullText = buffer.toString();
+      await _recordUsage(persistence, kind, reportedTokens, systemText, userPrompt, fullText);
+      return _parseReply(fullText);
+    } on TimeoutException {
+      if (handle?.isCancelled == true) return _parseReply(buffer.toString());
+      throw StateError(ModStrings.aiErrTimeout90);
+    } catch (e) {
+      if (handle?.isCancelled == true) return _parseReply(buffer.toString());
+      if (emittedAny) return _parseReply(buffer.toString());
+      rethrow;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static String? _extractGeminiChunk(Map<String, dynamic> json) {
+    final candidates = json['candidates'];
+    if (candidates is List && candidates.isNotEmpty) {
+      final content = (candidates.first as Map<String, dynamic>)['content'];
+      final parts = content is Map<String, dynamic> ? content['parts'] : null;
+      if (parts is List && parts.isNotEmpty) {
+        final text = (parts.first as Map<String, dynamic>)['text'];
+        if (text is String) return text;
+      }
+    }
+    return null;
+  }
+
+  static int? _extractGeminiTokens(Map<String, dynamic> json) {
+    final meta = json['usageMetadata'];
+    if (meta is Map<String, dynamic>) {
+      final total = meta['totalTokenCount'];
+      if (total is int) return total;
+    }
+    return null;
+  }
+
+  static String? _extractOpenAiChunk(Map<String, dynamic> json) {
+    final choices = json['choices'];
+    if (choices is List && choices.isNotEmpty) {
+      final first = choices.first as Map<String, dynamic>;
+      final delta = first['delta'];
+      if (delta is Map<String, dynamic> && delta['content'] is String) {
+        return delta['content'] as String;
+      }
+      final msg = first['message'];
+      if (msg is Map<String, dynamic> && msg['content'] is String) {
+        return msg['content'] as String;
+      }
+    }
+    return null;
+  }
+
+  static int? _extractOpenAiTokens(Map<String, dynamic> json) {
+    final usage = json['usage'];
+    if (usage is Map<String, dynamic>) {
+      final total = usage['total_tokens'];
+      if (total is int) return total;
+    }
+    return null;
+  }
+
+  static Future<({String text, int? tokens})> _callGemini({
     required String apiKey,
     required String model,
     required String systemText,
@@ -227,19 +461,14 @@ class AiAssistantService {
       ],
     };
     final json = await _postJson(uri, payload, const {});
-    final candidates = json['candidates'];
-    if (candidates is List && candidates.isNotEmpty) {
-      final content = (candidates.first as Map<String, dynamic>)['content'];
-      final parts = content is Map<String, dynamic> ? content['parts'] : null;
-      if (parts is List && parts.isNotEmpty) {
-        final text = (parts.first as Map<String, dynamic>)['text'];
-        if (text is String && text.trim().isNotEmpty) return text.trim();
-      }
+    final text = _extractGeminiChunk(json);
+    if (text != null && text.trim().isNotEmpty) {
+      return (text: text.trim(), tokens: _extractGeminiTokens(json));
     }
     throw StateError('Empty response from Gemini API.');
   }
 
-  static Future<String> _callOpenAiCompatible({
+  static Future<({String text, int? tokens})> _callOpenAiCompatible({
     required String baseUrl,
     required String apiKey,
     required String model,
@@ -260,11 +489,9 @@ class AiAssistantService {
       ],
     };
     final json = await _postJson(uri, payload, headers);
-    final choices = json['choices'];
-    if (choices is List && choices.isNotEmpty) {
-      final msg = (choices.first as Map<String, dynamic>)['message'];
-      final content = msg is Map<String, dynamic> ? msg['content'] : null;
-      if (content is String && content.trim().isNotEmpty) return content.trim();
+    final text = _extractOpenAiChunk(json);
+    if (text != null && text.trim().isNotEmpty) {
+      return (text: text.trim(), tokens: _extractOpenAiTokens(json));
     }
     throw StateError('Empty response from $endpoint.');
   }

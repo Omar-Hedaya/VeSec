@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/util/ai_assistant_service.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/widget/ai_usage_cards.dart';
 import 'package:localsend_app/widget/dialogs/ai_assistant_dialog.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
@@ -502,6 +503,8 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
                             ),
                           ),
                         ],
+                        const SizedBox(height: 14),
+                        AiUsageCards(providerKind: kind),
                       ],
                     ),
                   )

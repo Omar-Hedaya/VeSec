@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1516,6 +1517,67 @@ class PersistenceService {
 
   Future<void> setAiConversationsJson(String json) async {
     await _prefs.setString('ls_ai_conversations_v1', json);
+  }
+
+  static const int defaultAiDailyLimit = 100000;
+  static const int defaultAiWeeklyLimit = 500000;
+
+  int getAiDailyTokenLimit() => _prefs.getInt('ls_ai_daily_limit_v1') ?? defaultAiDailyLimit;
+
+  Future<void> setAiDailyTokenLimit(int limit) async {
+    await _prefs.setInt('ls_ai_daily_limit_v1', limit.clamp(1000, 100000000));
+  }
+
+  int getAiWeeklyTokenLimit() => _prefs.getInt('ls_ai_weekly_limit_v1') ?? defaultAiWeeklyLimit;
+
+  Future<void> setAiWeeklyTokenLimit(int limit) async {
+    await _prefs.setInt('ls_ai_weekly_limit_v1', limit.clamp(1000, 500000000));
+  }
+
+  void _ensureAiUsageWindows() {
+    final now = DateTime.now();
+    final dailyResetMs = _prefs.getInt('ls_ai_daily_reset_ms_v1') ?? 0;
+    if (dailyResetMs <= now.millisecondsSinceEpoch) {
+      final nextDay = DateTime(now.year, now.month, now.day + 1);
+      unawaited(_prefs.setInt('ls_ai_daily_used_v1', 0));
+      unawaited(_prefs.setInt('ls_ai_daily_reset_ms_v1', nextDay.millisecondsSinceEpoch));
+    }
+    final weeklyResetMs = _prefs.getInt('ls_ai_weekly_reset_ms_v1') ?? 0;
+    if (weeklyResetMs <= now.millisecondsSinceEpoch) {
+      final nextWeek = DateTime(now.year, now.month, now.day).add(const Duration(days: 7));
+      unawaited(_prefs.setInt('ls_ai_weekly_used_v1', 0));
+      unawaited(_prefs.setInt('ls_ai_weekly_reset_ms_v1', nextWeek.millisecondsSinceEpoch));
+    }
+  }
+
+  ({int dailyUsed, int dailyLimit, int dailyResetMs, int weeklyUsed, int weeklyLimit, int weeklyResetMs}) getAiUsageStats() {
+    _ensureAiUsageWindows();
+    final now = DateTime.now();
+    return (
+      dailyUsed: _prefs.getInt('ls_ai_daily_used_v1') ?? 0,
+      dailyLimit: getAiDailyTokenLimit(),
+      dailyResetMs: _prefs.getInt('ls_ai_daily_reset_ms_v1') ?? DateTime(now.year, now.month, now.day + 1).millisecondsSinceEpoch,
+      weeklyUsed: _prefs.getInt('ls_ai_weekly_used_v1') ?? 0,
+      weeklyLimit: getAiWeeklyTokenLimit(),
+      weeklyResetMs: _prefs.getInt('ls_ai_weekly_reset_ms_v1') ?? DateTime(now.year, now.month, now.day + 7).millisecondsSinceEpoch,
+    );
+  }
+
+  Future<void> recordAiTokenUsage(int tokens) async {
+    if (tokens <= 0) return;
+    _ensureAiUsageWindows();
+    final d = (_prefs.getInt('ls_ai_daily_used_v1') ?? 0) + tokens;
+    final w = (_prefs.getInt('ls_ai_weekly_used_v1') ?? 0) + tokens;
+    await _prefs.setInt('ls_ai_daily_used_v1', d);
+    await _prefs.setInt('ls_ai_weekly_used_v1', w);
+  }
+
+  Future<void> resetAiUsageStats() async {
+    final now = DateTime.now();
+    await _prefs.setInt('ls_ai_daily_used_v1', 0);
+    await _prefs.setInt('ls_ai_weekly_used_v1', 0);
+    await _prefs.setInt('ls_ai_daily_reset_ms_v1', DateTime(now.year, now.month, now.day + 1).millisecondsSinceEpoch);
+    await _prefs.setInt('ls_ai_weekly_reset_ms_v1', DateTime(now.year, now.month, now.day + 7).millisecondsSinceEpoch);
   }
 
   Future<void> clear() async {

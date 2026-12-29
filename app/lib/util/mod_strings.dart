@@ -916,6 +916,26 @@ class ModStrings {
       : 'Model not found (404) — check the Model ID or tap "Fetch Models"';
   static String get aiErrTimeout90 =>
       _isAr ? 'انتهت مهلة الاتصال (90 ثانية) — حاول مرة أخرى أو جرّب نموذجاً أسرع' : 'Request timed out (90s) — try again or use a faster model';
+  static String get aiUsageTitle => _isAr ? 'سقف الاستخدام' : 'Usage limits';
+  static String get aiUsageDaily => _isAr ? 'الاستخدام الحالي (يومي)' : 'Current usage (daily)';
+  static String get aiUsageWeekly => _isAr ? 'السقف الأسبوعي' : 'Weekly limit';
+  static String aiUsagePercent(int pct) => _isAr ? 'تم استخدام $pct%' : '$pct% used';
+  static String aiUsageResetsAt(String time) => _isAr ? 'يُعاد ضبط السقف عند $time' : 'Resets at $time';
+  static String get aiUsageLocalUnlimited => _isAr ? 'محلي — بدون سقف استخدام' : 'Local — unlimited usage';
+  static String get aiUsageReset => _isAr ? 'إعادة ضبط' : 'Reset';
+  static String get aiUsageConfigure => _isAr ? 'تعديل السقف' : 'Edit limits';
+  static String get aiDailyLimitLabel => _isAr ? 'الحد اليومي (Tokens)' : 'Daily token limit';
+  static String get aiWeeklyLimitLabel => _isAr ? 'الحد الأسبوعي (Tokens)' : 'Weekly token limit';
+  static String aiConnectingTo(String model) => _isAr ? 'جارٍ الاتصال بـ $model...' : 'Connecting to $model...';
+  static String get aiThinking => _isAr ? 'جارٍ التفكير...' : 'Thinking...';
+  static String get aiSearchHistoryHint => _isAr ? 'ابحث في المحادثات...' : 'Search conversations...';
+  static String get aiEditMessage => _isAr ? 'تعديل الرسالة' : 'Edit message';
+  static String get aiEditAndResend => _isAr ? 'تعديل وإعادة إرسال' : 'Save & resend';
+  static String get aiExportChat => _isAr ? 'تصدير المحادثة' : 'Export chat';
+  static String get aiExportMd => _isAr ? 'حفظ كـ Markdown (.md)' : 'Save as Markdown (.md)';
+  static String get aiExportTxt => _isAr ? 'حفظ كـ نص (.txt)' : 'Save as Text (.txt)';
+  static String get aiExportSendLan => _isAr ? 'إرسال عبر الشبكة (VeSec)' : 'Send over LAN (VeSec)';
+  static String aiExportSaved(String path) => _isAr ? 'تم الحفظ في:\n$path' : 'Saved to:\n$path';
 
   // Resumable update downloader
   static String get updatePause => _isAr ? 'إيقاف مؤقت' : 'Pause';
