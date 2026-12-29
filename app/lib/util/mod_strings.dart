@@ -870,4 +870,10 @@ class ModStrings {
   static String get aiLocalModelWarning => _isAr
       ? 'النماذج المحلية الضخمة (.gguf) قد تستهلك ذاكرة ومساحة عالية على أندرويد. يُنصح بربط Ollama عبر LAN أو مزود BYOK.'
       : 'Large on-device .gguf models consume significant RAM/storage on Android. Prefer LAN Ollama or a cloud BYOK provider.';
+
+  // Resumable update downloader
+  static String get updatePause => _isAr ? 'إيقاف مؤقت' : 'Pause';
+  static String get updateResume => _isAr ? 'استكمال' : 'Resume';
+  static String get updatePausedStatus => _isAr ? 'تم إيقاف التنزيل مؤقتاً — يمكنك الاستكمال لاحقاً' : 'Download paused — resume anytime';
+  static String get updateReusingVerified => _isAr ? 'تم العثور على التحديث المحمّل مسبقاً — جارٍ التحقق...' : 'Found cached update — verifying...';
 }

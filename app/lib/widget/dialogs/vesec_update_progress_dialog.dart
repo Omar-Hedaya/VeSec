@@ -40,8 +40,12 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
   int _receivedBytes = 0;
   int _totalBytes = 0;
   bool _cancelled = false;
+  bool _paused = false;
+  bool _isDownloading = false;
   String? _error;
   bool _done = false;
+  String? _partPath;
+  String? _metaPath;
 
   @override
   void initState() {
@@ -58,7 +62,7 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
     } catch (_) {}
   }
 
-  Future<void> _deleteTempQuietly(String? path) async {
+  Future<void> _deleteFileQuietly(String? path) async {
     if (path == null) return;
     try {
       final f = File(path);
@@ -66,6 +70,71 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
         await f.delete();
       }
     } catch (_) {}
+  }
+
+  Future<void> _installOrLaunch(String packagePath, String? expectedSha) async {
+    if (Platform.isAndroid) {
+      if (mounted) {
+        setState(() {
+          _stageText = ModStrings.updateStageInstalling;
+          _progress = -1;
+        });
+      }
+
+      final canInstall = await canRequestPackageInstallsAndroid();
+      if (!canInstall) {
+        await openInstallPermissionSettingsAndroid();
+        if (mounted) {
+          setState(() => _error = ModStrings.installPermissionDesc);
+        }
+        return;
+      }
+
+      final installResult = await installApkWithErrorAndroid(packagePath);
+      if (installResult.ok) {
+        if (mounted) {
+          setState(() => _done = true);
+          Navigator.of(context).pop();
+        }
+        return;
+      }
+
+      if (mounted) {
+        final detail = installResult.error;
+        setState(
+          () => _error = detail != null && detail.isNotEmpty ? '${ModStrings.updateInstallFailed}\n$detail' : ModStrings.updateInstallFailed,
+        );
+      }
+      return;
+    }
+
+    // Windows: Launch vesec-updater.ps1 with PID and exit VeSec.exe
+    if (mounted) {
+      setState(() {
+        _stageText = ModStrings.updateStageInstalling;
+        _progress = -1;
+      });
+    }
+
+    final launched = await UpdateCheckerHelper.launchWindowsUpdater(
+      packagePath,
+      expectedSha256: expectedSha,
+    );
+    if (!launched) {
+      if (mounted) {
+        setState(() => _error = ModStrings.updaterLaunchFailed);
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _stageText = ModStrings.updateStageRelaunching;
+        _done = true;
+      });
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    exit(0);
   }
 
   Future<void> _runUpdate() async {
@@ -76,73 +145,18 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
       return;
     }
 
-    String? downloadedPath;
+    setState(() {
+      _paused = false;
+      _cancelled = false;
+      _error = null;
+      _isDownloading = false;
+    });
+
     try {
-      // Stage 1: Download with real percentage & MB progress
-      if (mounted) {
-        setState(() {
-          _stageText = ModStrings.updateStageDownloading;
-          _progress = 0;
-          _receivedBytes = 0;
-          _totalBytes = 0;
-          _error = null;
-        });
-      }
-
-      if (Platform.isWindows) {
-        downloadedPath = await UpdateCheckerHelper.downloadWindowsUpdateZip(
-          assetUrl,
-          onProgress: (p) {
-            if (mounted) setState(() => _progress = p);
-          },
-          onBytesProgress: (r, t) {
-            if (mounted) {
-              setState(() {
-                _receivedBytes = r;
-                _totalBytes = t;
-              });
-            }
-          },
-          isCancelled: () => _cancelled,
-        );
-      } else {
-        downloadedPath = await UpdateCheckerHelper.downloadApk(
-          assetUrl,
-          onProgress: (p) {
-            if (mounted) setState(() => _progress = p);
-          },
-          onBytesProgress: (r, t) {
-            if (mounted) {
-              setState(() {
-                _receivedBytes = r;
-                _totalBytes = t;
-              });
-            }
-          },
-          isCancelled: () => _cancelled,
-        );
-      }
-
-      if (_cancelled) {
-        await _deleteTempQuietly(downloadedPath);
-        if (mounted) Navigator.of(context).pop();
-        return;
-      }
-
-      if (downloadedPath == null) {
-        if (mounted) {
-          setState(() => _error = ModStrings.updateDownloadFailed);
-        }
-        return;
-      }
-
-      // Stage 2: Strict SHA-256 verification when checksum is available
-      if (mounted) {
-        setState(() {
-          _stageText = ModStrings.updateStageVerifying;
-          _progress = -1;
-        });
-      }
+      final paths = await UpdateCheckerHelper.getUpdatePaths(widget.update);
+      _partPath = paths.partPath;
+      _metaPath = paths.metaPath;
+      await UpdateCheckerHelper.cleanupSupersededUpdates(paths.versionKey);
 
       String? expectedSha = widget.update.expectedSha256;
       if (expectedSha == null && widget.update.sha256AssetUrl != null) {
@@ -151,10 +165,107 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
           assetFileName: widget.update.assetFileName,
         );
       }
-      if (expectedSha != null && expectedSha.isNotEmpty) {
-        final ok = await UpdateCheckerHelper.verifyFileSha256(downloadedPath, expectedSha);
-        if (!ok) {
-          await _deleteTempQuietly(downloadedPath);
+
+      // Reuse already-downloaded verified installer for this versionKey.
+      final finalFile = File(paths.finalPath);
+      if (await finalFile.exists() && await finalFile.length() > 0) {
+        if (mounted) {
+          setState(() {
+            _stageText = ModStrings.updateReusingVerified;
+            _progress = -1;
+          });
+        }
+        var reusedOk = await UpdateCheckerHelper.verifyApkIntegrity(paths.finalPath);
+        if (reusedOk && expectedSha != null && expectedSha.isNotEmpty) {
+          reusedOk = await UpdateCheckerHelper.verifyFileSha256(paths.finalPath, expectedSha);
+        }
+        if (reusedOk) {
+          await _installOrLaunch(paths.finalPath, expectedSha);
+          return;
+        }
+        await _deleteFileQuietly(paths.finalPath);
+      }
+
+      // Restore saved .part progress immediately before resuming.
+      final saved = await UpdateCheckerHelper.readPartialDownloadState(widget.update);
+      final initialExpectedSha = (expectedSha != null && expectedSha.isNotEmpty) ? expectedSha : saved.expectedSha256;
+
+      if (mounted) {
+        setState(() {
+          _stageText = ModStrings.updateStageDownloading;
+          _isDownloading = true;
+          _receivedBytes = saved.receivedBytes;
+          _totalBytes = saved.totalBytes;
+          _progress = saved.totalBytes > 0 ? (saved.receivedBytes / saved.totalBytes).clamp(0.0, 1.0) : 0;
+        });
+      }
+
+      final result = await UpdateCheckerHelper.downloadUpdateResumable(
+        update: widget.update,
+        url: assetUrl,
+        expectedSha256: initialExpectedSha,
+        onProgress: (p) {
+          if (mounted && !_paused) setState(() => _progress = p);
+        },
+        onBytesProgress: (r, t) {
+          if (mounted) {
+            setState(() {
+              _receivedBytes = r;
+              _totalBytes = t;
+            });
+          }
+        },
+        isPaused: () => _paused,
+        isCancelled: () => _cancelled,
+      );
+
+      if (mounted) {
+        setState(() => _isDownloading = false);
+      }
+
+      if (result.status == 'cancelled' || _cancelled) {
+        await UpdateCheckerHelper.deletePartialFiles(paths.partPath, paths.metaPath);
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+
+      if (result.status == 'paused' || _paused) {
+        if (mounted) {
+          setState(() {
+            _paused = true;
+            _stageText = ModStrings.updatePausedStatus;
+            _receivedBytes = result.receivedBytes;
+            _totalBytes = result.totalBytes;
+            _progress = result.totalBytes > 0 ? (result.receivedBytes / result.totalBytes).clamp(0.0, 1.0) : _progress;
+          });
+        }
+        return;
+      }
+
+      if (result.status != 'completed' || result.filePath == null) {
+        // Keep .part on transient failure so Retry resumes seamlessly.
+        if (mounted) {
+          setState(() {
+            _error = ModStrings.updateDownloadFailed;
+            _receivedBytes = result.receivedBytes;
+            _totalBytes = result.totalBytes;
+          });
+        }
+        return;
+      }
+
+      // Stage 2: Strict SHA-256 + archive verification before promoting .part -> final.
+      if (mounted) {
+        setState(() {
+          _stageText = ModStrings.updateStageVerifying;
+          _progress = -1;
+        });
+      }
+
+      if (initialExpectedSha != null && initialExpectedSha.isNotEmpty) {
+        final shaOk = await UpdateCheckerHelper.verifyFileSha256(result.filePath!, initialExpectedSha);
+        if (!shaOk) {
+          await UpdateCheckerHelper.deletePartialFiles(paths.partPath, paths.metaPath);
           if (mounted) {
             setState(() => _error = ModStrings.updateChecksumMismatch);
           }
@@ -162,92 +273,39 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
         }
       }
 
-      if (Platform.isAndroid) {
-        final validApk = await UpdateCheckerHelper.verifyApkIntegrity(downloadedPath);
-        if (!validApk) {
-          await _deleteTempQuietly(downloadedPath);
-          if (mounted) {
-            setState(() => _error = ModStrings.updateIncompleteDownload);
-          }
-          return;
-        }
-
-        // Stage 3: Launch Android package installer
-        if (mounted) {
-          setState(() {
-            _stageText = ModStrings.updateStageInstalling;
-            _progress = -1;
-          });
-        }
-
-        final canInstall = await canRequestPackageInstallsAndroid();
-        if (!canInstall) {
-          await openInstallPermissionSettingsAndroid();
-          if (mounted) {
-            setState(() => _error = ModStrings.installPermissionDesc);
-          }
-          return;
-        }
-
-        final installResult = await installApkWithErrorAndroid(downloadedPath);
-        if (installResult.ok) {
-          if (mounted) {
-            setState(() => _done = true);
-            Navigator.of(context).pop();
-          }
-          return;
-        }
-
-        if (mounted) {
-          final detail = installResult.error;
-          setState(
-            () => _error = detail != null && detail.isNotEmpty ? '${ModStrings.updateInstallFailed}\n$detail' : ModStrings.updateInstallFailed,
-          );
-        }
-        return;
-      }
-
-      // Windows: Stage 3 & 4 — Verify archive integrity, launch vesec-updater.ps1 with PID, and exit VeSec.exe
-      final validZip = await UpdateCheckerHelper.verifyApkIntegrity(downloadedPath);
-      if (!validZip) {
-        await _deleteTempQuietly(downloadedPath);
+      final validArchive = await UpdateCheckerHelper.verifyApkIntegrity(result.filePath!);
+      if (!validArchive) {
+        await UpdateCheckerHelper.deletePartialFiles(paths.partPath, paths.metaPath);
         if (mounted) {
           setState(() => _error = ModStrings.updateIncompleteDownload);
         }
         return;
       }
 
-      if (mounted) {
-        setState(() {
-          _stageText = ModStrings.updateStageInstalling;
-          _progress = -1;
-        });
-      }
-
-      final launched = await UpdateCheckerHelper.launchWindowsUpdater(
-        downloadedPath,
-        expectedSha256: expectedSha,
+      final promotedPath = await UpdateCheckerHelper.promotePartFile(
+        paths.partPath,
+        paths.finalPath,
+        paths.metaPath,
       );
-      if (!launched) {
-        if (mounted) {
-          setState(() => _error = ModStrings.updaterLaunchFailed);
-        }
-        return;
-      }
-
+      await _installOrLaunch(promotedPath, initialExpectedSha);
+    } catch (_) {
       if (mounted) {
         setState(() {
-          _stageText = ModStrings.updateStageRelaunching;
-          _done = true;
+          _isDownloading = false;
+          _error = ModStrings.updateDownloadFailed;
         });
       }
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      exit(0);
-    } catch (_) {
-      await _deleteTempQuietly(downloadedPath);
-      if (mounted) {
-        setState(() => _error = ModStrings.updateDownloadFailed);
+    }
+  }
+
+  Future<void> _onCancelPressed() async {
+    _cancelled = true;
+    _paused = false;
+    if (!_isDownloading) {
+      if (_partPath != null && _metaPath != null) {
+        await UpdateCheckerHelper.deletePartialFiles(_partPath!, _metaPath!);
       }
+      if (mounted) Navigator.of(context).pop();
     }
   }
 
@@ -260,12 +318,12 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
         : (_receivedBytes > 0 ? '${_formatMb(_receivedBytes)} MB' : '');
 
     return PopScope(
-      canPop: hasError || _done,
+      canPop: hasError || _done || _paused,
       child: AlertDialog(
         title: Row(
           children: [
             Icon(
-              hasError ? Icons.error_outline : Icons.system_update_outlined,
+              hasError ? Icons.error_outline : (_paused ? Icons.pause_circle_outline : Icons.system_update_outlined),
               color: hasError ? Colors.redAccent : const Color(0xFF00E5FF),
               size: 22,
             ),
@@ -323,13 +381,36 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
               onPressed: _runUpdate,
               child: Text(ModStrings.retry),
             ),
-          ] else if (!_done) ...[
+          ] else if (_paused && !_done) ...[
             TextButton(
-              onPressed: () {
-                _cancelled = true;
-              },
+              onPressed: _onCancelPressed,
               child: Text(ModStrings.cancel),
             ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(ModStrings.dismiss),
+            ),
+            FilledButton.icon(
+              onPressed: _runUpdate,
+              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              label: Text(ModStrings.updateResume),
+            ),
+          ] else if (!_done) ...[
+            TextButton(
+              onPressed: _onCancelPressed,
+              child: Text(ModStrings.cancel),
+            ),
+            if (_isDownloading)
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  setState(() {
+                    _paused = true;
+                    _stageText = ModStrings.updatePausedStatus;
+                  });
+                },
+                icon: const Icon(Icons.pause_rounded, size: 18),
+                label: Text(ModStrings.updatePause),
+              ),
           ],
         ],
       ),

@@ -402,6 +402,314 @@ class UpdateCheckerHelper {
     }
   }
 
+  /// Resolves the deterministic persistent directory for staged update packages.
+  static Future<Directory> getUpdateDownloadDir() async {
+    Directory base;
+    try {
+      base = Platform.isAndroid ? await getTemporaryDirectory() : await getApplicationSupportDirectory();
+    } catch (_) {
+      base = Directory.systemTemp;
+    }
+    final dir = Directory('${base.path}${Platform.pathSeparator}vesec_updates');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  /// Stable filename key derived from `versionCode`, short `buildSha`, or semantic version.
+  static String resolveVersionKey(UpdateCheckResult update) {
+    final raw = update.latestVersionCode != null && update.latestVersionCode! > 0
+        ? update.latestVersionCode.toString()
+        : (update.buildSha != null && update.buildSha!.length >= 7
+              ? update.buildSha!.substring(0, 7)
+              : (update.latestVersion.isNotEmpty ? update.latestVersion : 'latest'));
+    return raw.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+  }
+
+  /// Computes deterministic `finalPath`, `partPath`, and `metaPath` for [update].
+  static Future<({String fileName, String finalPath, String partPath, String metaPath, String versionKey})> getUpdatePaths(
+    UpdateCheckResult update,
+  ) async {
+    final dir = await getUpdateDownloadDir();
+    final key = resolveVersionKey(update);
+    final ext = Platform.isWindows ? 'zip' : 'apk';
+    final fileName = 'vesec-$key.$ext';
+    final sep = Platform.pathSeparator;
+    final finalPath = '${dir.path}$sep$fileName';
+    return (
+      fileName: fileName,
+      finalPath: finalPath,
+      partPath: '$finalPath.part',
+      metaPath: '$finalPath.meta.json',
+      versionKey: key,
+    );
+  }
+
+  /// Reads saved `.part` progress & `.meta.json` if present for [update].
+  static Future<({int receivedBytes, int totalBytes, String? expectedSha256, bool hasPart, bool hasFinal})> readPartialDownloadState(
+    UpdateCheckResult update,
+  ) async {
+    try {
+      final paths = await getUpdatePaths(update);
+      final finalFile = File(paths.finalPath);
+      final hasFinal = await finalFile.exists() && await finalFile.length() > 0;
+      final partFile = File(paths.partPath);
+      final hasPart = await partFile.exists();
+      final received = hasPart ? await partFile.length() : 0;
+      var total = 0;
+      String? sha;
+      final metaFile = File(paths.metaPath);
+      if (await metaFile.exists()) {
+        final decoded = jsonDecode(await metaFile.readAsString());
+        if (decoded is Map<String, dynamic>) {
+          final tb = decoded['totalBytes'];
+          if (tb is int) total = tb;
+          final s = decoded['expectedSha256'];
+          if (s is String && s.isNotEmpty) sha = s.toLowerCase();
+        }
+      }
+      return (receivedBytes: received, totalBytes: total, expectedSha256: sha, hasPart: hasPart && received > 0, hasFinal: hasFinal);
+    } catch (_) {
+      return (receivedBytes: 0, totalBytes: 0, expectedSha256: null, hasPart: false, hasFinal: false);
+    }
+  }
+
+  /// Deletes stale `.apk` / `.zip` / `.part` / `.meta.json` files belonging to older version keys.
+  static Future<void> cleanupSupersededUpdates(String activeVersionKey) async {
+    try {
+      final dir = await getUpdateDownloadDir();
+      final keepPrefix = 'vesec-$activeVersionKey.';
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is File) {
+          final name = entity.uri.pathSegments.last;
+          if (name.startsWith('vesec-') && !name.startsWith(keepPrefix)) {
+            try {
+              await entity.delete();
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Safely promotes a verified `.part` file to its final filename and removes `.meta.json`.
+  static Future<String> promotePartFile(String partPath, String finalPath, String metaPath) async {
+    final finalFile = File(finalPath);
+    if (await finalFile.exists()) {
+      await finalFile.delete();
+    }
+    await File(partPath).rename(finalPath);
+    final metaFile = File(metaPath);
+    if (await metaFile.exists()) {
+      try {
+        await metaFile.delete();
+      } catch (_) {}
+    }
+    return finalPath;
+  }
+
+  /// Deletes `.part` and `.meta.json` cleanly (used on checksum mismatch or explicit cancel).
+  static Future<void> deletePartialFiles(String partPath, String metaPath) async {
+    for (final path in [partPath, metaPath]) {
+      try {
+        final f = File(path);
+        if (await f.exists()) {
+          await f.delete();
+        }
+      } catch (_) {}
+    }
+  }
+
+  static Future<void> _writeDownloadMeta(
+    String metaPath, {
+    required String url,
+    required String versionKey,
+    required int totalBytes,
+    String? expectedSha256,
+  }) async {
+    try {
+      final payload = {
+        'url': url,
+        'versionKey': versionKey,
+        'totalBytes': totalBytes,
+        if (expectedSha256 != null && expectedSha256.isNotEmpty) 'expectedSha256': expectedSha256.toLowerCase(),
+        'updatedAtMs': DateTime.now().millisecondsSinceEpoch,
+      };
+      await File(metaPath).writeAsString(jsonEncode(payload));
+    } catch (_) {}
+  }
+
+  static int? _parseContentRangeTotal(String? header) {
+    if (header == null) return null;
+    final slashIdx = header.lastIndexOf('/');
+    if (slashIdx == -1 || slashIdx == header.length - 1) return null;
+    final totalStr = header.substring(slashIdx + 1).trim();
+    return int.tryParse(totalStr);
+  }
+
+  /// Downloads [url] into a deterministic `.part` file with HTTP `Range` resumption.
+  /// - Preserves `.part` + `.meta.json` on Pause or network drop so the user can resume later.
+  /// - Handles `206 Partial Content` (append), `200 OK` (restart safely), and `416 Range Not Satisfiable`.
+  /// Returns `(status, partPath, receivedBytes, totalBytes)`.
+  static Future<({String status, String? filePath, int receivedBytes, int totalBytes})> downloadUpdateResumable({
+    required UpdateCheckResult update,
+    required String url,
+    String? expectedSha256,
+    void Function(double progress)? onProgress,
+    void Function(int received, int total)? onBytesProgress,
+    bool Function()? isPaused,
+    bool Function()? isCancelled,
+  }) async {
+    final paths = await getUpdatePaths(update);
+    await cleanupSupersededUpdates(paths.versionKey);
+
+    final partFile = File(paths.partPath);
+    final metaFile = File(paths.metaPath);
+
+    // Discard stale .part if target URL or expected SHA-256 changed for the same versionKey.
+    var savedTotal = 0;
+    if (await metaFile.exists()) {
+      try {
+        final decoded = jsonDecode(await metaFile.readAsString());
+        if (decoded is Map<String, dynamic>) {
+          final savedUrl = decoded['url'] as String? ?? '';
+          final savedSha = decoded['expectedSha256'] as String?;
+          final tb = decoded['totalBytes'];
+          if (tb is int) savedTotal = tb;
+          final urlMismatch = savedUrl.isNotEmpty && savedUrl != url;
+          final shaMismatch =
+              savedSha != null && expectedSha256 != null && expectedSha256.isNotEmpty && savedSha.toLowerCase() != expectedSha256.toLowerCase();
+          if (urlMismatch || shaMismatch) {
+            await deletePartialFiles(paths.partPath, paths.metaPath);
+            savedTotal = 0;
+          }
+        }
+      } catch (_) {}
+    }
+
+    var existingLength = await partFile.exists() ? await partFile.length() : 0;
+    if (existingLength > 0 && savedTotal > 0 && existingLength == savedTotal) {
+      // Already downloaded completely into .part; let caller verify SHA-256 & promote!
+      onProgress?.call(1.0);
+      onBytesProgress?.call(existingLength, savedTotal);
+      return (status: 'completed', filePath: paths.partPath, receivedBytes: existingLength, totalBytes: savedTotal);
+    }
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    IOSink? sink;
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
+      if (existingLength > 0) {
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$existingLength-');
+      }
+      final response = await request.close();
+
+      if (response.statusCode == 416) {
+        final rangeTotal = _parseContentRangeTotal(response.headers.value('content-range')) ?? savedTotal;
+        if (existingLength > 0 && rangeTotal > 0 && existingLength == rangeTotal) {
+          onProgress?.call(1.0);
+          onBytesProgress?.call(existingLength, rangeTotal);
+          return (status: 'completed', filePath: paths.partPath, receivedBytes: existingLength, totalBytes: rangeTotal);
+        }
+        // Invalid/oversized .part: reset safely so next attempt starts fresh.
+        await deletePartialFiles(paths.partPath, paths.metaPath);
+        return (status: 'failed', filePath: null, receivedBytes: 0, totalBytes: 0);
+      }
+
+      if (response.statusCode != 200 && response.statusCode != 206) {
+        return (status: 'failed', filePath: null, receivedBytes: existingLength, totalBytes: savedTotal);
+      }
+
+      final isPartial = response.statusCode == 206 && existingLength > 0;
+      var received = isPartial ? existingLength : 0;
+      var total = savedTotal;
+      if (isPartial) {
+        final rangeTotal = _parseContentRangeTotal(response.headers.value('content-range'));
+        if (rangeTotal != null && rangeTotal > 0) {
+          total = rangeTotal;
+        } else if (response.contentLength > 0) {
+          total = existingLength + response.contentLength;
+        }
+      } else {
+        // Server ignored Range and returned 200 OK — restart .part cleanly.
+        if (await partFile.exists()) {
+          await partFile.delete();
+        }
+        total = response.contentLength > 0 ? response.contentLength : 0;
+      }
+
+      await _writeDownloadMeta(
+        paths.metaPath,
+        url: url,
+        versionKey: paths.versionKey,
+        totalBytes: total,
+        expectedSha256: expectedSha256,
+      );
+
+      if (onProgress != null && total > 0) {
+        onProgress((received / total).clamp(0.0, 1.0));
+      }
+      if (onBytesProgress != null) {
+        onBytesProgress(received, total);
+      }
+
+      final localSink = partFile.openWrite(mode: isPartial ? FileMode.append : FileMode.write);
+      sink = localSink;
+      var sinkClosed = false;
+
+      try {
+        await for (final chunk in response) {
+          if (isCancelled != null && isCancelled()) {
+            await localSink.close();
+            sinkClosed = true;
+            await deletePartialFiles(paths.partPath, paths.metaPath);
+            return (status: 'cancelled', filePath: null, receivedBytes: 0, totalBytes: total);
+          }
+          if (isPaused != null && isPaused()) {
+            await localSink.flush();
+            await localSink.close();
+            sinkClosed = true;
+            return (status: 'paused', filePath: paths.partPath, receivedBytes: received, totalBytes: total);
+          }
+          localSink.add(chunk);
+          received += chunk.length;
+          if (onProgress != null) {
+            onProgress(total > 0 ? (received / total).clamp(0.0, 1.0) : -1);
+          }
+          if (onBytesProgress != null) {
+            onBytesProgress(received, total);
+          }
+        }
+        await localSink.flush();
+      } finally {
+        if (!sinkClosed) {
+          await localSink.close();
+        }
+        sink = null;
+      }
+
+      if (received == 0 || (total > 0 && received < total)) {
+        // Incomplete due to transient disconnect — keep .part for resumption!
+        return (status: 'failed', filePath: paths.partPath, receivedBytes: received, totalBytes: total);
+      }
+      if (total > 0 && received > total) {
+        // Corrupt oversized file — discard.
+        await deletePartialFiles(paths.partPath, paths.metaPath);
+        return (status: 'failed', filePath: null, receivedBytes: 0, totalBytes: total);
+      }
+      return (status: 'completed', filePath: paths.partPath, receivedBytes: received, totalBytes: total);
+    } catch (_) {
+      await sink?.flush();
+      await sink?.close();
+      final len = await partFile.exists() ? await partFile.length() : existingLength;
+      return (status: 'failed', filePath: len > 0 ? paths.partPath : null, receivedBytes: len, totalBytes: savedTotal);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   /// Streams a file download into [Directory.systemTemp] with optional cancellation.
   /// Reports progress in `[0.0, 1.0]` when Content-Length is known, or `-1` when indeterminate.
   /// Returns `null` on network failure, cancellation, or incomplete download.
