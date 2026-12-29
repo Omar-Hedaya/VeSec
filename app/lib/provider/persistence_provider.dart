@@ -1512,6 +1512,12 @@ class PersistenceService {
     await _prefs.setString('ls_translate_target_lang_v1', lang);
   }
 
+  String getAiConversationsJson() => _prefs.getString('ls_ai_conversations_v1') ?? '';
+
+  Future<void> setAiConversationsJson(String json) async {
+    await _prefs.setString('ls_ai_conversations_v1', json);
+  }
+
   Future<void> clear() async {
     await _prefs.clear();
   }

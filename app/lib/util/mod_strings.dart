@@ -874,6 +874,37 @@ class ModStrings {
   static String get aiLocalModelWarning => _isAr
       ? 'النماذج المحلية الضخمة (.gguf) قد تستهلك ذاكرة ومساحة عالية على أندرويد. يُنصح بربط Ollama عبر LAN أو مزود BYOK.'
       : 'Large on-device .gguf models consume significant RAM/storage on Android. Prefer LAN Ollama or a cloud BYOK provider.';
+  static String get aiTab => _isAr ? 'المساعد' : 'AI';
+  static String get aiNewChat => _isAr ? 'محادثة جديدة' : 'New chat';
+  static String get aiChatHistory => _isAr ? 'سجل المحادثات' : 'Conversations';
+  static String get aiNoSavedChats => _isAr ? 'لا توجد محادثات محفوظة بعد' : 'No saved conversations yet';
+  static String get aiDeleteChat => _isAr ? 'حذف المحادثة' : 'Delete chat';
+  static String get aiClearAllChats => _isAr ? 'مسح الكل' : 'Clear all';
+  static String get aiWhereToStart => _isAr ? 'من أين نبدأ؟' : 'How can I help?';
+  static String get aiSuggestExplain => _isAr ? 'اشرح إعدادات VeSec' : 'Explain VeSec settings';
+  static String get aiSuggestTranslate => _isAr ? 'ترجم نص إلى الإنجليزية' : 'Translate text to English';
+  static String get aiSuggestMessage => _isAr ? 'ابعت رسالة لجهاز على الشبكة' : 'Send a message to a peer';
+  static String get aiSuggestCode => _isAr ? 'اكتب كود أو لخّص ملف' : 'Write code or summarize a file';
+  static String get aiModeAppActions => _isAr ? 'تحكم بالتطبيق' : 'App Actions';
+  static String get aiModeTranslate => _isAr ? 'ترجمة سريعة' : 'Quick Translate';
+  static String get aiModeDeep => _isAr ? 'شرح مفصّل' : 'Deep Explain';
+  static String get aiAttachTitle => _isAr ? 'إرفاق أو وضع مساعد' : 'Attach or switch mode';
+  static String get aiAttachFiles => _isAr ? 'الملفات' : 'Files';
+  static String get aiAttachPhotos => _isAr ? 'الصور' : 'Photos';
+  static String get aiAttachCamera => _isAr ? 'الكاميرا' : 'Camera';
+  static String get aiCopy => _isAr ? 'نسخ' : 'Copy';
+  static String get aiCopied => _isAr ? 'تم النسخ' : 'Copied';
+  static String get aiRegenerate => _isAr ? 'إعادة التوليد' : 'Regenerate';
+  static String get aiSetupRequiredTitle => _isAr ? 'يلزم إعداد مفتاح API أو خادم محلي' : 'API key or local endpoint required';
+  static String get aiSetupRequiredDesc => _isAr
+      ? 'أضف مفتاح Gemini أو OpenRouter أو Groq أو رابط Ollama المحلي لبدء المحادثة.'
+      : 'Add a Gemini, OpenRouter, or Groq API key or a local Ollama URL to start chatting.';
+  static String get aiOpenSettings => _isAr ? 'إعدادات الذكاء الاصطناعي' : 'AI Settings';
+  static String get aiComposerHint => _isAr ? 'اسأل المساعد...' : 'Ask anything...';
+  static String get aiStop => _isAr ? 'إيقاف' : 'Stop';
+  static String get aiStoppedResponse => _isAr ? 'تم إيقاف الرد.' : 'Response stopped.';
+  static String get aiAttachedLabel => _isAr ? 'مرفق:' : 'Attached:';
+  static String get aiQuickModeLabel => _isAr ? 'أوضاع سريعة' : 'Quick modes';
 
   // Resumable update downloader
   static String get updatePause => _isAr ? 'إيقاف مؤقت' : 'Pause';

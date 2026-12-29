@@ -8,6 +8,7 @@ import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
 import 'package:localsend_app/pages/receive_history_page.dart';
+import 'package:localsend_app/pages/tabs/ai_tab.dart';
 import 'package:localsend_app/pages/tabs/chat_tab.dart';
 import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab.dart';
@@ -37,6 +38,7 @@ import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
 
 enum HomeTab {
+  ai(Icons.auto_awesome),
   receive(Icons.wifi),
   send(Icons.send),
   chat(Icons.chat_bubble_outline),
@@ -49,6 +51,8 @@ enum HomeTab {
 
   String get label {
     switch (this) {
+      case HomeTab.ai:
+        return ModStrings.aiTab;
       case HomeTab.receive:
         return t.receiveTab.title;
       case HomeTab.send:
@@ -260,6 +264,7 @@ class _HomePageState extends State<HomePage> with Refena {
               const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => vm.changeTab(HomeTab.send),
               const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => vm.changeTab(HomeTab.chat),
               const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => vm.changeTab(HomeTab.settings),
+              const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => vm.changeTab(HomeTab.ai),
               const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
                 // ignore: discarded_futures
                 context.push(() => const ReceiveHistoryPage());
@@ -274,6 +279,7 @@ class _HomePageState extends State<HomePage> with Refena {
               const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
                 // ignore: discarded_futures
                 CommandPaletteDialog.open(context, [
+                  PaletteCommand(icon: Icons.auto_awesome, label: ModStrings.aiTab, onRun: () => vm.changeTab(HomeTab.ai)),
                   PaletteCommand(icon: Icons.wifi, label: t.receiveTab.title, onRun: () => vm.changeTab(HomeTab.receive)),
                   PaletteCommand(icon: Icons.send, label: t.sendTab.title, onRun: () => vm.changeTab(HomeTab.send)),
                   PaletteCommand(icon: Icons.chat_bubble_outline, label: ModStrings.chatTab, onRun: () => vm.changeTab(HomeTab.chat)),
@@ -310,7 +316,7 @@ class _HomePageState extends State<HomePage> with Refena {
                 if (mounted) {
                   setState(() => _dragAndDropIndicator = false);
                 }
-                if (vm.currentTab == HomeTab.chat) {
+                if (vm.currentTab == HomeTab.chat || vm.currentTab == HomeTab.ai) {
                   return;
                 }
                 // the drop may contain a mix of files and directories
@@ -393,6 +399,7 @@ class _HomePageState extends State<HomePage> with Refena {
                                       final tabWidget = KeyedSubtree(
                                         key: ValueKey(vm.currentTab),
                                         child: switch (vm.currentTab) {
+                                          HomeTab.ai => const AiTab(),
                                           HomeTab.receive => const ReceiveTab(),
                                           HomeTab.send => const SendTab(),
                                           HomeTab.chat => const ChatTab(),
@@ -422,7 +429,7 @@ class _HomePageState extends State<HomePage> with Refena {
                                       );
                                     },
                                   ),
-                                  if (_dragAndDropIndicator && vm.currentTab != HomeTab.chat)
+                                  if (_dragAndDropIndicator && vm.currentTab != HomeTab.chat && vm.currentTab != HomeTab.ai)
                                     Positioned.fill(
                                       child: IgnorePointer(
                                         child: Container(
@@ -498,7 +505,7 @@ class _HomePageState extends State<HomePage> with Refena {
                                     labelTextStyle: WidgetStateProperty.resolveWith((states) {
                                       final selected = states.contains(WidgetState.selected);
                                       return TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 11,
                                         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                                         color: selected
                                             ? const Color(0xFF00E5FF)
@@ -510,6 +517,7 @@ class _HomePageState extends State<HomePage> with Refena {
                                     maxScaleFactor: 1.15,
                                     child: NavigationBar(
                                       selectedIndex: vm.currentTab.index,
+                                      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
                                       onDestinationSelected: (index) => vm.changeTab(HomeTab.values[index]),
                                       destinations: HomeTab.values.map((tab) {
                                         return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
