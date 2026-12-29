@@ -14,6 +14,7 @@ import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/ai_assistant_service.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/widget/ai_rich_message.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
 enum _AiQuickMode {
@@ -734,6 +735,7 @@ class _AiTabState extends State<AiTab> with Refena {
   Widget _buildTopBar(BuildContext context, PersistenceService p, AiProviderKind kind) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = Theme.of(context).colorScheme;
+    final activeModel = AiAssistantService.resolveModel(p, kind);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -748,37 +750,58 @@ class _AiTabState extends State<AiTab> with Refena {
           Expanded(
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.06) : colors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(24),
+                  color: isDark ? const Color(0xFF12161D) : colors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isDark ? Colors.white.withValues(alpha: 0.10) : colors.outlineVariant.withValues(alpha: 0.4),
+                    color: isDark ? Colors.white.withValues(alpha: 0.12) : colors.outlineVariant.withValues(alpha: 0.45),
                   ),
                 ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: kind.id,
-                    isDense: true,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-                    items: AiProviderKind.values
-                        .map(
-                          (k) => DropdownMenuItem(
-                            value: k.id,
-                            child: Text(
-                              k.label,
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (val) async {
-                      if (val == null) return;
-                      await p.setAiProvider(val);
-                      if (mounted) setState(() {});
-                    },
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: kind.id,
+                        isDense: true,
+                        dropdownColor: isDark ? const Color(0xFF161B22) : colors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(16),
+                        elevation: 8,
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                        items: AiProviderKind.values
+                            .map(
+                              (k) => DropdownMenuItem(
+                                value: k.id,
+                                child: Text(
+                                  k.label,
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) async {
+                          if (val == null) return;
+                          await p.setAiProvider(val);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        activeModel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontSize: 10.5,
+                          color: colors.primary.withValues(alpha: 0.85),
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -905,45 +928,49 @@ class _AiTabState extends State<AiTab> with Refena {
   Widget _buildMessageItem(BuildContext context, int index, _AiChatMsg msg, bool isLast) {
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final maxBubbleWidth = (MediaQuery.of(context).size.width * 0.84).clamp(240.0, 680.0);
 
     if (msg.isUser) {
       return Align(
         alignment: AlignmentDirectional.centerEnd,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 14, left: 40, right: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: colors.primary.withValues(alpha: isDark ? 0.18 : 0.14),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: colors.primary.withValues(alpha: 0.30),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (msg.attachmentName != null) ...[
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.attach_file_rounded, size: 15, color: colors.primary),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        '${ModStrings.aiAttachedLabel} ${msg.attachmentName}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.primary, fontWeight: FontWeight.w600),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-              ],
-              SelectableText(
-                msg.text,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 14, left: 16, right: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: isDark ? 0.18 : 0.14),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: colors.primary.withValues(alpha: 0.30),
               ),
-            ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (msg.attachmentName != null) ...[
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.attach_file_rounded, size: 15, color: colors.primary),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          '${ModStrings.aiAttachedLabel} ${msg.attachmentName}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.primary, fontWeight: FontWeight.w600),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                SelectableText(
+                  msg.text,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -977,13 +1004,19 @@ class _AiTabState extends State<AiTab> with Refena {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (msg.text.isNotEmpty)
-                      SelectableText(
-                        msg.text,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          height: 1.5,
-                          color: msg.isError ? Colors.redAccent : null,
+                      if (msg.isError)
+                        SelectableText(
+                          msg.text,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            height: 1.5,
+                            color: Colors.redAccent,
+                          ),
+                        )
+                      else
+                        AiRichMessage(
+                          text: msg.text,
+                          baseStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
                         ),
-                      ),
                     if (msg.proposal != null && !msg.proposalResolved) ...[
                       const SizedBox(height: 10),
                       Container(
@@ -1175,14 +1208,16 @@ class _AiTabState extends State<AiTab> with Refena {
           _buildTopBar(context, p, kind),
           if (_loading) const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: messages.isEmpty
-                ? _buildEmptyState(context, configured)
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                    itemCount: messages.length,
-                    itemBuilder: (ctx, i) => _buildMessageItem(ctx, i, messages[i], i == messages.length - 1),
-                  ),
+            child: ClipRect(
+              child: messages.isEmpty
+                  ? _buildEmptyState(context, configured)
+                  : ListView.builder(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      itemCount: messages.length,
+                      itemBuilder: (ctx, i) => _buildMessageItem(ctx, i, messages[i], i == messages.length - 1),
+                    ),
+            ),
           ),
           _buildComposer(context),
         ],

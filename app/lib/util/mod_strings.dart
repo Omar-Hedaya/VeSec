@@ -905,6 +905,17 @@ class ModStrings {
   static String get aiStoppedResponse => _isAr ? 'تم إيقاف الرد.' : 'Response stopped.';
   static String get aiAttachedLabel => _isAr ? 'مرفق:' : 'Attached:';
   static String get aiQuickModeLabel => _isAr ? 'أوضاع سريعة' : 'Quick modes';
+  static String get aiFetchModels => _isAr ? 'جلب النماذج' : 'Fetch Models';
+  static String get aiSelectModel => _isAr ? 'اختر نموذجاً' : 'Select a model';
+  static String get aiSearchModelsHint => _isAr ? 'ابحث في النماذج...' : 'Search models...';
+  static String get aiNoModelsFound => _isAr ? 'لم يتم العثور على نماذج' : 'No models found';
+  static String get aiCopyCode => _isAr ? 'نسخ الكود' : 'Copy code';
+  static String get aiCodeCopied => _isAr ? 'تم نسخ الكود' : 'Code copied';
+  static String get aiErrModelNotFound => _isAr
+      ? 'النموذج غير موجود (404) — تحقق من معرّف النموذج أو اضغط "جلب النماذج"'
+      : 'Model not found (404) — check the Model ID or tap "Fetch Models"';
+  static String get aiErrTimeout90 =>
+      _isAr ? 'انتهت مهلة الاتصال (90 ثانية) — حاول مرة أخرى أو جرّب نموذجاً أسرع' : 'Request timed out (90s) — try again or use a faster model';
 
   // Resumable update downloader
   static String get updatePause => _isAr ? 'إيقاف مؤقت' : 'Pause';

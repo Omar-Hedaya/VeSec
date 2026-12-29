@@ -20,6 +20,7 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
   late final TextEditingController _urlController;
   bool _obscureKey = true;
   bool _testing = false;
+  bool _fetchingModels = false;
   bool? _lastTestOk;
   String? _lastTestMessage;
 
@@ -107,6 +108,111 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
       }
     } finally {
       if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Future<void> _fetchAndPickModel(AiProviderKind kind) async {
+    final p = ref.read(persistenceProvider);
+    setState(() => _fetchingModels = true);
+    try {
+      final models = await AiAssistantService.fetchModels(p);
+      if (!mounted) return;
+      if (models.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.aiNoModelsFound)));
+        return;
+      }
+      var query = '';
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheetCtx) {
+          return StatefulBuilder(
+            builder: (ctx, setSheetState) {
+              final filtered = query.isEmpty ? models : models.where((m) => m.toLowerCase().contains(query.toLowerCase())).toList();
+              return SafeArea(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.72),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              ModStrings.aiSelectModel,
+                              style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              autofocus: false,
+                              onChanged: (v) => setSheetState(() => query = v.trim()),
+                              decoration: InputDecoration(
+                                hintText: ModStrings.aiSearchModelsHint,
+                                prefixIcon: const Icon(Icons.search, size: 18),
+                                isDense: true,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      if (filtered.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(ModStrings.aiNoModelsFound),
+                        )
+                      else
+                        Flexible(
+                          child: ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: filtered.length,
+                            itemBuilder: (_, i) {
+                              final modelId = filtered[i];
+                              final isCurrent = modelId == _modelController.text.trim();
+                              return ListTile(
+                                dense: true,
+                                selected: isCurrent,
+                                leading: Icon(
+                                  isCurrent ? Icons.check_circle_rounded : Icons.memory_rounded,
+                                  size: 18,
+                                ),
+                                title: Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Text(modelId, overflow: TextOverflow.ellipsis),
+                                ),
+                                onTap: () => Navigator.of(sheetCtx).pop(modelId),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+      if (selected != null && selected.isNotEmpty) {
+        _modelController.text = selected;
+        await p.setAiModel(kind.id, selected);
+        if (mounted) setState(() {});
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = _friendlyError(e);
+        setState(() {
+          _lastTestOk = false;
+          _lastTestMessage = msg;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } finally {
+      if (mounted) setState(() => _fetchingModels = false);
     }
   }
 
@@ -276,17 +382,38 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
                         ],
                         const SizedBox(height: 12),
                         _fieldLabel(context, ModStrings.aiModelLabel),
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: TextField(
-                            controller: _modelController,
-                            textDirection: TextDirection.ltr,
-                            onChanged: (v) async => p.setAiModel(kind.id, v),
-                            decoration: _fieldDecoration(
-                              context,
-                              hintText: kind.defaultModel,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: TextField(
+                                  controller: _modelController,
+                                  textDirection: TextDirection.ltr,
+                                  onChanged: (v) async => p.setAiModel(kind.id, v),
+                                  decoration: _fieldDecoration(
+                                    context,
+                                    hintText: kind.defaultModel,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              height: 48,
+                              child: FilledButton.tonalIcon(
+                                onPressed: _fetchingModels ? null : () => _fetchAndPickModel(kind),
+                                icon: _fetchingModels
+                                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : const Icon(Icons.cloud_download_outlined, size: 16),
+                                label: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(ModStrings.aiFetchModels, maxLines: 1),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 12),
                         _fieldLabel(context, ModStrings.aiTranslateLangLabel),

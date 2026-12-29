@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/util/mod_strings.dart';
 
 /// Structured proposal returned by the AI assistant when it wants to perform a VeSec action.
 /// Always presented to the user in a Confirm / Cancel card before executing.
@@ -81,6 +82,70 @@ class AiAssistantService {
     return stored.isNotEmpty ? stored : kind.defaultBaseUrl;
   }
 
+  /// Queries the active provider's live models list (`v1beta/models` for Gemini, `/models` for OpenAI-compatible).
+  static Future<List<String>> fetchModels(PersistenceService persistence) async {
+    final kind = AiProviderKind.fromId(persistence.getAiProvider());
+    final apiKey = persistence.getAiApiKey(kind.id);
+    final baseUrl = resolveBaseUrl(persistence, kind);
+
+    if (kind != AiProviderKind.local && apiKey.isEmpty) {
+      throw StateError(ModStrings.aiErrMissingKey);
+    }
+
+    final Uri uri;
+    final headers = <String, String>{};
+    if (kind == AiProviderKind.gemini) {
+      uri = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey');
+    } else {
+      final normalized = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+      final endpoint = normalized.endsWith('/models') ? normalized : '$normalized/models';
+      uri = Uri.parse(endpoint);
+      if (apiKey.isNotEmpty) {
+        headers[HttpHeaders.authorizationHeader] = 'Bearer $apiKey';
+      }
+    }
+
+    final json = await _getJson(uri, headers);
+    final ids = <String>[];
+    if (kind == AiProviderKind.gemini) {
+      final models = json['models'];
+      if (models is List) {
+        for (final item in models) {
+          if (item is Map<String, dynamic>) {
+            final methods = item['supportedGenerationMethods'];
+            if (methods is List && !methods.contains('generateContent')) {
+              continue;
+            }
+            final name = item['name']?.toString() ?? '';
+            if (name.isNotEmpty) {
+              ids.add(name.startsWith('models/') ? name.substring(7) : name);
+            }
+          }
+        }
+      }
+    } else {
+      final data = json['data'];
+      if (data is List) {
+        for (final item in data) {
+          if (item is Map<String, dynamic>) {
+            final id = item['id']?.toString() ?? '';
+            if (id.isNotEmpty) ids.add(id);
+          }
+        }
+      } else if (json['models'] is List) {
+        for (final item in json['models'] as List) {
+          if (item is Map<String, dynamic>) {
+            final name = item['name']?.toString() ?? '';
+            if (name.isNotEmpty) ids.add(name);
+          }
+        }
+      }
+    }
+
+    ids.sort();
+    return ids.toSet().toList();
+  }
+
   static Future<String> translateText(
     PersistenceService persistence, {
     required String text,
@@ -103,7 +168,7 @@ class AiAssistantService {
     final baseUrl = resolveBaseUrl(persistence, kind);
 
     if (kind != AiProviderKind.local && apiKey.isEmpty) {
-      throw StateError('Missing API key for ${kind.label}. Add it in Settings → AI Assistant.');
+      throw StateError(ModStrings.aiErrMissingKey);
     }
 
     final systemText = includeSchema ? vesecCapabilitySchema : 'You are a concise, accurate translator and assistant.';
@@ -204,25 +269,62 @@ class AiAssistantService {
     throw StateError('Empty response from $endpoint.');
   }
 
-  static Future<Map<String, dynamic>> _postJson(
+  static Future<Map<String, dynamic>> _getJson(
     Uri uri,
-    Map<String, dynamic> payload,
     Map<String, String> extraHeaders,
   ) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
-      final req = await client.postUrl(uri).timeout(const Duration(seconds: 25));
-      req.headers.contentType = ContentType.json;
+      final req = await client.getUrl(uri).timeout(const Duration(seconds: 30));
       extraHeaders.forEach(req.headers.set);
-      req.add(utf8.encode(jsonEncode(payload)));
       final res = await req.close().timeout(const Duration(seconds: 30));
-      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 20));
+      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
+      if (res.statusCode == 404) {
+        throw StateError(ModStrings.aiErrModelNotFound);
+      }
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        throw StateError('${ModStrings.aiErrInvalidKey} (HTTP ${res.statusCode})');
+      }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw StateError('HTTP ${res.statusCode}: ${body.length > 180 ? '${body.substring(0, 180)}…' : body}');
       }
       final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) return decoded;
       throw StateError('Invalid JSON response.');
+    } on TimeoutException {
+      throw StateError(ModStrings.aiErrTimeout90);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<Map<String, dynamic>> _postJson(
+    Uri uri,
+    Map<String, dynamic> payload,
+    Map<String, String> extraHeaders,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 30));
+      req.headers.contentType = ContentType.json;
+      extraHeaders.forEach(req.headers.set);
+      req.add(utf8.encode(jsonEncode(payload)));
+      final res = await req.close().timeout(const Duration(seconds: 90));
+      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 45));
+      if (res.statusCode == 404) {
+        throw StateError(ModStrings.aiErrModelNotFound);
+      }
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        throw StateError('${ModStrings.aiErrInvalidKey} (HTTP ${res.statusCode})');
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw StateError('HTTP ${res.statusCode}: ${body.length > 180 ? '${body.substring(0, 180)}…' : body}');
+      }
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+      throw StateError('Invalid JSON response.');
+    } on TimeoutException {
+      throw StateError(ModStrings.aiErrTimeout90);
     } finally {
       client.close(force: true);
     }
