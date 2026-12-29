@@ -40,7 +40,8 @@ enum HomeTab {
   receive(Icons.wifi),
   send(Icons.send),
   chat(Icons.chat_bubble_outline),
-  settings(Icons.settings);
+  settings(Icons.settings)
+  ;
 
   const HomeTab(this.icon);
 
