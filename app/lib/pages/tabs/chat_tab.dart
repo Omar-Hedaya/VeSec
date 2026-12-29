@@ -1439,6 +1439,13 @@ class _ChatTabState extends State<ChatTab> with Refena {
                               final isUrl =
                                   parsedUri != null && (parsedUri.scheme == 'http' || parsedUri.scheme == 'https') && parsedUri.host.isNotEmpty;
                               final attachmentMetaStyle = Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11, color: Colors.grey);
+                              final deletedTimeStyle = attachmentMetaStyle?.copyWith(fontSize: 10);
+                              final showInlineImage = _isImageAttachment(msg.attachmentName) && _isAttachmentExistsCached(msg.attachmentPath);
+                              final attachmentLabel = msg.attachmentSize != null
+                                  ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
+                                  : (msg.attachmentName ?? '');
+                              Future<void> openOther() => _openChatAttachment(context, msg, fileType: ls.FileType.other);
+                              Future<void> openImage() => _openChatAttachment(context, msg, fileType: ls.FileType.image);
 
                               BoxDecoration bubbleDecoration;
                               if (bubbleStyle == 'glass') {
@@ -1559,8 +1566,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                               textDirection: TextDirection.ltr,
                                                               child: Text(
                                                                 _formatTime(msg.timestampMs),
-                                                                style: Theme.of(context).textTheme.bodySmall
-                                                                    ?.copyWith(fontSize: 10, color: Colors.grey),
+                                                                style: deletedTimeStyle,
                                                               ),
                                                             ),
                                                           ],
@@ -1620,18 +1626,13 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                       child: WaveformAudioBubble(
                                                                         label: msg.attachmentName!,
                                                                         filePath: msg.attachmentPath,
-                                                                        onPlay: msg.attachmentPath == null
-                                                                            ? null
-                                                                            : () async =>
-                                                                                  _openChatAttachment(context, msg, fileType: ls.FileType.other),
+                                                                        onPlay: msg.attachmentPath == null ? null : openOther,
                                                                       ),
                                                                     )
-                                                                  : (_isImageAttachment(msg.attachmentName) &&
-                                                                        _isAttachmentExistsCached(msg.attachmentPath))
+                                                                  : showInlineImage
                                                                   ? InkWell(
                                                                       borderRadius: BorderRadius.circular(10),
-                                                                      onTap: () async =>
-                                                                          _openChatAttachment(context, msg, fileType: ls.FileType.image),
+                                                                      onTap: openImage,
                                                                       child: Padding(
                                                                         padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
                                                                         child: Column(
@@ -1674,9 +1675,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                             Directionality(
                                                                               textDirection: TextDirection.ltr,
                                                                               child: Text(
-                                                                                msg.attachmentSize != null
-                                                                                    ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
-                                                                                    : msg.attachmentName!,
+                                                                                attachmentLabel,
                                                                                 maxLines: 1,
                                                                                 overflow: TextOverflow.ellipsis,
                                                                                 style: attachmentMetaStyle,
@@ -1757,10 +1756,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                       ),
                                                                     )
                                                                   : InkWell(
-                                                                      onTap: msg.attachmentPath == null
-                                                                          ? null
-                                                                          : () async =>
-                                                                                _openChatAttachment(context, msg, fileType: ls.FileType.other),
+                                                                      onTap: msg.attachmentPath == null ? null : openOther,
                                                                       child: Padding(
                                                                         padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
                                                                         child: Row(
@@ -1772,9 +1768,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                               child: Directionality(
                                                                                 textDirection: TextDirection.ltr,
                                                                                 child: Text(
-                                                                                  msg.attachmentSize != null
-                                                                                      ? '${msg.attachmentName} (${msg.attachmentSize!.asReadableFileSize})'
-                                                                                      : msg.attachmentName!,
+                                                                                  attachmentLabel,
                                                                                   maxLines: 1,
                                                                                   overflow: TextOverflow.ellipsis,
                                                                                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
