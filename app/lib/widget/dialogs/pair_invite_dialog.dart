@@ -5,6 +5,7 @@ import 'package:localsend_app/model/persistence/favorite_device.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
+import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
@@ -135,11 +136,12 @@ class _PairInviteDialogState extends State<PairInviteDialog> with Refena, Single
     final alias = serverState?.alias ?? settings.alias;
     final port = serverState?.port ?? settings.port;
     final ip = localIps.isNotEmpty ? localIps.first : '127.0.0.1';
+    final fingerprint = ref.read(securityProvider.select((s) => s.certificateHash));
     final inviteUri = PairInviteDialog.buildInviteUri(
       alias: alias,
       ip: ip,
       port: port,
-      fingerprint: serverState?.fingerprint ?? '',
+      fingerprint: fingerprint,
     );
 
     return AlertDialog(
