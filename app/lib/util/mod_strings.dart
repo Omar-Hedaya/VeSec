@@ -813,4 +813,8 @@ class ModStrings {
   static String get dropFilesInChatHint => _isAr ? 'أفلت الملفات أو المجلدات لإرسالها في المحادثة' : 'Drop files or folders to send in this chat';
   static String get dropImageForAvatarHint => _isAr ? 'أفلت صورة هنا لتعيينها' : 'Drop an image here to set avatar';
   static String dropSentToChat(int count) => _isAr ? 'تمت إضافة $count عنصر إلى المحادثة' : 'Added $count item(s) to chat';
+  static String get modExtrasSectionTitle => _isAr ? 'أدوات وميزات VeSec المتقدمة' : 'VeSec Extras & Power Tools';
+  static String get modExtrasSectionSub => _isAr
+      ? 'مزامنة الحافظة، ساعات الهدوء، المجلد المشارك، ضغط الصور، التحديثات والمزيد'
+      : 'Clipboard sync, quiet hours, shared folder, compression, updates & more';
 }

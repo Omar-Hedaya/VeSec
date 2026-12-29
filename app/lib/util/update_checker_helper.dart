@@ -23,6 +23,7 @@ class UpdateCheckResult {
   final String? releaseName;
   final String releaseNotes;
   final int? statusCode;
+  final int? latestVersionCode;
 
   const UpdateCheckResult({
     this.status = UpdateCheckStatus.updateAvailable,
@@ -38,19 +39,24 @@ class UpdateCheckResult {
     this.releaseName,
     this.releaseNotes = '',
     this.statusCode,
+    this.latestVersionCode,
   });
 
-  /// Returns a clear user-facing identifier for the new release (e.g. `v1.20.0` or `rolling-main (abc1234)`).
+  /// Returns a clear user-facing identifier for the new release (e.g. `v1.19.3`),
+  /// stripping any `rolling-main` prefix when a semantic version is available.
   String get displayVersionLabel {
     final shortSha = (buildSha != null && buildSha!.length >= 7) ? buildSha!.substring(0, 7) : buildSha;
-    if (latestVersion.toLowerCase().startsWith('rolling')) {
-      return shortSha != null && shortSha.isNotEmpty ? '$latestVersion ($shortSha)' : latestVersion;
-    }
-    if (latestVersion.isNotEmpty) {
-      return 'v$latestVersion';
+    final cleanLatest = latestVersion.replaceFirst(RegExp(r'^rolling[-_]?main\s*', caseSensitive: false), '').trim();
+    if (cleanLatest.isNotEmpty && !cleanLatest.toLowerCase().startsWith('rolling')) {
+      return cleanLatest.startsWith('v') ? cleanLatest : 'v$cleanLatest';
     }
     if (releaseName != null && releaseName!.trim().isNotEmpty) {
-      return releaseName!.trim();
+      final semMatch = RegExp(r'v?(\d+\.\d+\.\d+)').firstMatch(releaseName!);
+      if (semMatch != null) {
+        return 'v${semMatch.group(1)}';
+      }
+      final stripped = releaseName!.replaceFirst(RegExp(r'rolling[-_]?main', caseSensitive: false), '').trim();
+      if (stripped.isNotEmpty) return stripped;
     }
     return shortSha != null && shortSha.isNotEmpty ? shortSha : 'latest';
   }
@@ -62,6 +68,7 @@ class UpdateCheckerHelper {
 
   static const compiledBuildSha = String.fromEnvironment('VESEC_BUILD_SHA');
   static const compiledBuildNumber = String.fromEnvironment('VESEC_BUILD_NUMBER');
+  static const compiledBuildVersion = String.fromEnvironment('VESEC_BUILD_VERSION');
   static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases/latest';
   static const _releasesListUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases?per_page=10';
   static const _releasesPageUrl = 'https://github.com/Omar-Hedaya/localsend/releases';
@@ -69,8 +76,9 @@ class UpdateCheckerHelper {
   static final _buildShaRegex = RegExp(r'build[\s_-]*sha\s*[:=]\s*([a-fA-F0-9]{7,40})', caseSensitive: false);
   static final _hexShaRegex = RegExp(r'^[a-fA-F0-9]{7,40}$');
 
-  /// Formats the installed app version alongside dynamic build number and short Build SHA (e.g. `1.19.2 (#12 • abc1234)`).
+  /// Formats the installed app version alongside dynamic build number and short Build SHA (e.g. `1.19.3 (#120 • abc1234)`).
   static String formatVersionDisplay(String version, String packageBuildNumber) {
+    final ver = compiledBuildVersion.isNotEmpty ? compiledBuildVersion : version.trim();
     final buildNum = compiledBuildNumber.isNotEmpty ? compiledBuildNumber : packageBuildNumber.trim();
     final rawSha = compiledBuildSha.trim();
     final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : rawSha;
@@ -78,7 +86,7 @@ class UpdateCheckerHelper {
       if (buildNum.isNotEmpty) '#$buildNum',
       if (shortSha.isNotEmpty) shortSha,
     ];
-    return parts.isEmpty ? version : '$version (${parts.join(' • ')})';
+    return parts.isEmpty ? ver : '$ver (${parts.join(' • ')})';
   }
 
   /// Returns a normalized `<os>-<arch>` tag for the current device (e.g., `android-arm64`, `windows-x64`).
@@ -116,9 +124,9 @@ class UpdateCheckerHelper {
     );
   }
 
-  static UpdateCheckResult _parseReleaseJson(Map<String, dynamic> json, String current) {
+  static Future<UpdateCheckResult> _parseReleaseJson(Map<String, dynamic> json, String current, String localBuildNumber) async {
     final rawTag = (json['tag_name'] as String? ?? '').trim();
-    final latest = rawTag.startsWith('v') ? rawTag.substring(1) : rawTag;
+    final rawReleaseName = (json['name'] as String?)?.trim();
     final releaseUrl = json['html_url'] as String? ?? _releasesPageUrl;
     final releaseNotes = json['body'] as String? ?? '';
 
@@ -127,6 +135,7 @@ class UpdateCheckerHelper {
     String? fallbackUrl;
     String? fallbackName;
     String? sha256SumsUrl;
+    String? manifestUrl;
     final sha256Assets = <String, String>{};
     final assets = json['assets'];
     if (assets is List) {
@@ -138,6 +147,10 @@ class UpdateCheckerHelper {
         final name = rawName.toLowerCase();
         final url = item['browser_download_url'] as String?;
         if (url == null) continue;
+        if (name == 'version.json' || name == 'release-manifest.json') {
+          manifestUrl = url;
+          continue;
+        }
         if (name == 'sha256sums.txt' || name == 'sha256sums') {
           sha256SumsUrl = url;
           continue;
@@ -163,6 +176,36 @@ class UpdateCheckerHelper {
     assetUrl ??= fallbackUrl;
     assetName ??= fallbackName;
 
+    // Prefer version.json / release-manifest.json for exact version & monotonic versionCode.
+    String? manifestVersion;
+    int? manifestVersionCode;
+    String? manifestCommit;
+    if (manifestUrl != null) {
+      final manifest = await _fetchManifestJson(manifestUrl);
+      if (manifest != null) {
+        final mv = (manifest['version'] as String?)?.trim();
+        if (mv != null && mv.isNotEmpty) manifestVersion = mv;
+        final vc = manifest['versionCode'];
+        if (vc is int) {
+          manifestVersionCode = vc;
+        } else if (vc is num) {
+          manifestVersionCode = vc.toInt();
+        } else if (vc is String) {
+          manifestVersionCode = int.tryParse(vc.trim());
+        }
+        final mc = (manifest['commit'] as String?)?.trim();
+        if (mc != null && mc.isNotEmpty) manifestCommit = mc.toLowerCase();
+      }
+    }
+
+    String latest = manifestVersion ?? (rawTag.startsWith('v') ? rawTag.substring(1) : rawTag);
+    if (latest.toLowerCase().startsWith('rolling') && rawReleaseName != null) {
+      final semMatch = RegExp(r'v?(\d+\.\d+\.\d+)').firstMatch(rawReleaseName);
+      if (semMatch != null) {
+        latest = semMatch.group(1)!;
+      }
+    }
+
     String? sha256AssetUrl = sha256SumsUrl;
     if (sha256AssetUrl == null && assetName != null) {
       final lowerAsset = assetName.toLowerCase();
@@ -187,20 +230,25 @@ class UpdateCheckerHelper {
       }
     }
 
-    String? remoteBuildSha;
-    final bodyShaMatch = _buildShaRegex.firstMatch(releaseNotes);
-    if (bodyShaMatch != null) {
-      remoteBuildSha = bodyShaMatch.group(1)!.toLowerCase();
-    } else {
-      final targetCommitish = (json['target_commitish'] as String? ?? '').trim();
-      if (_hexShaRegex.hasMatch(targetCommitish)) {
-        remoteBuildSha = targetCommitish.toLowerCase();
+    String? remoteBuildSha = manifestCommit;
+    if (remoteBuildSha == null) {
+      final bodyShaMatch = _buildShaRegex.firstMatch(releaseNotes);
+      if (bodyShaMatch != null) {
+        remoteBuildSha = bodyShaMatch.group(1)!.toLowerCase();
+      } else {
+        final targetCommitish = (json['target_commitish'] as String? ?? '').trim();
+        if (_hexShaRegex.hasMatch(targetCommitish)) {
+          remoteBuildSha = targetCommitish.toLowerCase();
+        }
       }
     }
 
-    final isRollingTag = rawTag.toLowerCase() == 'rolling-main' || latest.toLowerCase().startsWith('rolling');
+    final localVersionCode = int.tryParse(compiledBuildNumber.isNotEmpty ? compiledBuildNumber : localBuildNumber.trim());
+    final isRollingTag = rawTag.toLowerCase() == 'rolling-main' || rawTag.toLowerCase().startsWith('rolling');
     final bool hasUpdate;
-    if (isRollingTag) {
+    if (manifestVersionCode != null && localVersionCode != null && localVersionCode > 0) {
+      hasUpdate = manifestVersionCode > localVersionCode;
+    } else if (isRollingTag) {
       if (compiledBuildSha.isNotEmpty && remoteBuildSha != null) {
         hasUpdate = !_isSameBuildSha(compiledBuildSha, remoteBuildSha);
       } else {
@@ -221,10 +269,28 @@ class UpdateCheckerHelper {
       expectedSha256: expectedSha256,
       sha256AssetUrl: sha256AssetUrl,
       buildSha: remoteBuildSha,
-      releaseName: (json['name'] as String?)?.trim(),
+      releaseName: rawReleaseName,
       releaseNotes: releaseNotes.trim(),
       statusCode: 200,
+      latestVersionCode: manifestVersionCode,
     );
+  }
+
+  static Future<Map<String, dynamic>?> _fetchManifestJson(String url) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final request = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 8));
+      request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
+      final response = await request.close().timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) return null;
+      final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   static bool _isSameBuildSha(String a, String b) {
@@ -236,10 +302,12 @@ class UpdateCheckerHelper {
 
   static Future<UpdateCheckResult> checkLatest() async {
     String current = '';
+    String localBuildNumber = '';
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final info = await PackageInfo.fromPlatform();
-      current = info.version.trim();
+      current = compiledBuildVersion.isNotEmpty ? compiledBuildVersion : info.version.trim();
+      localBuildNumber = info.buildNumber.trim();
 
       final request = await client.getUrl(Uri.parse(_apiUrl)).timeout(const Duration(seconds: 10));
       request.headers.set(HttpHeaders.userAgentHeader, 'VeSec');
@@ -264,7 +332,7 @@ class UpdateCheckerHelper {
           UpdateCheckResult? fallbackRelease;
           for (final item in decodedList.whereType<Map<String, dynamic>>()) {
             if (item['draft'] == true) continue;
-            final parsed = _parseReleaseJson(item, current);
+            final parsed = await _parseReleaseJson(item, current, localBuildNumber);
             if (parsed.assetDownloadUrl != null) {
               return parsed;
             }
@@ -285,7 +353,7 @@ class UpdateCheckerHelper {
 
       final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
       final json = jsonDecode(body) as Map<String, dynamic>;
-      return _parseReleaseJson(json, current);
+      return await _parseReleaseJson(json, current, localBuildNumber);
     } on SocketException {
       return _errorResult(UpdateCheckStatus.networkError, current);
     } on TimeoutException {

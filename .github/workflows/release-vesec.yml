@@ -26,30 +26,102 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
+      computed_version: ${{ steps.resolve.outputs.computed_version }}
+      version_code: ${{ steps.resolve.outputs.version_code }}
+      short_sha: ${{ steps.resolve.outputs.short_sha }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve release tag
+      - name: Resolve release tag & compute monotonic version
         id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPO: ${{ github.repository }}
         run: |
+          BASE_VERSION=$(sed -n 's/^version: \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' app/pubspec.yaml | head -1)
+          if [ -z "$BASE_VERSION" ]; then
+            BASE_VERSION="1.0.0"
+          fi
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+
           if [ -n "${{ github.event.inputs.tag }}" ]; then
             TAG="${{ github.event.inputs.tag }}"
             PRERELEASE="false"
+            COMPUTED_VERSION="${TAG#v}"
+            VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
             PRERELEASE="false"
+            COMPUTED_VERSION="${TAG#v}"
+            VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           elif [[ "${GITHUB_REF}" == refs/heads/main ]]; then
             TAG="rolling-main"
             PRERELEASE="false"
+            COMPUTED_VERSION="$BASE_VERSION"
+            EXISTING_VERSION=""
+            EXISTING_CODE=0
+
+            MANIFEST_URL=$(curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPO}/releases/tags/rolling-main" 2>/dev/null \
+              | jq -r '.assets[]? | select(.name == "version.json" or .name == "release-manifest.json") | .browser_download_url' \
+              | head -1 || true)
+
+            if [ -n "$MANIFEST_URL" ]; then
+              MANIFEST_JSON=$(curl -fsSL "$MANIFEST_URL" 2>/dev/null || true)
+              if [ -n "$MANIFEST_JSON" ]; then
+                EXISTING_VERSION=$(echo "$MANIFEST_JSON" | jq -r '.version // empty' 2>/dev/null || true)
+                EXISTING_CODE=$(echo "$MANIFEST_JSON" | jq -r '.versionCode // 0' 2>/dev/null || echo 0)
+              fi
+            fi
+
+            # Bump patch segment when existing version.json is present; first run falls back to pubspec base version.
+            COMPUTED_VERSION=$(python3 - "$BASE_VERSION" "$EXISTING_VERSION" <<'PY'
+          import re, sys
+
+          def parse(v):
+              m = re.match(r'^(\d+)\.(\d+)\.(\d+)', (v or '').strip())
+              return tuple(int(x) for x in m.groups()) if m else None
+
+          base = parse(sys.argv[1]) or (1, 0, 0)
+          existing = parse(sys.argv[2])
+          if existing is None:
+              out = base
+          else:
+              bumped = (existing[0], existing[1], existing[2] + 1)
+              out = bumped if bumped > base else (base[0], base[1], base[2] + 1)
+          print(f"{out[0]}.{out[1]}.{out[2]}")
+          PY
+            )
+
+            RUN_CODE=$((100 + GITHUB_RUN_NUMBER))
+            if [[ "$EXISTING_CODE" =~ ^[0-9]+$ ]] && [ "$EXISTING_CODE" -ge "$RUN_CODE" ]; then
+              VERSION_CODE=$((EXISTING_CODE + 1))
+            else
+              VERSION_CODE="$RUN_CODE"
+            fi
           else
-            VERSION=$(sed -n 's/^version: \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' app/pubspec.yaml)
-            TAG="v${VERSION}"
+            COMPUTED_VERSION="$BASE_VERSION"
+            TAG="v${COMPUTED_VERSION}"
             PRERELEASE="false"
+            VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           fi
+
+          echo "=== VeSec Release Version ==="
+          echo "base_version:     ${BASE_VERSION}"
+          echo "computed_version: ${COMPUTED_VERSION}"
+          echo "version_code:     ${VERSION_CODE}"
+          echo "commit:           ${GITHUB_SHA} (${SHORT_SHA})"
+          echo "tag:              ${TAG}"
+          echo "============================="
+
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
-          echo "Resolved release tag: ${TAG} (prerelease=${PRERELEASE})"
+          echo "computed_version=${COMPUTED_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
   build-android-arm64:
     needs: prepare-tag
@@ -118,9 +190,15 @@ jobs:
       - name: Build Android APK (arm64-v8a)
         working-directory: app
         run: |
-          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
-          echo "Building Android release APK with monotonic build-number=${BUILD_NUMBER} (versionCode=$((BUILD_NUMBER * 10 + 3)))"
-          flutter build apk --release --target-platform android-arm64 --build-number="${BUILD_NUMBER}" --dart-define=VESEC_BUILD_SHA=${{ github.sha }} --dart-define=VESEC_BUILD_NUMBER="${BUILD_NUMBER}"
+          COMPUTED_VERSION="${{ needs.prepare-tag.outputs.computed_version }}"
+          VERSION_CODE="${{ needs.prepare-tag.outputs.version_code }}"
+          echo "Building Android APK v${COMPUTED_VERSION} (versionCode=${VERSION_CODE}, commit=${{ needs.prepare-tag.outputs.short_sha }})"
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name="${COMPUTED_VERSION}" \
+            --build-number="${VERSION_CODE}" \
+            --dart-define=VESEC_BUILD_SHA=${{ github.sha }} \
+            --dart-define=VESEC_BUILD_NUMBER="${VERSION_CODE}" \
+            --dart-define=VESEC_BUILD_VERSION="${COMPUTED_VERSION}"
 
       - name: Stage Android release asset
         run: |
@@ -179,9 +257,15 @@ jobs:
         working-directory: app
         shell: bash
         run: |
-          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
-          echo "Building Windows release with monotonic build-number=${BUILD_NUMBER}"
-          flutter build windows --release --build-number="${BUILD_NUMBER}" --dart-define=VESEC_BUILD_SHA=${{ github.sha }} --dart-define=VESEC_BUILD_NUMBER="${BUILD_NUMBER}"
+          COMPUTED_VERSION="${{ needs.prepare-tag.outputs.computed_version }}"
+          VERSION_CODE="${{ needs.prepare-tag.outputs.version_code }}"
+          echo "Building Windows x64 v${COMPUTED_VERSION} (versionCode=${VERSION_CODE}, commit=${{ needs.prepare-tag.outputs.short_sha }})"
+          flutter build windows --release \
+            --build-name="${COMPUTED_VERSION}" \
+            --build-number="${VERSION_CODE}" \
+            --dart-define=VESEC_BUILD_SHA=${{ github.sha }} \
+            --dart-define=VESEC_BUILD_NUMBER="${VERSION_CODE}" \
+            --dart-define=VESEC_BUILD_VERSION="${COMPUTED_VERSION}"
 
       - name: Stage Windows release archive
         shell: pwsh
@@ -220,19 +304,50 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
+      - name: Generate SHA256SUMS.txt and version.json
         working-directory: release-assets
         run: |
           ls -la
           sha256sum *.apk *.zip > SHA256SUMS.txt
+          TAG="${{ needs.prepare-tag.outputs.tag }}"
+          COMPUTED_VERSION="${{ needs.prepare-tag.outputs.computed_version }}"
+          VERSION_CODE="${{ needs.prepare-tag.outputs.version_code }}"
+          SHORT_SHA="${{ needs.prepare-tag.outputs.short_sha }}"
+          APK_NAME=$(ls -1 *.apk | head -1)
+          ZIP_NAME=$(ls -1 *.zip | head -1)
+          jq -n \
+            --arg version "$COMPUTED_VERSION" \
+            --argjson versionCode "$VERSION_CODE" \
+            --arg commit "$GITHUB_SHA" \
+            --arg shortCommit "$SHORT_SHA" \
+            --arg channel "$TAG" \
+            --arg tag "$TAG" \
+            --arg apk "$APK_NAME" \
+            --arg zip "$ZIP_NAME" \
+            '{
+              version: $version,
+              versionCode: $versionCode,
+              commit: $commit,
+              shortCommit: $shortCommit,
+              channel: $channel,
+              tag: $tag,
+              assets: {
+                androidArm64: $apk,
+                windowsX64: $zip,
+                checksums: "SHA256SUMS.txt"
+              }
+            }' > version.json
           echo "=== SHA256SUMS.txt ==="
           cat SHA256SUMS.txt
+          echo "=== version.json ==="
+          cat version.json
 
       - name: Generate release notes
         run: |
-          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          COMPUTED_VERSION="${{ needs.prepare-tag.outputs.computed_version }}"
+          VERSION_CODE="${{ needs.prepare-tag.outputs.version_code }}"
           {
-            echo "Build: #${BUILD_NUMBER}"
+            echo "Version: v${COMPUTED_VERSION} (versionCode: ${VERSION_CODE})"
             echo "Build SHA: ${GITHUB_SHA}"
             echo ""
             echo "### What's changed"
@@ -248,7 +363,7 @@ jobs:
         with:
           tag_name: ${{ needs.prepare-tag.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: VeSec ${{ needs.prepare-tag.outputs.tag }}
+          name: VeSec v${{ needs.prepare-tag.outputs.computed_version }} (${{ needs.prepare-tag.outputs.short_sha }})
           body_path: release-notes.md
           prerelease: ${{ needs.prepare-tag.outputs.prerelease == 'true' }}
           make_latest: ${{ needs.prepare-tag.outputs.prerelease != 'true' && 'true' || 'false' }}
@@ -257,3 +372,4 @@ jobs:
             release-assets/*.apk
             release-assets/*.zip
             release-assets/SHA256SUMS.txt
+            release-assets/version.json

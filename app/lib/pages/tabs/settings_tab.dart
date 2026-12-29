@@ -65,7 +65,7 @@ class SettingsTab extends StatelessWidget {
             _SettingsSection(
               title: t.settingsTab.general.title,
               sectionKey: 'general',
-              defaultExpanded: true,
+              defaultExpanded: false,
               children: [
                 Consumer(
                   builder: (context, ref) {
@@ -320,7 +320,7 @@ class SettingsTab extends StatelessWidget {
             _SettingsSection(
               title: t.settingsTab.receive.title,
               sectionKey: 'receive',
-              defaultExpanded: true,
+              defaultExpanded: false,
               children: [
                 _BooleanEntry(
                   label: t.settingsTab.receive.quickSave,
