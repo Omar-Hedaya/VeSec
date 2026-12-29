@@ -855,15 +855,19 @@ class ModStrings {
 
   // VeSec AI Assistant
   static String get aiAssistantTitle => _isAr ? 'مساعد VeSec الذكي' : 'VeSec AI Assistant';
-  static String get aiAssistantSub =>
-      _isAr ? 'BYOK (Gemini / OpenRouter / Groq / نماذج محلية Ollama)' : 'BYOK (Gemini / OpenRouter / Groq / Local Ollama)';
+  static String get aiAssistantSub => _isAr ? 'BYOK: Gemini • OpenRouter • Groq • نماذج محلية' : 'BYOK: Gemini • OpenRouter • Groq • Local models';
   static String get aiProviderLabel => _isAr ? 'مزود الذكاء الاصطناعي' : 'AI provider';
-  static String get aiApiKeyLabel => _isAr ? 'مفتاح API (محلي فقط ولا يُصدَّر بالنسخ الاحتياطي)' : 'API key (local only, excluded from backups)';
+  static String get aiApiKeyLabel => _isAr ? 'مفتاح API (محلي فقط ولا يُصدّر بالنسخ الاحتياطي)' : 'API key (local only, excluded from backups)';
   static String get aiModelLabel => _isAr ? 'معرّف النموذج (Model ID)' : 'Model ID';
-  static String get aiBaseUrlLabel => _isAr ? 'عنوان الخادم (Base URL)' : 'Base URL';
+  static String get aiBaseUrlLabel => _isAr ? 'عنوان الخادم المحلي (Base URL)' : 'Base URL';
   static String get aiTranslateLangLabel => _isAr ? 'لغة الترجمة الافتراضية' : 'Default translation language';
   static String get aiOpenAssistant => _isAr ? 'فتح المساعد الذكي' : 'Open AI Assistant';
   static String get aiTestConnection => _isAr ? 'اختبار الاتصال' : 'Test connection';
+  static String aiConnectionOk(String model) => _isAr ? 'تم الاتصال بنجاح • $model' : 'Connected • $model';
+  static String get aiErrInvalidKey => _isAr ? 'مفتاح API غير صالح أو مرفوض' : 'Invalid or unauthorized API key';
+  static String get aiErrMissingKey => _isAr ? 'يرجى إدخال مفتاح API أولاً' : 'Please enter an API key first';
+  static String get aiErrUnreachable => _isAr ? 'تعذر الوصول إلى الخادم — تحقق من الرابط أو الاتصال' : 'Endpoint unreachable — check URL or network';
+  static String get aiErrTimeout => _isAr ? 'انتهت مهلة الاتصال بالخادم' : 'Connection timed out';
   static String get aiAskHint => _isAr ? 'اسأل عن VeSec أو اطلب تعديل إعداد...' : 'Ask about VeSec or request an action...';
   static String get aiConfirmAction => _isAr ? 'تأكيد تنفيذ الإجراء؟' : 'Confirm action?';
   static String get aiActionConfirmed => _isAr ? 'تم تنفيذ الإجراء' : 'Action executed';

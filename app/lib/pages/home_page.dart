@@ -40,8 +40,7 @@ enum HomeTab {
   receive(Icons.wifi),
   send(Icons.send),
   chat(Icons.chat_bubble_outline),
-  settings(Icons.settings)
-  ;
+  settings(Icons.settings);
 
   const HomeTab(this.icon);
 
@@ -307,8 +306,10 @@ class _HomePageState extends State<HomePage> with Refena {
                 });
               },
               onDragDone: (event) async {
-                if (vm.currentTab == HomeTab.chat) {
+                if (mounted) {
                   setState(() => _dragAndDropIndicator = false);
+                }
+                if (vm.currentTab == HomeTab.chat) {
                   return;
                 }
                 // the drop may contain a mix of files and directories
@@ -420,19 +421,31 @@ class _HomePageState extends State<HomePage> with Refena {
                                       );
                                     },
                                   ),
-                                  if (_dragAndDropIndicator)
-                                    Container(
-                                      width: double.infinity,
-                                      decoration: BoxDecoration(
-                                        color: Theme.of(context).scaffoldBackgroundColor,
-                                      ),
-                                      child: Column(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          const Icon(Icons.file_download, size: 128),
-                                          const SizedBox(height: 30),
-                                          Text(t.sendTab.placeItems, style: Theme.of(context).textTheme.titleLarge),
-                                        ],
+                                  if (_dragAndDropIndicator && vm.currentTab != HomeTab.chat)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: Container(
+                                          margin: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.92),
+                                            borderRadius: BorderRadius.circular(18),
+                                            border: Border.all(color: Theme.of(context).colorScheme.primary, width: 2),
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              Icon(Icons.file_download, size: 96, color: Theme.of(context).colorScheme.primary),
+                                              const SizedBox(height: 20),
+                                              Text(
+                                                t.sendTab.placeItems,
+                                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                                  color: Theme.of(context).colorScheme.primary,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
                                 ],

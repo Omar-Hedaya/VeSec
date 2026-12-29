@@ -20,6 +20,8 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
   late final TextEditingController _urlController;
   bool _obscureKey = true;
   bool _testing = false;
+  bool? _lastTestOk;
+  String? _lastTestMessage;
 
   static const _translateLangs = <(String, String)>[
     ('ar', 'العربية'),
@@ -53,26 +55,100 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
     _keyController.text = p.getAiApiKey(kind.id);
     _modelController.text = p.getAiModel(kind.id);
     _urlController.text = p.getAiBaseUrl(kind.id);
+    _lastTestOk = null;
+    _lastTestMessage = null;
+  }
+
+  String _friendlyError(Object e) {
+    final raw = e.toString();
+    final lower = raw.toLowerCase();
+    if (lower.contains('missing api key')) return ModStrings.aiErrMissingKey;
+    if (lower.contains('http 401') || lower.contains('http 403') || lower.contains('api_key_invalid') || lower.contains('invalid api key')) {
+      return '${ModStrings.aiErrInvalidKey}\n$raw';
+    }
+    if (lower.contains('timeoutexception') || lower.contains('timed out')) return ModStrings.aiErrTimeout;
+    if (lower.contains('socketexception') || lower.contains('connection refused') || lower.contains('failed host lookup')) {
+      return '${ModStrings.aiErrUnreachable}\n$raw';
+    }
+    return raw;
   }
 
   Future<void> _testConnection() async {
-    setState(() => _testing = true);
+    final p = ref.read(persistenceProvider);
+    final kind = AiProviderKind.fromId(p.getAiProvider());
+    final activeModel = AiAssistantService.resolveModel(p, kind);
+    setState(() {
+      _testing = true;
+      _lastTestOk = null;
+      _lastTestMessage = null;
+    });
     try {
-      final reply = await AiAssistantService.sendPrompt(
-        ref.read(persistenceProvider),
+      await AiAssistantService.sendPrompt(
+        p,
         userPrompt: 'Reply with: OK',
         includeSchema: false,
       );
+      final msg = ModStrings.aiConnectionOk(activeModel);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('OK: ${reply.text.characters.take(60)}')));
+        setState(() {
+          _lastTestOk = true;
+          _lastTestMessage = msg;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (e) {
+      final msg = _friendlyError(e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        setState(() {
+          _lastTestOk = false;
+          _lastTestMessage = msg;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       }
     } finally {
       if (mounted) setState(() => _testing = false);
     }
+  }
+
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
+    String? hintText,
+    Widget? suffixIcon,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(12);
+    return InputDecoration(
+      hintText: hintText,
+      filled: true,
+      fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.45)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.45)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: colors.primary, width: 1.4),
+      ),
+      suffixIcon: suffixIcon,
+    );
+  }
+
+  Widget _fieldLabel(BuildContext context, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
   }
 
   @override
@@ -112,7 +188,7 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
                         Text(
                           ModStrings.aiAssistantSub,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
@@ -133,13 +209,15 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
             alignment: Alignment.topCenter,
             child: expanded
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(15, 0, 15, 14),
+                    padding: const EdgeInsets.fromLTRB(15, 2, 15, 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        _fieldLabel(context, ModStrings.aiProviderLabel),
                         DropdownButtonFormField<String>(
                           initialValue: kind.id,
-                          decoration: InputDecoration(labelText: ModStrings.aiProviderLabel, isDense: true),
+                          isExpanded: true,
+                          decoration: _fieldDecoration(context),
                           items: AiProviderKind.values
                               .map(
                                 (k) => DropdownMenuItem(
@@ -156,52 +234,74 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
                             if (mounted) setState(() {});
                           },
                         ),
-                        const SizedBox(height: 10),
                         if (kind != AiProviderKind.local) ...[
-                          TextField(
-                            controller: _keyController,
-                            obscureText: _obscureKey,
+                          const SizedBox(height: 12),
+                          _fieldLabel(context, ModStrings.aiApiKeyLabel),
+                          Directionality(
                             textDirection: TextDirection.ltr,
-                            onChanged: (v) async => p.setAiApiKey(kind.id, v),
-                            decoration: InputDecoration(
-                              labelText: ModStrings.aiApiKeyLabel,
-                              isDense: true,
-                              suffixIcon: IconButton(
-                                icon: Icon(_obscureKey ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18),
-                                onPressed: () => setState(() => _obscureKey = !_obscureKey),
+                            child: TextField(
+                              controller: _keyController,
+                              obscureText: _obscureKey,
+                              textDirection: TextDirection.ltr,
+                              onChanged: (v) async => p.setAiApiKey(kind.id, v),
+                              decoration: _fieldDecoration(
+                                context,
+                                hintText: kind == AiProviderKind.gemini ? 'AIza...' : 'sk-...',
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscureKey ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                                    size: 18,
+                                  ),
+                                  onPressed: () => setState(() => _obscureKey = !_obscureKey),
+                                ),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 10),
                         ],
-                        TextField(
-                          controller: _modelController,
-                          textDirection: TextDirection.ltr,
-                          onChanged: (v) async => p.setAiModel(kind.id, v),
-                          decoration: InputDecoration(
-                            labelText: ModStrings.aiModelLabel,
-                            hintText: kind.defaultModel,
-                            isDense: true,
-                          ),
-                        ),
                         if (kind == AiProviderKind.custom || kind == AiProviderKind.local) ...[
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _urlController,
+                          const SizedBox(height: 12),
+                          _fieldLabel(context, ModStrings.aiBaseUrlLabel),
+                          Directionality(
                             textDirection: TextDirection.ltr,
-                            onChanged: (v) async => p.setAiBaseUrl(kind.id, v),
-                            decoration: InputDecoration(
-                              labelText: ModStrings.aiBaseUrlLabel,
-                              hintText: kind.defaultBaseUrl,
-                              isDense: true,
+                            child: TextField(
+                              controller: _urlController,
+                              textDirection: TextDirection.ltr,
+                              onChanged: (v) async => p.setAiBaseUrl(kind.id, v),
+                              decoration: _fieldDecoration(
+                                context,
+                                hintText: kind == AiProviderKind.local ? 'http://127.0.0.1:11434/v1' : kind.defaultBaseUrl,
+                              ),
                             ),
                           ),
                         ],
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
+                        _fieldLabel(context, ModStrings.aiModelLabel),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: _modelController,
+                            textDirection: TextDirection.ltr,
+                            onChanged: (v) async => p.setAiModel(kind.id, v),
+                            decoration: _fieldDecoration(
+                              context,
+                              hintText: kind.defaultModel,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _fieldLabel(context, ModStrings.aiTranslateLangLabel),
                         DropdownButtonFormField<String>(
                           initialValue: _translateLangs.any((e) => e.$1 == targetLang) ? targetLang : 'ar',
-                          decoration: InputDecoration(labelText: ModStrings.aiTranslateLangLabel, isDense: true),
-                          items: _translateLangs.map((e) => DropdownMenuItem(value: e.$1, child: Text(e.$2))).toList(),
+                          isExpanded: true,
+                          decoration: _fieldDecoration(context),
+                          items: _translateLangs
+                              .map(
+                                (e) => DropdownMenuItem(
+                                  value: e.$1,
+                                  child: Text(e.$2, overflow: TextOverflow.ellipsis),
+                                ),
+                              )
+                              .toList(),
                           onChanged: (val) async {
                             if (val == null) return;
                             await p.setTranslateTargetLang(val);
@@ -209,31 +309,72 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
                           },
                         ),
                         if (kind == AiProviderKind.local) ...[
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           Text(
                             ModStrings.aiLocalModelWarning,
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.amber, fontSize: 11),
                           ),
                         ],
                         const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                        Row(
                           children: [
-                            FilledButton.icon(
-                              onPressed: () async => AiAssistantDialog.open(context),
-                              icon: const Icon(Icons.auto_awesome, size: 16),
-                              label: Text(ModStrings.aiOpenAssistant),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () async => AiAssistantDialog.open(context),
+                                icon: const Icon(Icons.auto_awesome, size: 16),
+                                label: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(ModStrings.aiOpenAssistant, maxLines: 1),
+                                ),
+                              ),
                             ),
-                            OutlinedButton.icon(
-                              onPressed: _testing ? null : _testConnection,
-                              icon: _testing
-                                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                                  : const Icon(Icons.wifi_tethering, size: 16),
-                              label: Text(ModStrings.aiTestConnection),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _testing ? null : _testConnection,
+                                icon: _testing
+                                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : const Icon(Icons.wifi_tethering, size: 16),
+                                label: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(ModStrings.aiTestConnection, maxLines: 1),
+                                ),
+                              ),
                             ),
                           ],
                         ),
+                        if (_lastTestMessage != null && _lastTestOk != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: (_lastTestOk! ? Colors.green : Colors.redAccent).withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: (_lastTestOk! ? Colors.green : Colors.redAccent).withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  _lastTestOk! ? Icons.check_circle_outline : Icons.error_outline,
+                                  size: 18,
+                                  color: _lastTestOk! ? Colors.greenAccent : Colors.redAccent,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _lastTestMessage!,
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: _lastTestOk! ? Colors.greenAccent : Colors.redAccent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   )
