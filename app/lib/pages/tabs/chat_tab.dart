@@ -1626,17 +1626,9 @@ class _ChatTabState extends State<ChatTab> with Refena {
                   valueListenable: vesecChatAppearanceVersion,
                   builder: (context, _, _) {
                     final persistence = ref.read(persistenceProvider);
-                    final bgStyle = persistence.getChatBackgroundStyle();
                     final bubbleStyle = persistence.getChatBubbleStyle();
-                    final useGradientSent = persistence.isChatGradientSent();
                     final isCompact = persistence.getChatDensity() == 'compact';
-                    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-                    final bubbleRadius = switch (bubbleStyle) {
-                      'sharp' => BorderRadius.circular(4),
-                      'glass' => BorderRadius.circular(14),
-                      _ => BorderRadius.circular(18),
-                    };
                     final bubbleMarginV = isCompact ? 2.0 : 5.0;
                     final bubblePadH = isCompact ? 9.0 : 13.0;
                     final bubblePadV = isCompact ? 5.0 : 9.0;
@@ -1667,37 +1659,8 @@ class _ChatTabState extends State<ChatTab> with Refena {
                               Future<void> openOther() => _openChatAttachment(context, msg, fileType: ls.FileType.other);
                               Future<void> openImage() => _openChatAttachment(context, msg, fileType: ls.FileType.image);
 
-                              BoxDecoration bubbleDecoration;
-                              if (bubbleStyle == 'glass') {
-                                bubbleDecoration = BoxDecoration(
-                                  color: msg.isMe
-                                      ? colors.primary.withValues(alpha: isDark ? 0.22 : 0.16)
-                                      : (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05)),
-                                  borderRadius: bubbleRadius,
-                                  border: Border.all(
-                                    color: msg.isMe
-                                        ? colors.primary.withValues(alpha: 0.45)
-                                        : (isDark ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.10)),
-                                  ),
-                                );
-                              } else if (msg.isMe && useGradientSent) {
-                                bubbleDecoration = BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: isDark
-                                        ? [colors.primary.withValues(alpha: 0.85), const Color(0xFF00B8D4).withValues(alpha: 0.70)]
-                                        : [colors.primaryContainer, colors.secondaryContainer],
-                                  ),
-                                  borderRadius: bubbleRadius,
-                                );
-                              } else {
-                                bubbleDecoration = BoxDecoration(
-                                  color: msg.isMe ? colors.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHigh,
-                                  borderRadius: bubbleRadius,
-                                  border: isDark ? Border.all(color: Colors.white.withValues(alpha: 0.08)) : null,
-                                );
-                              }
+                              final bubbleRadius = chatBubbleBorderRadius(bubbleStyle, isMe: msg.isMe);
+                              final bubbleDecoration = chatBubbleDecoration(context, persistence, isMe: msg.isMe);
 
                               return Dismissible(
                                 key: ValueKey('swipe-msg-${msg.id}'),
@@ -2129,28 +2092,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                             },
                           );
 
-                    Widget bgWidget;
-                    if (bgStyle == 'dotted' || bgStyle == 'lines' || bgStyle == 'doodle') {
-                      bgWidget = CustomPaint(
-                        painter: ChatWallpaperPainter(style: bgStyle, isDark: isDark),
-                        child: listWidget,
-                      );
-                    } else if (bgStyle == 'gradient') {
-                      bgWidget = DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: isDark
-                                ? const [Color(0xFF000000), Color(0xFF041C24), Color(0xFF000000)]
-                                : [colors.surface, colors.primaryContainer.withValues(alpha: 0.25), colors.surface],
-                          ),
-                        ),
-                        child: listWidget,
-                      );
-                    } else {
-                      bgWidget = listWidget;
-                    }
+                    final bgWidget = buildChatBackgroundLayer(context, persistence, child: listWidget);
 
                     return Stack(
                       children: [

@@ -1265,6 +1265,132 @@ class PersistenceService {
     vesecChatAppearanceVersion.value++;
   }
 
+  // Custom chat bubble colors (null = theme default)
+  int? getChatSentBubbleColor() => _prefs.getInt('ls_chat_sent_color_v1');
+
+  Future<void> setChatSentBubbleColor(int? argb) async {
+    if (argb == null) {
+      await _prefs.remove('ls_chat_sent_color_v1');
+    } else {
+      await _prefs.setInt('ls_chat_sent_color_v1', argb);
+    }
+    vesecChatAppearanceVersion.value++;
+  }
+
+  int? getChatSentBubbleColor2() => _prefs.getInt('ls_chat_sent_color2_v1');
+
+  Future<void> setChatSentBubbleColor2(int? argb) async {
+    if (argb == null) {
+      await _prefs.remove('ls_chat_sent_color2_v1');
+    } else {
+      await _prefs.setInt('ls_chat_sent_color2_v1', argb);
+    }
+    vesecChatAppearanceVersion.value++;
+  }
+
+  int? getChatRecvBubbleColor() => _prefs.getInt('ls_chat_recv_color_v1');
+
+  Future<void> setChatRecvBubbleColor(int? argb) async {
+    if (argb == null) {
+      await _prefs.remove('ls_chat_recv_color_v1');
+    } else {
+      await _prefs.setInt('ls_chat_recv_color_v1', argb);
+    }
+    vesecChatAppearanceVersion.value++;
+  }
+
+  int? getChatBubbleTextAccent() => _prefs.getInt('ls_chat_text_accent_v1');
+
+  Future<void> setChatBubbleTextAccent(int? argb) async {
+    if (argb == null) {
+      await _prefs.remove('ls_chat_text_accent_v1');
+    } else {
+      await _prefs.setInt('ls_chat_text_accent_v1', argb);
+    }
+    vesecChatAppearanceVersion.value++;
+  }
+
+  Future<void> resetChatAppearanceColors() async {
+    await _prefs.remove('ls_chat_sent_color_v1');
+    await _prefs.remove('ls_chat_sent_color2_v1');
+    await _prefs.remove('ls_chat_recv_color_v1');
+    await _prefs.remove('ls_chat_text_accent_v1');
+    vesecChatAppearanceVersion.value++;
+  }
+
+  // Independent chat background mode settings
+  int? getChatBgSolidColor() => _prefs.getInt('ls_chat_bg_solid_color_v1');
+
+  Future<void> setChatBgSolidColor(int? argb) async {
+    if (argb == null) {
+      await _prefs.remove('ls_chat_bg_solid_color_v1');
+    } else {
+      await _prefs.setInt('ls_chat_bg_solid_color_v1', argb);
+    }
+    vesecChatAppearanceVersion.value++;
+  }
+
+  int? getChatBgGradStart() => _prefs.getInt('ls_chat_bg_grad_start_v1');
+
+  Future<void> setChatBgGradStart(int? argb) async {
+    if (argb == null) {
+      await _prefs.remove('ls_chat_bg_grad_start_v1');
+    } else {
+      await _prefs.setInt('ls_chat_bg_grad_start_v1', argb);
+    }
+    vesecChatAppearanceVersion.value++;
+  }
+
+  int? getChatBgGradEnd() => _prefs.getInt('ls_chat_bg_grad_end_v1');
+
+  Future<void> setChatBgGradEnd(int? argb) async {
+    if (argb == null) {
+      await _prefs.remove('ls_chat_bg_grad_end_v1');
+    } else {
+      await _prefs.setInt('ls_chat_bg_grad_end_v1', argb);
+    }
+    vesecChatAppearanceVersion.value++;
+  }
+
+  String getChatBgGradAngle() => _prefs.getString('ls_chat_bg_grad_angle_v1') ?? 'vertical';
+
+  Future<void> setChatBgGradAngle(String angle) async {
+    await _prefs.setString('ls_chat_bg_grad_angle_v1', angle);
+    vesecChatAppearanceVersion.value++;
+  }
+
+  double getChatDoodleOpacity() => (_prefs.getDouble('ls_chat_doodle_opacity_v1') ?? 0.08).clamp(0.02, 0.30);
+
+  Future<void> setChatDoodleOpacity(double opacity) async {
+    await _prefs.setDouble('ls_chat_doodle_opacity_v1', opacity.clamp(0.02, 0.30));
+    vesecChatAppearanceVersion.value++;
+  }
+
+  String? getChatWallpaperPath() => _prefs.getString('ls_chat_wallpaper_path_v1');
+
+  Future<void> setChatWallpaperPath(String? path) async {
+    if (path == null || path.isEmpty) {
+      await _prefs.remove('ls_chat_wallpaper_path_v1');
+    } else {
+      await _prefs.setString('ls_chat_wallpaper_path_v1', path);
+    }
+    vesecChatAppearanceVersion.value++;
+  }
+
+  double getChatWallpaperDim() => (_prefs.getDouble('ls_chat_wallpaper_dim_v1') ?? 0.45).clamp(0.0, 0.85);
+
+  Future<void> setChatWallpaperDim(double dim) async {
+    await _prefs.setDouble('ls_chat_wallpaper_dim_v1', dim.clamp(0.0, 0.85));
+    vesecChatAppearanceVersion.value++;
+  }
+
+  double getChatWallpaperBlur() => (_prefs.getDouble('ls_chat_wallpaper_blur_v1') ?? 0.0).clamp(0.0, 20.0);
+
+  Future<void> setChatWallpaperBlur(double blur) async {
+    await _prefs.setDouble('ls_chat_wallpaper_blur_v1', blur.clamp(0.0, 20.0));
+    vesecChatAppearanceVersion.value++;
+  }
+
   String? getChatRoomsJson() => _prefs.getString(_chatRoomsJsonKey);
 
   Future<void> setChatRoomsJson(String value) async => _prefs.setString(_chatRoomsJsonKey, value);
