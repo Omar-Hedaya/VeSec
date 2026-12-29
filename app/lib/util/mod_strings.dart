@@ -899,6 +899,13 @@ class ModStrings {
   static String get aiAskHint => _isAr ? 'اسأل عن VeSec أو اطلب تعديل إعداد...' : 'Ask about VeSec or request an action...';
   static String get aiConfirmAction => _isAr ? 'تأكيد تنفيذ الإجراء؟' : 'Confirm action?';
   static String get aiActionConfirmed => _isAr ? 'تم تنفيذ الإجراء' : 'Action executed';
+  static String aiActionSentTo(String peer) => _isAr ? '✅ تم إرسال الرسالة إلى $peer' : '✅ Message sent to $peer';
+  static String aiActionSettingUpdated(String key) => _isAr ? '✅ تم تحديث الإعداد: $key' : '✅ Setting updated: $key';
+  static String get aiActionCancelled => _isAr ? 'تم إلغاء الإجراء' : 'Action cancelled';
+  static String get aiActionSendCancelled => _isAr ? 'تم إلغاء الإرسال' : 'Sending cancelled';
+  static String aiActionFailed(String err) => _isAr ? 'تعذر تنفيذ الإجراء: $err' : 'Action failed: $err';
+  static String get aiEmptyReplyFallback =>
+      _isAr ? 'لم يصل رد نصي من النموذج، حاول إعادة المحاولة.' : 'No text response was received from the model. Try again.';
   static String get aiLocalModelWarning => _isAr
       ? 'النماذج المحلية الضخمة (.gguf) قد تستهلك ذاكرة ومساحة عالية على أندرويد. يُنصح بربط Ollama عبر LAN أو مزود BYOK.'
       : 'Large on-device .gguf models consume significant RAM/storage on Android. Prefer LAN Ollama or a cloud BYOK provider.';

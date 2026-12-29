@@ -74,15 +74,22 @@ class _AiChatMsg {
     this.isError = false,
   });
 
-  _AiChatMsg resolve() => _AiChatMsg(
-    isUser: isUser,
-    text: text,
-    attachmentName: attachmentName,
-    attachmentExcerpt: attachmentExcerpt,
-    proposal: proposal,
-    proposalResolved: true,
-    isError: isError,
-  );
+  _AiChatMsg resolve({String? outcomeText, bool? isError}) {
+    final trimmedExisting = text.trim();
+    final trimmedOutcome = outcomeText?.trim() ?? '';
+    final nextText = trimmedOutcome.isEmpty
+        ? text
+        : ((trimmedExisting.isEmpty || this.isError) ? trimmedOutcome : '$trimmedExisting\n\n$trimmedOutcome');
+    return _AiChatMsg(
+      isUser: isUser,
+      text: nextText,
+      attachmentName: attachmentName,
+      attachmentExcerpt: attachmentExcerpt,
+      proposal: proposal,
+      proposalResolved: true,
+      isError: isError ?? this.isError,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'isUser': isUser,
@@ -406,10 +413,18 @@ class _AiTabState extends State<AiTab> with Refena {
         },
       );
       if (!mounted || token != _requestToken) return;
-      final finalText = reply.text.isEmpty && handle.isCancelled ? ModStrings.aiStoppedResponse : reply.text;
+      final isEmptyNoTool = reply.text.trim().isEmpty && reply.toolProposal == null && !handle.isCancelled;
+      final finalText = handle.isCancelled && reply.text.trim().isEmpty
+          ? ModStrings.aiStoppedResponse
+          : (isEmptyNoTool ? ModStrings.aiEmptyReplyFallback : reply.text);
       _replaceLastAssistantMsg(
         convId,
-        _AiChatMsg(isUser: false, text: finalText, proposal: reply.toolProposal),
+        _AiChatMsg(
+          isUser: false,
+          text: finalText,
+          proposal: reply.toolProposal,
+          isError: isEmptyNoTool,
+        ),
         persist: true,
       );
     } catch (e) {
@@ -612,12 +627,12 @@ class _AiTabState extends State<AiTab> with Refena {
     _scrollToBottom();
   }
 
-  void _resolveProposal(int msgIndex, {bool markResolved = true}) {
+  void _resolveProposal(int msgIndex, {bool markResolved = true, String? outcomeText, bool? isError}) {
     final conv = _activeConversation;
     if (conv == null || msgIndex < 0 || msgIndex >= conv.messages.length) return;
     final msgs = List<_AiChatMsg>.from(conv.messages);
     if (markResolved) {
-      msgs[msgIndex] = msgs[msgIndex].resolve();
+      msgs[msgIndex] = msgs[msgIndex].resolve(outcomeText: outcomeText, isError: isError);
     }
     final updated = conv.copyWith(messages: msgs);
     setState(() {
@@ -629,6 +644,7 @@ class _AiTabState extends State<AiTab> with Refena {
   Future<void> _executeProposal(int msgIndex, AiToolProposal proposal) async {
     final settingsNotifier = ref.notifier(settingsProvider);
     final convId = _activeId;
+    var outcome = '✅ ${ModStrings.aiActionConfirmed}';
     try {
       switch (proposal.name) {
         case 'change_setting':
@@ -658,14 +674,17 @@ class _AiTabState extends State<AiTab> with Refena {
           } else if (key == 'enableHaptics' && val is bool) {
             await settingsNotifier.setEnableHaptics(val);
           }
+          outcome = ModStrings.aiActionSettingUpdated(key.isNotEmpty ? key : proposal.summary);
         case 'send_message':
           final peerAlias = proposal.args['peer']?.toString().trim() ?? '';
           final text = proposal.args['text']?.toString().trim() ?? '';
-          if (peerAlias.isNotEmpty && text.isNotEmpty) {
-            final chatNotifier = ref.notifier(chatProvider);
-            final peerKey = chatNotifier.resolvePeerKey(peerAlias: peerAlias);
-            await chatNotifier.queueMessage(peerId: peerKey, peerAlias: peerAlias, text: text);
+          if (peerAlias.isEmpty || text.isEmpty) {
+            throw StateError(ModStrings.aiActionFailed(proposal.summary));
           }
+          final chatNotifier = ref.notifier(chatProvider);
+          final peerKey = chatNotifier.resolvePeerKey(peerAlias: peerAlias);
+          await chatNotifier.queueMessage(peerId: peerKey, peerAlias: peerAlias, text: text);
+          outcome = ModStrings.aiActionSentTo(peerAlias);
         case 'translate_message':
           final text = proposal.args['text']?.toString() ?? '';
           final lang = proposal.args['targetLang']?.toString() ?? ref.read(persistenceProvider).getTranslateTargetLang();
@@ -683,12 +702,14 @@ class _AiTabState extends State<AiTab> with Refena {
           break;
       }
       if (mounted) {
-        _resolveProposal(msgIndex);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.aiActionConfirmed)));
+        _resolveProposal(msgIndex, outcomeText: outcome, isError: false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(outcome)));
       }
     } catch (e) {
+      final errMsg = ModStrings.aiActionFailed('$e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        _resolveProposal(msgIndex, outcomeText: errMsg, isError: true);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errMsg)));
       }
     }
   }
@@ -1310,7 +1331,16 @@ class _AiTabState extends State<AiTab> with Refena {
                         AiRichMessage(
                           text: msg.text,
                           baseStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
+                        )
+                    else if (msg.proposal == null || msg.proposalResolved)
+                      SelectableText(
+                        ModStrings.aiEmptyReplyFallback,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          height: 1.5,
+                          color: colors.onSurfaceVariant,
+                          fontStyle: FontStyle.italic,
                         ),
+                      ),
                     if (msg.proposal != null && !msg.proposalResolved) ...[
                       const SizedBox(height: 10),
                       Container(
@@ -1334,7 +1364,12 @@ class _AiTabState extends State<AiTab> with Refena {
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
                                 TextButton(
-                                  onPressed: () => _resolveProposal(index),
+                                  onPressed: () {
+                                    final cancelText = msg.proposal!.name == 'send_message'
+                                        ? ModStrings.aiActionSendCancelled
+                                        : ModStrings.aiActionCancelled;
+                                    _resolveProposal(index, outcomeText: cancelText, isError: false);
+                                  },
                                   child: Text(t.general.cancel),
                                 ),
                                 const SizedBox(width: 6),
@@ -1348,7 +1383,15 @@ class _AiTabState extends State<AiTab> with Refena {
                         ),
                       ),
                     ],
-                    if (msg.text.isNotEmpty) ...[
+                    if (msg.isError && msg.proposal != null && msg.proposalResolved) ...[
+                      const SizedBox(height: 6),
+                      TextButton.icon(
+                        onPressed: () => unawaited(_executeProposal(index, msg.proposal!)),
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: Text(ModStrings.retry),
+                      ),
+                    ],
+                    if (msg.text.isNotEmpty || (msg.proposal == null && !_loading)) ...[
                       const SizedBox(height: 4),
                       Row(
                         mainAxisSize: MainAxisSize.min,
