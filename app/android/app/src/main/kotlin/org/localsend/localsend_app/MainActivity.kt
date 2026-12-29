@@ -18,6 +18,7 @@ import android.database.Cursor
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.media.MediaScannerConnection
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
@@ -34,6 +35,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -54,6 +56,8 @@ private const val REQUEST_CODE_PICK_DIRECTORY_PATH = 2
 private const val REQUEST_CODE_PICK_FILE = 3
 private const val REQUEST_CODE_LOCAL_NETWORK = 4
 private const val REQUEST_CODE_RECORD_AUDIO = 5
+private const val REQUEST_CODE_MEDIA_PROJECTION = 6
+private const val EXTRA_REQUEST_PROJECTION_ACTION = "request_projection_action"
 
 // Not available as a constant in compileSdk 36.
 private const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -98,6 +102,11 @@ class MainActivity : FlutterActivity() {
             captureDirectSendIntent(intent)
             return
         }
+        val projectionAction = intent.getStringExtra(EXTRA_REQUEST_PROJECTION_ACTION)
+        if (!projectionAction.isNullOrEmpty()) {
+            launchMediaProjectionIntent(projectionAction)
+            return
+        }
         if (!shareIntentReady && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
             pendingShareIntents.add(intent)
             return
@@ -114,9 +123,22 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun launchMediaProjectionIntent(action: String) {
+        try {
+            pendingProjectionAction = action
+            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_CODE_MEDIA_PROJECTION)
+        } catch (_: Exception) {
+            pendingProjectionAction = FloatingCaptureService.PENDING_NONE
+        }
+    }
+
     // Overriding the static methods we need from the Java class, as described
     // in the documentation of `FlutterActivity.NewEngineIntentBuilder`
     companion object {
+        private var activeActivityRef: WeakReference<MainActivity>? = null
+        private var pendingProjectionAction: String = FloatingCaptureService.PENDING_NONE
+
         fun withNewEngine(): NewEngineIntentBuilder {
             return NewEngineIntentBuilder(MainActivity::class.java)
         }
@@ -124,16 +146,51 @@ class MainActivity : FlutterActivity() {
         fun createDefaultIntent(launchContext: Context): Intent {
             return withNewEngine().build(launchContext)
         }
+
+        fun requestMediaProjection(context: Context, action: String) {
+            pendingProjectionAction = action
+            val activity = activeActivityRef?.get()
+            if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                activity.runOnUiThread {
+                    activity.launchMediaProjectionIntent(action)
+                }
+                return
+            }
+            try {
+                val launch = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(EXTRA_REQUEST_PROJECTION_ACTION, action)
+                }
+                context.startActivity(launch)
+            } catch (_: Exception) {
+                pendingProjectionAction = FloatingCaptureService.PENDING_NONE
+            }
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        activeActivityRef = WeakReference(this)
         captureDirectSendIntent(intent)
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL
         )
         modMethodChannel = channel
+        FloatingCaptureService.captureListener = { path, type ->
+            runOnUiThread {
+                modMethodChannel?.invokeMethod(
+                    "onFloatingCaptureResult",
+                    mapOf("path" to path, "type" to type),
+                )
+            }
+        }
+        intent?.getStringExtra(EXTRA_REQUEST_PROJECTION_ACTION)?.let { action ->
+            if (action.isNotEmpty()) {
+                intent.removeExtra(EXTRA_REQUEST_PROJECTION_ACTION)
+                launchMediaProjectionIntent(action)
+            }
+        }
         registerIncomingActionReceiver()
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -325,6 +382,65 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     result.success(state)
+                }
+
+                "canDrawOverlays" -> {
+                    val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Settings.canDrawOverlays(this)
+                    } else {
+                        true
+                    }
+                    result.success(allowed)
+                }
+
+                "requestOverlayPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        try {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName"),
+                            )
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    result.success(null)
+                }
+
+                "startFloatingCaptureBubble" -> {
+                    val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Settings.canDrawOverlays(this)
+                    } else {
+                        true
+                    }
+                    if (!allowed) {
+                        result.success(false)
+                    } else {
+                        try {
+                            val serviceIntent = Intent(this, FloatingCaptureService::class.java).apply {
+                                action = FloatingCaptureService.ACTION_SHOW
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(serviceIntent)
+                            } else {
+                                startService(serviceIntent)
+                            }
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                }
+
+                "stopFloatingCaptureBubble" -> {
+                    try {
+                        val serviceIntent = Intent(this, FloatingCaptureService::class.java).apply {
+                            action = FloatingCaptureService.ACTION_STOP
+                        }
+                        startService(serviceIntent)
+                    } catch (_: Exception) {
+                    }
+                    result.success(null)
                 }
 
                 "requestLocalNetworkPermission" -> {
@@ -583,6 +699,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         try {
+            if (activeActivityRef?.get() === this) {
+                activeActivityRef = null
+            }
+            FloatingCaptureService.captureListener = null
             incomingActionReceiver?.let { unregisterReceiver(it) }
             incomingActionReceiver = null
             wifiLockRefCount = 0
@@ -1034,6 +1154,27 @@ class MainActivity : FlutterActivity() {
     @Override
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CODE_MEDIA_PROJECTION) {
+            val action = pendingProjectionAction
+            pendingProjectionAction = FloatingCaptureService.PENDING_NONE
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                try {
+                    val serviceIntent = Intent(this, FloatingCaptureService::class.java).apply {
+                        this.action = FloatingCaptureService.ACTION_SET_PROJECTION
+                        putExtra(FloatingCaptureService.EXTRA_RESULT_CODE, resultCode)
+                        putExtra(FloatingCaptureService.EXTRA_PROJECTION_DATA, data)
+                        putExtra(FloatingCaptureService.EXTRA_PENDING_ACTION, action)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(serviceIntent)
+                    } else {
+                        startService(serviceIntent)
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            return
+        }
         if (resultCode == Activity.RESULT_CANCELED) {
             pendingResult?.error("CANCELED", "Canceled", null)
             pendingResult = null

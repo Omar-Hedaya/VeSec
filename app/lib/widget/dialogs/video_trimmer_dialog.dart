@@ -28,12 +28,14 @@ class VideoTrimResult {
 /// falls back to queuing the original video + a `.trim.json` metadata sidecar inside
 /// `getTemporaryDirectory()` (compatible with `ClearCacheAction`).
 class VideoTrimmerDialog extends StatefulWidget {
-  const VideoTrimmerDialog({super.key});
+  final File? initialVideoFile;
 
-  static Future<VideoTrimResult?> open(BuildContext context) async {
+  const VideoTrimmerDialog({super.key, this.initialVideoFile});
+
+  static Future<VideoTrimResult?> open(BuildContext context, {File? initialVideoFile}) async {
     return showDialog<VideoTrimResult>(
       context: context,
-      builder: (_) => const VideoTrimmerDialog(),
+      builder: (_) => VideoTrimmerDialog(initialVideoFile: initialVideoFile),
     );
   }
 
@@ -54,7 +56,21 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialVideoFile;
+    if (initial != null) {
+      _videoFile = initial;
+      unawaited(_loadFileSize(initial));
+    }
     unawaited(_detectFfmpeg());
+  }
+
+  Future<void> _loadFileSize(File file) async {
+    try {
+      final size = await file.exists() ? await file.length() : 0;
+      if (mounted) {
+        setState(() => _fileSize = size);
+      }
+    } catch (_) {}
   }
 
   Future<void> _detectFfmpeg() async {

@@ -140,6 +140,7 @@ Future<void> cancelIncomingRequestNotification() async {
 
 void Function(String action)? _incomingRequestHandler;
 void Function(String action, String version)? _updateNotificationHandler;
+void Function(String path, String type)? _floatingCaptureResultHandler;
 bool _methodCallHandlerRegistered = false;
 
 void _ensureMethodCallHandler() {
@@ -160,6 +161,15 @@ void _ensureMethodCallHandler() {
           _updateNotificationHandler?.call(action, version);
         }
       }
+    } else if (call.method == 'onFloatingCaptureResult') {
+      final args = call.arguments;
+      if (args is Map) {
+        final path = args['path'] as String?;
+        final type = (args['type'] as String?) ?? 'image';
+        if (path != null && path.isNotEmpty) {
+          _floatingCaptureResultHandler?.call(path, type);
+        }
+      }
     }
   });
 }
@@ -169,6 +179,49 @@ void setIncomingRequestActionHandler(void Function(String action) onAction) {
   if (!Platform.isAndroid) return;
   _incomingRequestHandler = onAction;
   _ensureMethodCallHandler();
+}
+
+/// Registers a callback invoked when the Android floating capture bubble finishes a screenshot or recording.
+void setFloatingCaptureResultHandler(void Function(String path, String type) onResult) {
+  if (!Platform.isAndroid) return;
+  _floatingCaptureResultHandler = onResult;
+  _ensureMethodCallHandler();
+}
+
+/// Returns `true` when Android `SYSTEM_ALERT_WINDOW` (Display over other apps) permission is granted.
+Future<bool> canDrawOverlays() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    return await _channel.invokeMethod<bool>('canDrawOverlays') ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Opens the Android system settings screen to grant `SYSTEM_ALERT_WINDOW` overlay permission.
+Future<void> requestOverlayPermission() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('requestOverlayPermission');
+  } catch (_) {}
+}
+
+/// Starts the native Android VeSec floating capture bubble foreground service.
+Future<bool> startFloatingCaptureBubble() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    return await _channel.invokeMethod<bool>('startFloatingCaptureBubble') ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Stops the native Android VeSec floating capture bubble foreground service.
+Future<void> stopFloatingCaptureBubble() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('stopFloatingCaptureBubble');
+  } catch (_) {}
 }
 
 /// Displays a dismissible VeSec update notification on the `vesec_updates` channel (Android 8+).

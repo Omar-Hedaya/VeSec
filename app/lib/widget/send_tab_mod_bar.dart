@@ -8,6 +8,7 @@ import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/util/images_to_pdf_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/screenshot_helper.dart';
 import 'package:localsend_app/util/vpn_detector_helper.dart';
@@ -54,6 +55,34 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     VpnDetectorHelper.isVpnActive().then((active) {
       if (mounted && active) setState(() => _vpnActive = true);
     });
+    if (Platform.isAndroid) {
+      setFloatingCaptureResultHandler((path, type) {
+        if (!mounted) return;
+        // ignore: discarded_futures
+        _handleFloatingCaptureResult(path, type);
+      });
+    }
+  }
+
+  Future<void> _handleFloatingCaptureResult(String path, String type) async {
+    final file = File(path);
+    if (!await file.exists() || !mounted) return;
+    if (type == 'video') {
+      final result = await VideoTrimmerDialog.open(context, initialVideoFile: file);
+      if (result == null || !mounted) return;
+      await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: result.files, converter: CrossFileConverters.convertFile));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message)));
+      }
+      return;
+    }
+    final edited = await MediaImageEditorDialog.open(context, file);
+    if (edited == null || !mounted) return;
+    final cross = await CrossFileConverters.convertFile(edited);
+    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
+    }
   }
 
   void _toggleTools() {
@@ -171,6 +200,39 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                   style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 10),
+                if (Platform.isAndroid) ...[
+                  ListTile(
+                    leading: const Icon(Icons.bubble_chart_outlined, color: Color(0xFF00E5FF)),
+                    title: Text(ModStrings.startFloatingBubble),
+                    onTap: () async {
+                      Navigator.of(sheetCtx).pop();
+                      final allowed = await canDrawOverlays();
+                      if (!allowed) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.overlayPermissionNeeded)));
+                        }
+                        await requestOverlayPermission();
+                        return;
+                      }
+                      final started = await startFloatingCaptureBubble();
+                      if (mounted && started) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.floatingBubbleStarted)));
+                      }
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.close_rounded, color: Colors.redAccent),
+                    title: Text(ModStrings.stopFloatingBubble),
+                    onTap: () async {
+                      Navigator.of(sheetCtx).pop();
+                      await stopFloatingCaptureBubble();
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.floatingBubbleStopped)));
+                      }
+                    },
+                  ),
+                  const Divider(height: 12),
+                ],
                 ListTile(
                   leading: const Icon(Icons.edit_outlined),
                   title: Text(ModStrings.pickImageToEdit),

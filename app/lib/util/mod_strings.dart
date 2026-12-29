@@ -1020,4 +1020,12 @@ class ModStrings {
   static String get videoMetaQueuedSuccess => _isAr ? 'تم حفظ بيانات نطاق القص وإضافتها للإرسال' : 'Trim metadata queued for sending';
   static String get videoTrimFallbackError =>
       _isAr ? 'تعذر القص التلقائي — تمت إضافة بيانات النطاق بأمان بدلاً من ذلك.' : 'Auto-trim failed — queued trim metadata safely instead.';
+
+  // Phase 2: Native Android Floating Capture Bubble
+  static String get startFloatingBubble => _isAr ? 'تشغيل الأيقونة العائمة (لقطة / تسجيل شاشة)' : 'Start Floating Bubble (Screenshot / Record)';
+  static String get stopFloatingBubble => _isAr ? 'إيقاف الأيقونة العائمة' : 'Stop Floating Bubble';
+  static String get overlayPermissionNeeded =>
+      _isAr ? 'يرجى تفعيل إذن "العرض فوق التطبيقات الأخرى" ثم إعادة المحاولة.' : 'Please allow "Display over other apps" permission, then try again.';
+  static String get floatingBubbleStarted => _isAr ? 'تم تشغيل أيقونة VeSec العائمة' : 'VeSec floating bubble started';
+  static String get floatingBubbleStopped => _isAr ? 'تم إيقاف أيقونة VeSec العائمة' : 'VeSec floating bubble stopped';
 }
