@@ -17,11 +17,13 @@ import 'package:localsend_app/widget/dialogs/bookmarks_dialog.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
 import 'package:localsend_app/widget/dialogs/favorites_qr_dialog.dart';
 import 'package:localsend_app/widget/dialogs/hotspot_qr_dialog.dart';
+import 'package:localsend_app/widget/dialogs/media_image_editor_dialog.dart';
 import 'package:localsend_app/widget/dialogs/quick_connect_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scheduled_send_dialog.dart';
 import 'package:localsend_app/widget/dialogs/scratchpad_dialog.dart';
 import 'package:localsend_app/widget/dialogs/send_presets_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
+import 'package:localsend_app/widget/dialogs/video_trimmer_dialog.dart';
 import 'package:localsend_app/widget/quick_tip_banner.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
@@ -152,6 +154,97 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     }
   }
 
+  Future<void> _openFloatingCaptureSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  ModStrings.mediaCaptureSheetTitle,
+                  style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: Text(ModStrings.pickImageToEdit),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    final res = await FilePicker.pickFiles(type: FileType.image);
+                    final path = res?.files.firstOrNull?.path;
+                    if (path == null || !mounted) return;
+                    final edited = await MediaImageEditorDialog.open(context, File(path));
+                    if (edited == null || !mounted) return;
+                    final cross = await CrossFileConverters.convertFile(edited);
+                    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
+                    }
+                  },
+                ),
+                if (Platform.isAndroid || Platform.isIOS)
+                  ListTile(
+                    leading: const Icon(Icons.camera_alt_outlined),
+                    title: Text(ModStrings.captureImageToEdit),
+                    onTap: () async {
+                      Navigator.of(sheetCtx).pop();
+                      try {
+                        final photo = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 90);
+                        if (photo == null || !mounted) return;
+                        final edited = await MediaImageEditorDialog.open(context, File(photo.path));
+                        if (edited == null || !mounted) return;
+                        final cross = await CrossFileConverters.convertFile(edited);
+                        await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
+                        }
+                      } catch (_) {}
+                    },
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.content_cut_rounded),
+                  title: Text(ModStrings.trimVideoOption),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    final result = await VideoTrimmerDialog.open(context);
+                    if (result == null || !mounted) return;
+                    await ref
+                        .redux(selectedSendingFilesProvider)
+                        .dispatchAsync(AddFilesAction(files: result.files, converter: CrossFileConverters.convertFile));
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message)));
+                    }
+                  },
+                ),
+                if (Platform.isWindows) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                    ),
+                    child: Text(
+                      ModStrings.overlayFallbackNote,
+                      style: Theme.of(sheetCtx).textTheme.bodySmall?.copyWith(color: Colors.amber),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final persistence = ref.read(persistenceProvider);
@@ -238,6 +331,11 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                                 avatar: const Icon(Icons.screenshot_outlined, size: 16),
                                 label: Text(ModStrings.sendLastScreenshot),
                                 onPressed: _sendLastScreenshot,
+                              ),
+                              ActionChip(
+                                avatar: const Icon(Icons.picture_in_picture_alt_rounded, size: 16),
+                                label: Text(ModStrings.floatingCapture),
+                                onPressed: _openFloatingCaptureSheet,
                               ),
                               ActionChip(
                                 avatar: const Icon(Icons.tune, size: 16),

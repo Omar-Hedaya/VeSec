@@ -982,4 +982,42 @@ class ModStrings {
       _isAr ? 'تم تحديث VeSec بنجاح إلى الإصدار v$version' : 'VeSec updated successfully to v$version';
   static String updateNotAppliedWarning(String logPath) =>
       _isAr ? 'لم يتم تطبيق التحديث — راجع السجل: $logPath' : 'Update did not apply — check log: $logPath';
+
+  // Phase 1: Floating Capture, Image Editor & Video Range Trimmer
+  static String get floatingCapture => _isAr ? 'أيقونة عائمة' : 'Floating Capture';
+  static String get mediaCaptureSheetTitle => _isAr ? 'التقاط وتحرير الوسائط' : 'Media Capture & Editor';
+  static String get pickImageToEdit => _isAr ? 'اختيار صورة للتحرير' : 'Pick image to edit';
+  static String get captureImageToEdit => _isAr ? 'التقاط صورة وتحريرها' : 'Capture photo to edit';
+  static String get trimVideoOption => _isAr ? 'قص مقطع فيديو (تحديد النطاق)' : 'Trim video range';
+  static String get overlayFallbackNote => _isAr
+      ? 'ملاحظة: الأيقونة العائمة على مستوى النظام قيد التطوير للمرحلة الثانية. يمكنك استخدام هذه القائمة السريعة أو اختصار لقطة الشاشة حالياً.'
+      : 'Note: System-wide floating overlay capture is planned for Phase 2. Use this quick sheet or screenshot shortcut for now.';
+  static String get imageEditorTitle => _isAr ? 'محرر الصور السريع' : 'Quick Image Editor';
+  static String get editorToolDraw => _isAr ? 'رسم' : 'Draw';
+  static String get editorToolHighlight => _isAr ? 'تظليل' : 'Highlight';
+  static String get editorToolRedact => _isAr ? 'إخفاء / طمس' : 'Redact';
+  static String get editorToolText => _isAr ? 'نص' : 'Text';
+  static String get editorAddTextHint => _isAr ? 'اكتب النص...' : 'Enter text...';
+  static String get editorAspectOriginal => _isAr ? 'أصلي' : 'Original';
+  static String get editorSaveAndQueue => _isAr ? 'حفظ وإضافة للإرسال' : 'Save & Queue';
+  static String get editorUndo => _isAr ? 'تراجع' : 'Undo';
+  static String get editorClear => _isAr ? 'مسح الكل' : 'Reset';
+  static String get editorQueuedSuccess => _isAr ? 'تم حفظ الصورة وإضافتها لقائمة الإرسال' : 'Edited image saved and added to send queue';
+  static String get editorSaveFailed => _isAr ? 'تعذر حفظ الصورة المعدّلة' : 'Could not save edited image';
+  static String get videoTrimmerTitle => _isAr ? 'قص نطاق الفيديو' : 'Video Range Trimmer';
+  static String get pickVideoButton => _isAr ? 'اختيار فيديو' : 'Pick Video';
+  static String get videoNoFileSelected => _isAr ? 'لم يتم اختيار فيديو بعد' : 'No video selected yet';
+  static String get videoNativeAvailable =>
+      _isAr ? 'أداة ffmpeg متوفرة: سيتم قص الفيديو محلياً بدون إعادة ترميز.' : 'ffmpeg detected: local lossless stream-copy trimming is available.';
+  static String get videoNativeUnavailable => _isAr
+      ? 'أداة القص المحلية غير مدمجة على هذا الجهاز حالياً. يمكنك حفظ ملف نطاق القص (.trim.json) أو إرسال الفيديو الأصلي بأمان.'
+      : 'Native video trimmer binary is not bundled on this device yet. You can safely queue a .trim.json range file or the original video.';
+  static String get videoQueueWithMeta => _isAr ? 'حفظ النطاق وإرسال' : 'Queue Clip / Metadata';
+  static String get videoQueueOriginal => _isAr ? 'إضافة الفيديو الأصلي' : 'Queue Original';
+  static String get videoTrimRangeLabel => _isAr ? 'نطاق القص' : 'Trim range';
+  static String get videoMaxDurationLabel => _isAr ? 'أقصى مدة' : 'Max duration';
+  static String get videoTrimmedSuccess => _isAr ? 'تم قص الفيديو وإضافته لقائمة الإرسال' : 'Trimmed video queued for sending';
+  static String get videoMetaQueuedSuccess => _isAr ? 'تم حفظ بيانات نطاق القص وإضافتها للإرسال' : 'Trim metadata queued for sending';
+  static String get videoTrimFallbackError =>
+      _isAr ? 'تعذر القص التلقائي — تمت إضافة بيانات النطاق بأمان بدلاً من ذلك.' : 'Auto-trim failed — queued trim metadata safely instead.';
 }
