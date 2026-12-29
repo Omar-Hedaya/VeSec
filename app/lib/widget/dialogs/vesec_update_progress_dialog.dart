@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
+import 'package:refena_flutter/refena_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Seamless in-app auto-updater dialog with live step-by-step progress UI
@@ -34,7 +36,7 @@ class VesecUpdateProgressDialog extends StatefulWidget {
   State<VesecUpdateProgressDialog> createState() => _VesecUpdateProgressDialogState();
 }
 
-class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
+class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> with Refena {
   String _stageText = ModStrings.updateStageDownloading;
   double _progress = 0; // -1 for indeterminate
   int _receivedBytes = 0;
@@ -108,19 +110,34 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
       return;
     }
 
-    // Windows: Launch vesec-updater.ps1 with PID and exit VeSec.exe
+    // Windows: Save pending update flag, show clear restarting message, launch visible updater, and exit VeSec.exe
     if (mounted) {
       setState(() {
-        _stageText = ModStrings.updateStageInstalling;
+        _stageText = ModStrings.updateRestartingStage;
         _progress = -1;
       });
     }
 
+    final running = await UpdateCheckerHelper.getRunningVersionInfo();
+    final targetVer = widget.update.latestVersion;
+    final targetCode = widget.update.latestVersionCode ?? 0;
+    final persistence = ref.read(persistenceProvider);
+    await persistence.setPendingUpdate(
+      targetVersion: targetVer,
+      targetVersionCode: targetCode,
+      fromVersionCode: running.versionCode,
+    );
+
     final launched = await UpdateCheckerHelper.launchWindowsUpdater(
       packagePath,
       expectedSha256: expectedSha,
+      oldVersion: running.version,
+      oldVersionCode: running.versionCode,
+      targetVersion: targetVer,
+      targetVersionCode: targetCode,
     );
     if (!launched) {
+      await persistence.clearPendingUpdate();
       if (mounted) {
         setState(() => _error = ModStrings.updaterLaunchFailed);
       }
@@ -129,11 +146,11 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> {
 
     if (mounted) {
       setState(() {
-        _stageText = ModStrings.updateStageRelaunching;
+        _stageText = ModStrings.updateRestartingStage;
         _done = true;
       });
     }
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await Future<void>.delayed(const Duration(milliseconds: 900));
     exit(0);
   }
 

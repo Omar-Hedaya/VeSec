@@ -827,8 +827,28 @@ class UpdateCheckerHelper {
   }
 
   /// Locates `vesec-updater.ps1`, stages a copy in temp (so overwriting the install copy is safe),
-  /// and launches it detached with `-ZipPath`, `-InstallDir`, `-ParentPid`, `-Relaunch`, and `-NoWipeUserData`.
-  static Future<bool> launchWindowsUpdater(String zipPath, {String? expectedSha256}) async {
+  /// Resolves the running app version string and numeric build number / versionCode.
+  static Future<({String version, int versionCode})> getRunningVersionInfo() async {
+    var version = compiledBuildVersion.trim();
+    var code = int.tryParse(compiledBuildNumber.trim()) ?? 0;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (version.isEmpty) version = info.version.trim();
+      if (code <= 0) code = int.tryParse(info.buildNumber.trim()) ?? 0;
+    } catch (_) {}
+    return (version: version, versionCode: code);
+  }
+
+  /// Launches `vesec-updater.ps1` detached from a temp copy so in-place extraction can
+  /// safely replace `InstallDir\vesec-updater.ps1`, passing version metadata for `update.log`.
+  static Future<bool> launchWindowsUpdater(
+    String zipPath, {
+    String? expectedSha256,
+    String? oldVersion,
+    int? oldVersionCode,
+    String? targetVersion,
+    int? targetVersionCode,
+  }) async {
     if (!Platform.isWindows) return false;
     try {
       final installDir = File(Platform.resolvedExecutable).parent.path;
@@ -865,6 +885,10 @@ class UpdateCheckerHelper {
           '-ExpectedSha256',
           expectedSha256.trim().toLowerCase(),
         ],
+        if (oldVersion != null && oldVersion.isNotEmpty) ...['-OldVersion', oldVersion],
+        if (oldVersionCode != null && oldVersionCode > 0) ...['-OldVersionCode', oldVersionCode.toString()],
+        if (targetVersion != null && targetVersion.isNotEmpty) ...['-TargetVersion', targetVersion],
+        if (targetVersionCode != null && targetVersionCode > 0) ...['-TargetVersionCode', targetVersionCode.toString()],
         '-Relaunch',
         '-NoWipeUserData',
       ];

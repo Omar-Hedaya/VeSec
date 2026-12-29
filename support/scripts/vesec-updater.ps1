@@ -1,12 +1,14 @@
 <#
 .SYNOPSIS
-    Zero-uninstall in-place updater for VeSec on Windows with automatic rollback.
+    Zero-uninstall in-place updater for VeSec on Windows with visible progress UI, logging, locked-file retries, and automatic rollback.
 .DESCRIPTION
     Downloads the latest Windows release archive from GitHub Releases (or uses a
-    pre-downloaded -ZipPath), waits for VeSec.exe / localsend_app.exe to exit,
-    backs up existing binaries, replaces binaries in-place while preserving
-    settings.json, identity.pem, paired-v2.json, and %APPDATA%\LocalSend user data,
-    rolls back automatically on failure, and relaunches VeSec.
+    pre-downloaded -ZipPath), writes a detailed log to %LOCALAPPDATA%\VeSec\update.log,
+    waits for VeSec.exe / localsend_app.exe to exit cleanly, verifies SHA-256,
+    extracts the archive, backs up existing binaries, copies files with retry for
+    locked handles while preserving settings.json / identity.pem / paired-v2.json,
+    verifies the new executable exists, rolls back on failure, and relaunches VeSec.
+    If an error occurs, the progress window stays open showing the error and log path.
 #>
 [CmdletBinding()]
 param(
@@ -15,7 +17,11 @@ param(
     [string]$ZipPath = "",
     [int]$ParentPid = 0,
     [string]$ExpectedSha256 = "",
-    [int]$WaitTimeoutSeconds = 30,
+    [string]$OldVersion = "",
+    [string]$OldVersionCode = "",
+    [string]$TargetVersion = "",
+    [string]$TargetVersionCode = "",
+    [int]$WaitTimeoutSeconds = 45,
     [switch]$Relaunch,
     [switch]$NoWipeUserData
 )
@@ -40,6 +46,28 @@ $ExtractDir = Join-Path $TempRoot "extracted"
 $BackupDir = Join-Path $TempRoot "backup"
 $ProtectedDataFiles = @("settings.json", "identity.pem", "paired-v2.json")
 
+# Persistent update log at %LOCALAPPDATA%\VeSec\update.log
+$LogDir = Join-Path $env:LOCALAPPDATA "VeSec"
+$LogFile = Join-Path $LogDir "update.log"
+try {
+    if (-not (Test-Path -Path $LogDir)) {
+        New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
+    }
+}
+catch {
+    $LogFile = Join-Path $env:TEMP "vesec-update.log"
+}
+
+function Write-UpdateLog {
+    param([string]$Message, [string]$Level = "INFO")
+    $Ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss.fff")
+    $Line = "[$Ts] [$Level] $Message"
+    try {
+        Add-Content -Path $LogFile -Value $Line -Encoding UTF8
+    }
+    catch {}
+}
+
 function Get-ProtectedFileState {
     param([string]$BaseDir)
     $State = @{}
@@ -55,66 +83,174 @@ function Get-ProtectedFileState {
     return $State
 }
 
+function Copy-DirectoryWithRetry {
+    param(
+        [string]$Source,
+        [string]$Destination,
+        [int]$MaxAttempts = 6,
+        [int]$DelayMs = 800
+    )
+    if (-not (Test-Path -Path $Destination)) {
+        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    }
+
+    $SourceRoot = (Resolve-Path -Path $Source).Path.TrimEnd('\', '/')
+    $Items = Get-ChildItem -Path $SourceRoot -Recurse -Force
+    $CopiedCount = 0
+
+    foreach ($Item in $Items) {
+        $RelPath = $Item.FullName.Substring($SourceRoot.Length).TrimStart('\', '/')
+        $TargetPath = Join-Path $Destination $RelPath
+
+        if ($Item.PSIsContainer) {
+            if (-not (Test-Path -Path $TargetPath)) {
+                New-Item -ItemType Directory -Path $TargetPath -Force | Out-Null
+            }
+            continue
+        }
+
+        $TargetDir = Split-Path -Parent $TargetPath
+        if ($TargetDir -and -not (Test-Path -Path $TargetDir)) {
+            New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+        }
+
+        $Attempt = 0
+        $Done = $false
+        while (-not $Done) {
+            $Attempt++
+            try {
+                Copy-Item -Path $Item.FullName -Destination $TargetPath -Force -ErrorAction Stop
+                $Done = $true
+                $CopiedCount++
+            }
+            catch {
+                if ($Attempt -ge $MaxAttempts) {
+                    Write-UpdateLog -Level "ERROR" -Message "Failed copying '$RelPath' after $MaxAttempts attempts: $($_.Exception.Message)"
+                    throw "Failed to replace '$RelPath' (file may be locked or permission denied): $($_.Exception.Message)"
+                }
+                Write-UpdateLog -Level "WARN" -Message "Locked/busy '$RelPath' (attempt $Attempt/$MaxAttempts): $($_.Exception.Message). Retrying..."
+                Start-Sleep -Milliseconds $DelayMs
+                if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
+                    [System.Windows.Forms.Application]::DoEvents()
+                }
+            }
+        }
+    }
+    return $CopiedCount
+}
+
 $ProgressForm = $null
 $StatusLabel = $null
 $ProgressBar = $null
+$LogBox = $null
+$CloseButton = $null
+$Failed = $false
 
 function Show-UpdaterStatus {
-    param([string]$Message, [int]$Percent = -1)
-    Write-Host "[VeSec Updater] $Message" -ForegroundColor Cyan
+    param([string]$Message, [int]$Percent = -1, [switch]$IsError)
+    $Level = if ($IsError) { "ERROR" } else { "INFO" }
+    Write-UpdateLog -Level $Level -Message $Message
+    $Color = if ($IsError) { "Red" } else { "Cyan" }
+    Write-Host "[VeSec Updater] $Message" -ForegroundColor $Color
+
     if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
         $StatusLabel.Text = $Message
-        if ($Percent -ge 0 -and $Percent -le 100) {
+        if ($IsError) {
+            $StatusLabel.ForeColor = [System.Drawing.Color]::FromArgb(255, 110, 110)
+            $ProgressBar.Style = "Continuous"
+            $ProgressBar.Value = 100
+        }
+        elseif ($Percent -ge 0 -and $Percent -le 100) {
+            $StatusLabel.ForeColor = [System.Drawing.Color]::White
             $ProgressBar.Style = "Continuous"
             $ProgressBar.Value = $Percent
-        } else {
+        }
+        else {
+            $StatusLabel.ForeColor = [System.Drawing.Color]::White
             $ProgressBar.Style = "Marquee"
+        }
+
+        if ($LogBox -and -not $LogBox.IsDisposed) {
+            $Stamp = (Get-Date).ToString("HH:mm:ss")
+            $LogBox.AppendText("[$Stamp] $Message`r`n")
+            $LogBox.SelectionStart = $LogBox.TextLength
+            $LogBox.ScrollToCaret()
         }
         [System.Windows.Forms.Application]::DoEvents()
     }
 }
 
+Write-UpdateLog -Message "=== VeSec Updater started ==="
+Write-UpdateLog -Message "InstallDir='$InstallDir' ZipPath='$ZipPath' ParentPid=$ParentPid OldVersion='$OldVersion' ($OldVersionCode) TargetVersion='$TargetVersion' ($TargetVersionCode)"
+
 try {
     try {
         Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
         Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+
         $ProgressForm = New-Object System.Windows.Forms.Form
         $ProgressForm.Text = "VeSec Updater"
-        $ProgressForm.Size = New-Object System.Drawing.Size(420, 140)
+        $ProgressForm.Size = New-Object System.Drawing.Size(480, 275)
         $ProgressForm.StartPosition = "CenterScreen"
         $ProgressForm.FormBorderStyle = "FixedDialog"
         $ProgressForm.MaximizeBox = $false
         $ProgressForm.MinimizeBox = $false
         $ProgressForm.TopMost = $true
-        $ProgressForm.BackColor = [System.Drawing.Color]::FromArgb(10, 10, 10)
+        $ProgressForm.BackColor = [System.Drawing.Color]::FromArgb(12, 15, 20)
         $ProgressForm.ForeColor = [System.Drawing.Color]::White
 
         $StatusLabel = New-Object System.Windows.Forms.Label
-        $StatusLabel.Location = New-Object System.Drawing.Point(18, 18)
-        $StatusLabel.Size = New-Object System.Drawing.Size(375, 28)
+        $StatusLabel.Location = New-Object System.Drawing.Point(18, 16)
+        $StatusLabel.Size = New-Object System.Drawing.Size(430, 34)
+        $StatusLabel.Font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
         $StatusLabel.Text = "Preparing VeSec update..."
         $StatusLabel.ForeColor = [System.Drawing.Color]::White
         $ProgressForm.Controls.Add($StatusLabel)
 
         $ProgressBar = New-Object System.Windows.Forms.ProgressBar
-        $ProgressBar.Location = New-Object System.Drawing.Point(18, 56)
-        $ProgressBar.Size = New-Object System.Drawing.Size(370, 22)
+        $ProgressBar.Location = New-Object System.Drawing.Point(18, 54)
+        $ProgressBar.Size = New-Object System.Drawing.Size(428, 20)
         $ProgressBar.Style = "Marquee"
         $ProgressForm.Controls.Add($ProgressBar)
 
+        $LogBox = New-Object System.Windows.Forms.TextBox
+        $LogBox.Location = New-Object System.Drawing.Point(18, 86)
+        $LogBox.Size = New-Object System.Drawing.Size(428, 108)
+        $LogBox.Multiline = $true
+        $LogBox.ReadOnly = $true
+        $LogBox.ScrollBars = "Vertical"
+        $LogBox.BackColor = [System.Drawing.Color]::FromArgb(20, 24, 32)
+        $LogBox.ForeColor = [System.Drawing.Color]::FromArgb(210, 220, 232)
+        $LogBox.Font = New-Object System.Drawing.Font("Consolas", 8.5)
+        $ProgressForm.Controls.Add($LogBox)
+
+        $CloseButton = New-Object System.Windows.Forms.Button
+        $CloseButton.Location = New-Object System.Drawing.Point(356, 202)
+        $CloseButton.Size = New-Object System.Drawing.Size(90, 28)
+        $CloseButton.Text = "Close"
+        $CloseButton.Enabled = $false
+        $CloseButton.BackColor = [System.Drawing.Color]::FromArgb(36, 42, 54)
+        $CloseButton.ForeColor = [System.Drawing.Color]::White
+        $CloseButton.FlatStyle = "Flat"
+        $CloseButton.Add_Click({ $ProgressForm.Close() })
+        $ProgressForm.Controls.Add($CloseButton)
+
         $ProgressForm.Show()
+        $ProgressForm.Refresh()
         [System.Windows.Forms.Application]::DoEvents()
     }
     catch {
+        Write-UpdateLog -Level "WARN" -Message "WinForms UI unavailable, falling back to console: $($_.Exception.Message)"
         $ProgressForm = $null
     }
 
     New-Item -ItemType Directory -Path $TempRoot -Force | Out-Null
 
     if ($ZipPath -and (Test-Path -Path $ZipPath)) {
-        Show-UpdaterStatus -Message "Using downloaded archive..." -Percent 20
+        Show-UpdaterStatus -Message "Using downloaded archive: $(Split-Path -Leaf $ZipPath)" -Percent 15
         $ActiveZip = $ZipPath
-    } else {
+    }
+    else {
         Show-UpdaterStatus -Message "Checking latest VeSec release..." -Percent 10
         $Headers = @{
             "User-Agent" = "VeSec-Updater"
@@ -122,9 +258,8 @@ try {
         }
         $Release = Invoke-RestMethod -Uri $ApiUrl -Headers $Headers -Method Get
         $Tag = $Release.tag_name
-        Write-Host "[VeSec Updater] Latest release: $Tag" -ForegroundColor Cyan
+        Write-UpdateLog -Message "Latest release resolved: $Tag"
 
-        # Prefer vesec-*-windows-x64.zip, fallback to localsend-mod-windows-x64.zip, then any windows x64 zip
         $Asset = $Release.assets | Where-Object { $_.name -like "vesec-*-windows-x64.zip" -or $_.name -eq "vesec-windows-x64.zip" } | Select-Object -First 1
         if (-not $Asset) {
             $Asset = $Release.assets | Where-Object { $_.name -eq "localsend-mod-windows-x64.zip" } | Select-Object -First 1
@@ -136,28 +271,29 @@ try {
             throw "No compatible Windows x64 .zip release asset found in $Tag."
         }
 
-        Write-Host "[VeSec Updater] Downloading $($Asset.name) ..." -ForegroundColor Cyan
+        Show-UpdaterStatus -Message "Downloading $($Asset.name)..." -Percent 20
         Invoke-WebRequest -Uri $Asset.browser_download_url -OutFile $DownloadedZip -Headers @{ "User-Agent" = "VeSec-Updater" }
         $ActiveZip = $DownloadedZip
     }
 
     # Verify archive SHA-256 digest when supplied by the app
     if ($ExpectedSha256 -and $ExpectedSha256.Trim().Length -eq 64) {
-        Show-UpdaterStatus -Message "Verifying update integrity..." -Percent 25
+        Show-UpdaterStatus -Message "Verifying update package integrity (SHA-256)..." -Percent 25
         $ActualHash = (Get-FileHash -Path $ActiveZip -Algorithm SHA256).Hash.ToLower()
         $ExpectedHash = $ExpectedSha256.Trim().ToLower()
         if ($ActualHash -ne $ExpectedHash) {
             if ($ActiveZip -and (Test-Path -Path $ActiveZip)) {
                 Remove-Item -Path $ActiveZip -Force -ErrorAction SilentlyContinue
             }
-            throw "SHA-256 verification failed! Expected $ExpectedHash but got $ActualHash. Corrupt download removed."
+            throw "SHA-256 mismatch! Expected $ExpectedHash but got $ActualHash. Corrupt archive removed."
         }
-        Write-Host "[VeSec Updater] SHA-256 verified OK." -ForegroundColor Green
+        Show-UpdaterStatus -Message "SHA-256 verified OK." -Percent 30
     }
 
-    # Wait for the launching PID and any running app instances to exit before overwriting binaries
+    # Stage 1: Wait for the old VeSec process to exit cleanly
     $ProcessNames = @("VeSec", "localsend_app")
     $Deadline = (Get-Date).AddSeconds($WaitTimeoutSeconds)
+    $NotifiedWait = $false
     while ($true) {
         $ParentRunning = $null
         if ($ParentPid -gt 0) {
@@ -168,23 +304,38 @@ try {
             break
         }
         if ((Get-Date) -gt $Deadline) {
-            throw "Timed out waiting for VeSec / localsend_app to close. Please close the app and re-run this script."
+            throw "Timed out waiting for VeSec.exe to exit after ${WaitTimeoutSeconds}s. Please close VeSec and retry."
         }
-        Show-UpdaterStatus -Message "Waiting for VeSec to close..." -Percent 30
-        Start-Sleep -Seconds 1
+        if (-not $NotifiedWait) {
+            Show-UpdaterStatus -Message "Waiting for old VeSec.exe process to exit..." -Percent 35
+            $NotifiedWait = $true
+        }
+        else {
+            if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
+                [System.Windows.Forms.Application]::DoEvents()
+            }
+        }
+        Start-Sleep -Milliseconds 600
     }
+    Show-UpdaterStatus -Message "Old process exited cleanly." -Percent 40
 
-    Show-UpdaterStatus -Message "Extracting update package..." -Percent 45
+    # Stage 2: Extract downloaded ZIP package
+    Show-UpdaterStatus -Message "Extracting update package..." -Percent 50
     Expand-Archive -Path $ActiveZip -DestinationPath $ExtractDir -Force
 
-    # Handle archives that wrap files inside a single top-level folder
     $SourceDir = $ExtractDir
     $TopItems = Get-ChildItem -Path $ExtractDir
     if ($TopItems.Count -eq 1 -and $TopItems[0].PSIsContainer) {
         $SourceDir = $TopItems[0].FullName
     }
+    $ExtractedExe = Join-Path $SourceDir "VeSec.exe"
+    if (-not (Test-Path -Path $ExtractedExe)) {
+        $ExtractedExe = Join-Path $SourceDir "localsend_app.exe"
+    }
+    if (-not (Test-Path -Path $ExtractedExe)) {
+        throw "Extracted archive does not contain VeSec.exe or localsend_app.exe."
+    }
 
-    # Ensure install directory exists (never wipe %APPDATA%\LocalSend or user data)
     if (-not (Test-Path -Path $InstallDir)) {
         New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     }
@@ -203,43 +354,59 @@ try {
         }
     }
 
-    # Back up existing installation binaries & local settings for rollback on failure
+    # Back up existing installation binaries for rollback on failure
     $HasBackup = $false
     $ExistingItems = Get-ChildItem -Path $InstallDir -Force -ErrorAction SilentlyContinue
     if ($ExistingItems -and $ExistingItems.Count -gt 0) {
-        Show-UpdaterStatus -Message "Backing up existing files..." -Percent 60
+        Show-UpdaterStatus -Message "Backing up current installation..." -Percent 62
         New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
         Copy-Item -Path (Join-Path $InstallDir "*") -Destination $BackupDir -Recurse -Force
         $HasBackup = $true
     }
 
+    # Stage 3: Copy/replace files with locked-file retry
     try {
-        Show-UpdaterStatus -Message "Installing VeSec update..." -Percent 75
-        Copy-Item -Path (Join-Path $SourceDir "*") -Destination $InstallDir -Recurse -Force
+        Show-UpdaterStatus -Message "Replacing files in $InstallDir..." -Percent 75
+        $Copied = Copy-DirectoryWithRetry -Source $SourceDir -Destination $InstallDir
+        Show-UpdaterStatus -Message "Replaced $Copied files successfully." -Percent 85
 
-        # Restore any protected local user data files that existed before extraction
         if ($PreserveData) {
             foreach ($Name in $LocalDataBefore.Keys) {
                 $BackupFile = Join-Path $BackupDir $Name
                 $TargetFile = Join-Path $InstallDir $Name
                 if (Test-Path -Path $BackupFile) {
                     Copy-Item -Path $BackupFile -Destination $TargetFile -Force
-                    Write-Host "[VeSec Updater] Preserved existing $Name" -ForegroundColor Green
+                    Write-UpdateLog -Message "Preserved existing local $Name"
                 }
             }
         }
     }
     catch {
-        Write-Warning "[VeSec Updater] Update failed: $($_.Exception.Message)"
+        Write-UpdateLog -Level "ERROR" -Message "Copy failed: $($_.Exception.Message)"
         if ($HasBackup -and (Test-Path -Path $BackupDir)) {
-            Show-UpdaterStatus -Message "Update failed — rolling back..." -Percent 80
-            Copy-Item -Path (Join-Path $BackupDir "*") -Destination $InstallDir -Recurse -Force
-            Write-Host "[VeSec Updater] Rollback complete." -ForegroundColor Yellow
+            Show-UpdaterStatus -Message "Update failed — rolling back previous files..." -Percent 80 -IsError
+            try {
+                Copy-DirectoryWithRetry -Source $BackupDir -Destination $InstallDir -MaxAttempts 4 -DelayMs 500 | Out-Null
+                Write-UpdateLog -Message "Rollback completed."
+            }
+            catch {
+                Write-UpdateLog -Level "ERROR" -Message "Rollback error: $($_.Exception.Message)"
+            }
         }
         throw
     }
 
-    # Verify protected user data files remain intact (local + %APPDATA%)
+    # Verify copied executable exists and is non-empty
+    $ExePath = Join-Path $InstallDir "VeSec.exe"
+    if (-not (Test-Path -Path $ExePath)) {
+        $ExePath = Join-Path $InstallDir "localsend_app.exe"
+    }
+    if (-not (Test-Path -Path $ExePath) -or (Get-Item -Path $ExePath).Length -le 0) {
+        throw "Verification failed: updated executable is missing or empty at '$ExePath'."
+    }
+    Write-UpdateLog -Message "Verified updated binary at '$ExePath' ($((Get-Item -Path $ExePath).Length) bytes)."
+
+    # Verify protected user data files remain intact
     if ($PreserveData) {
         $LocalDataAfter = Get-ProtectedFileState -BaseDir $InstallDir
         foreach ($Name in $LocalDataBefore.Keys) {
@@ -255,24 +422,39 @@ try {
                 }
             }
         }
-        Write-Host "[VeSec Updater] Verified user data integrity (settings.json, identity.pem, paired-v2.json)." -ForegroundColor Green
+        Write-UpdateLog -Message "User data integrity verified."
     }
 
-    # Relaunch updated executable
+    # Stage 4: Relaunch updated executable
     if ($ShouldRelaunch) {
-        $ExePath = Join-Path $InstallDir "VeSec.exe"
-        if (-not (Test-Path -Path $ExePath)) {
-            $ExePath = Join-Path $InstallDir "localsend_app.exe"
-        }
-        if (Test-Path -Path $ExePath) {
-            Show-UpdaterStatus -Message "Relaunching VeSec..." -Percent 95
-            Start-Process -FilePath $ExePath -WorkingDirectory $InstallDir
-        } else {
-            Write-Warning "[VeSec Updater] Update extracted, but could not find VeSec.exe or localsend_app.exe to relaunch."
-        }
+        Show-UpdaterStatus -Message "Relaunching updated VeSec..." -Percent 95
+        Start-Process -FilePath $ExePath -WorkingDirectory $InstallDir
+        Write-UpdateLog -Message "Relaunched '$ExePath'."
     }
 
     Show-UpdaterStatus -Message "Update complete!" -Percent 100
+    Start-Sleep -Milliseconds 900
+}
+catch {
+    $Failed = $true
+    $ErrText = $_.Exception.Message
+    Show-UpdaterStatus -Message "UPDATE FAILED: $ErrText`r`nLog: $LogFile" -IsError
+    Write-UpdateLog -Level "ERROR" -Message "Fatal updater error: $($_.Exception.ToString())"
+
+    if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
+        $ProgressForm.Text = "VeSec Updater — Error"
+        if ($CloseButton) {
+            $CloseButton.Enabled = $true
+            $CloseButton.Focus()
+        }
+        # Keep window visible until the user explicitly closes it so errors are never hidden.
+        [System.Windows.Forms.Application]::Run($ProgressForm) | Out-Null
+    }
+    else {
+        Write-Host ""
+        Write-Host "See log for details: $LogFile" -ForegroundColor Yellow
+        try { Read-Host "Press Enter to exit" | Out-Null } catch {}
+    }
 }
 finally {
     if ($ProgressForm -and -not $ProgressForm.IsDisposed) {
@@ -282,4 +464,9 @@ finally {
     if (Test-Path -Path $TempRoot) {
         Remove-Item -Path $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
+    Write-UpdateLog -Message "=== VeSec Updater finished (failed=$Failed) ==="
+}
+
+if ($Failed) {
+    exit 1
 }

@@ -1580,6 +1580,32 @@ class PersistenceService {
     await _prefs.setInt('ls_ai_weekly_reset_ms_v1', DateTime(now.year, now.month, now.day + 7).millisecondsSinceEpoch);
   }
 
+  Future<void> setPendingUpdate({
+    required String targetVersion,
+    required int targetVersionCode,
+    required int fromVersionCode,
+  }) async {
+    await _prefs.setString('ls_pending_update_version_v1', targetVersion);
+    await _prefs.setInt('ls_pending_update_target_code_v1', targetVersionCode);
+    await _prefs.setInt('ls_pending_update_from_code_v1', fromVersionCode);
+  }
+
+  ({String targetVersion, int targetVersionCode, int fromVersionCode})? getPendingUpdate() {
+    final ver = _prefs.getString('ls_pending_update_version_v1');
+    if (ver == null || ver.isEmpty) return null;
+    return (
+      targetVersion: ver,
+      targetVersionCode: _prefs.getInt('ls_pending_update_target_code_v1') ?? 0,
+      fromVersionCode: _prefs.getInt('ls_pending_update_from_code_v1') ?? 0,
+    );
+  }
+
+  Future<void> clearPendingUpdate() async {
+    await _prefs.remove('ls_pending_update_version_v1');
+    await _prefs.remove('ls_pending_update_target_code_v1');
+    await _prefs.remove('ls_pending_update_from_code_v1');
+  }
+
   Future<void> clear() async {
     await _prefs.clear();
   }

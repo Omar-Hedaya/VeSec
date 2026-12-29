@@ -139,9 +139,44 @@ class _HomePageState extends State<HomePage> with Refena {
       }
       if (widget.appStart) {
         // ignore: unawaited_futures
+        _verifyPendingUpdate(persistence);
+        // ignore: unawaited_futures
         _checkForUpdatesOnStartup(persistence);
       }
     });
+  }
+
+  Future<void> _verifyPendingUpdate(PersistenceService persistence) async {
+    try {
+      final pending = persistence.getPendingUpdate();
+      if (pending == null) return;
+      await persistence.clearPendingUpdate();
+      final current = await UpdateCheckerHelper.getRunningVersionInfo();
+      if (!mounted) return;
+      final applied =
+          (pending.targetVersionCode > 0 && current.versionCode >= pending.targetVersionCode) ||
+          (pending.fromVersionCode > 0 && current.versionCode > pending.fromVersionCode) ||
+          (pending.targetVersion.isNotEmpty && current.version == pending.targetVersion);
+      if (applied) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.green.shade700,
+            content: Text(ModStrings.updateAppliedSuccess(current.version.isNotEmpty ? current.version : pending.targetVersion)),
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      } else {
+        final localAppData = Platform.environment['LOCALAPPDATA'] ?? '%LOCALAPPDATA%';
+        final logPath = '$localAppData\\VeSec\\update.log';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.redAccent.shade700,
+            content: Text(ModStrings.updateNotAppliedWarning(logPath)),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _checkForUpdatesOnStartup(PersistenceService persistence) async {

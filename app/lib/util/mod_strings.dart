@@ -942,4 +942,9 @@ class ModStrings {
   static String get updateResume => _isAr ? 'استكمال' : 'Resume';
   static String get updatePausedStatus => _isAr ? 'تم إيقاف التنزيل مؤقتاً — يمكنك الاستكمال لاحقاً' : 'Download paused — resume anytime';
   static String get updateReusingVerified => _isAr ? 'تم العثور على التحديث المحمّل مسبقاً — جارٍ التحقق...' : 'Found cached update — verifying...';
+  static String get updateRestartingStage => _isAr ? 'جارٍ تثبيت التحديث وإعادة تشغيل VeSec...' : 'Installing update and restarting VeSec...';
+  static String updateAppliedSuccess(String version) =>
+      _isAr ? 'تم تحديث VeSec بنجاح إلى الإصدار v$version' : 'VeSec updated successfully to v$version';
+  static String updateNotAppliedWarning(String logPath) =>
+      _isAr ? 'لم يتم تطبيق التحديث — راجع السجل: $logPath' : 'Update did not apply — check log: $logPath';
 }
