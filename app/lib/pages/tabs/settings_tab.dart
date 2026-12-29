@@ -26,6 +26,7 @@ import 'package:localsend_app/util/native/pick_directory_path.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/settings_backup_helper.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
+import 'package:localsend_app/widget/ai_settings_card.dart';
 import 'package:localsend_app/widget/custom_dropdown_button.dart';
 import 'package:localsend_app/widget/dialogs/encryption_disabled_notice.dart';
 import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
@@ -893,6 +894,7 @@ class SettingsTab extends StatelessWidget {
                 ),
               ],
             ),
+            const AiSettingsCard(),
             const SettingsModExtrasSection(),
             _SettingsSection(
               title: t.settingsTab.other.title,

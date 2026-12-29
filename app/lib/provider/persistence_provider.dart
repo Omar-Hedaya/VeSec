@@ -1477,6 +1477,41 @@ class PersistenceService {
     await _prefs.setString('ls_peer_avatars_map_v1', json);
   }
 
+  // AI Assistant (BYOK & Local Models — API keys are stored locally only and excluded from JSON backups).
+  String getAiProvider() => _prefs.getString('ls_ai_provider_v1') ?? 'gemini';
+
+  Future<void> setAiProvider(String provider) async {
+    await _prefs.setString('ls_ai_provider_v1', provider);
+  }
+
+  String getAiApiKey(String provider) => _prefs.getString('ls_ai_key_${provider}_v1') ?? '';
+
+  Future<void> setAiApiKey(String provider, String key) async {
+    if (key.trim().isEmpty) {
+      await _prefs.remove('ls_ai_key_${provider}_v1');
+    } else {
+      await _prefs.setString('ls_ai_key_${provider}_v1', key.trim());
+    }
+  }
+
+  String getAiModel(String provider) => _prefs.getString('ls_ai_model_${provider}_v1') ?? '';
+
+  Future<void> setAiModel(String provider, String model) async {
+    await _prefs.setString('ls_ai_model_${provider}_v1', model.trim());
+  }
+
+  String getAiBaseUrl(String provider) => _prefs.getString('ls_ai_url_${provider}_v1') ?? '';
+
+  Future<void> setAiBaseUrl(String provider, String url) async {
+    await _prefs.setString('ls_ai_url_${provider}_v1', url.trim());
+  }
+
+  String getTranslateTargetLang() => _prefs.getString('ls_translate_target_lang_v1') ?? 'ar';
+
+  Future<void> setTranslateTargetLang(String lang) async {
+    await _prefs.setString('ls_translate_target_lang_v1', lang);
+  }
+
   Future<void> clear() async {
     await _prefs.clear();
   }

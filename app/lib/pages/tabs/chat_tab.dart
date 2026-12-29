@@ -6,6 +6,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/cross_file.dart';
 import 'package:localsend_app/model/persistence/favorite_device.dart';
@@ -15,6 +16,7 @@ import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/ai_assistant_service.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/chat_export_helper.dart';
 import 'package:localsend_app/util/chat_html_export_helper.dart';
@@ -27,12 +29,15 @@ import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
 import 'package:localsend_app/widget/chat_phase22_widgets.dart';
 import 'package:localsend_app/widget/chat_rich_widgets.dart';
-import 'package:localsend_app/widget/dialogs/chat_checklist_dialog.dart';
+import 'package:localsend_app/widget/dialogs/ai_assistant_dialog.dart';
+import 'package:localsend_app/widget/dialogs/chat_attachment_sheet.dart';
 import 'package:localsend_app/widget/dialogs/chat_peer_info_sheet.dart';
 import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_theme_sheet.dart';
 import 'package:localsend_app/widget/dialogs/immersive_image_viewer.dart';
+import 'package:localsend_app/widget/dialogs/pair_invite_dialog.dart';
 import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
+import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/vesec_avatar.dart';
 import 'package:localsend_app/widget/waveform_audio_bubble.dart';
@@ -82,6 +87,207 @@ class _ChatTabState extends State<ChatTab> with Refena {
   final _scrollController = ScrollController();
   final _flushingPeers = <String>{};
   bool _dragHovering = false;
+  final Map<String, String> _translationsByMsgId = {};
+  final Set<String> _translatingMsgIds = {};
+
+  Future<void> _sendSingleCrossFile(_ChatPeer peer, CrossFile crossFile) async {
+    final target = peer.onlineDevice;
+    if (target == null) {
+      final queued = await ref
+          .notifier(chatProvider)
+          .queueMessage(
+            peerId: peer.id,
+            peerAlias: peer.alias,
+            text: '',
+            attachmentName: crossFile.name,
+            attachmentPath: crossFile.path,
+            attachmentSize: crossFile.size,
+          );
+      _scrollToBottom();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(queued == null ? ModStrings.outboxLimitReached : ModStrings.msgQueuedWaitingPeer),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+      return;
+    }
+    await ref
+        .notifier(chatProvider)
+        .addMessage(
+          peerId: peer.id,
+          peerAlias: peer.alias,
+          isMe: true,
+          text: '',
+          attachmentName: crossFile.name,
+          attachmentPath: crossFile.path,
+          attachmentSize: crossFile.size,
+        );
+    _scrollToBottom();
+    await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
+  }
+
+  Future<void> _translateChatMessage(ChatMessage msg) async {
+    if (msg.text.trim().isEmpty || _translatingMsgIds.contains(msg.id)) return;
+    final persistence = ref.read(persistenceProvider);
+    final kind = AiProviderKind.fromId(persistence.getAiProvider());
+    if (kind != AiProviderKind.local && persistence.getAiApiKey(kind.id).isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.translationNotConfigured)));
+      }
+      return;
+    }
+    setState(() => _translatingMsgIds.add(msg.id));
+    try {
+      final targetLang = persistence.getTranslateTargetLang();
+      final translated = await AiAssistantService.translateText(persistence, text: msg.text, targetLang: targetLang);
+      if (mounted && translated.isNotEmpty) {
+        setState(() => _translationsByMsgId[msg.id] = translated);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.translationFailed(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _translatingMsgIds.remove(msg.id));
+    }
+  }
+
+  Future<void> _openEventComposer(_ChatPeer peer) async {
+    final titleCtrl = TextEditingController();
+    final dateCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: Text(ModStrings.attachEvent),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: InputDecoration(labelText: ModStrings.eventTitleHint),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: dateCtrl,
+              decoration: InputDecoration(labelText: ModStrings.eventDateHint),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: noteCtrl,
+              decoration: InputDecoration(labelText: ModStrings.eventNoteHint),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(t.general.cancel)),
+          FilledButton(
+            onPressed: () {
+              final title = titleCtrl.text.trim();
+              if (title.isEmpty) return;
+              final buf = StringBuffer('📅 $title');
+              if (dateCtrl.text.trim().isNotEmpty) buf.write('\n🕒 ${dateCtrl.text.trim()}');
+              if (noteCtrl.text.trim().isNotEmpty) buf.write('\n📝 ${noteCtrl.text.trim()}');
+              Navigator.of(dCtx).pop(buf.toString());
+            },
+            child: Text(ModStrings.sendNow),
+          ),
+        ],
+      ),
+    );
+    titleCtrl.dispose();
+    dateCtrl.dispose();
+    noteCtrl.dispose();
+    if (result != null && mounted) {
+      _composerController.text = result;
+      await _sendTextMessage(peer);
+    }
+  }
+
+  Future<void> _openLocationComposer(_ChatPeer peer) async {
+    final labelCtrl = TextEditingController();
+    final linkCtrl = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: Text(ModStrings.attachLocation),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: labelCtrl,
+              decoration: InputDecoration(labelText: ModStrings.locationLabelHint),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: linkCtrl,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(labelText: ModStrings.locationLinkHint),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: Text(t.general.cancel)),
+          FilledButton(
+            onPressed: () {
+              final loc = linkCtrl.text.trim();
+              if (loc.isEmpty) return;
+              final label = labelCtrl.text.trim();
+              final url = loc.startsWith('http') ? loc : 'https://maps.google.com/?q=${Uri.encodeComponent(loc)}';
+              Navigator.of(dCtx).pop(label.isNotEmpty ? '📍 $label\n$url' : '📍 $url');
+            },
+            child: Text(ModStrings.sendNow),
+          ),
+        ],
+      ),
+    );
+    labelCtrl.dispose();
+    linkCtrl.dispose();
+    if (result != null && mounted) {
+      _composerController.text = result;
+      await _sendTextMessage(peer);
+    }
+  }
+
+  Future<void> _openAttachmentSheet(_ChatPeer peer) async {
+    final action = await ChatAttachmentSheet.open(context);
+    if (action == null || !mounted) return;
+    switch (action) {
+      case ChatAttachAction.gallery:
+        final picked = await ImagePicker().pickMedia();
+        if (picked != null && mounted) {
+          final cf = await CrossFileConverters.convertFile(File(picked.path));
+          await _sendSingleCrossFile(peer, cf);
+        }
+      case ChatAttachAction.camera:
+        final photo = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 90);
+        if (photo != null && mounted) {
+          final cf = await CrossFileConverters.convertFile(File(photo.path));
+          await _sendSingleCrossFile(peer, cf);
+        }
+      case ChatAttachAction.document:
+        await _sendAttachment(peer);
+      case ChatAttachAction.contact:
+        final vcf = await VcardShareDialog.open(context);
+        if (vcf != null && mounted) {
+          final cf = await CrossFileConverters.convertFile(vcf);
+          await _sendSingleCrossFile(peer, cf);
+        }
+      case ChatAttachAction.poll:
+        final pollText = await ChatPollDialog.open(context);
+        if (pollText != null && mounted) {
+          _composerController.text = pollText;
+          await _sendTextMessage(peer);
+        }
+      case ChatAttachAction.event:
+        await _openEventComposer(peer);
+      case ChatAttachAction.location:
+        await _openLocationComposer(peer);
+    }
+  }
 
   Future<void> _handleDroppedFiles(_ChatPeer peer, DropDoneDetails event) async {
     if (mounted) setState(() => _dragHovering = false);
@@ -403,6 +609,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
                       },
                       icon: const Icon(Icons.copy_outlined),
                       label: Text(ModStrings.copyMessage),
+                    ),
+                  if (msg.text.isNotEmpty && !msg.isDeleted)
+                    TextButton.icon(
+                      onPressed: () async {
+                        Navigator.of(sheetCtx).pop();
+                        await _translateChatMessage(msg);
+                      },
+                      icon: const Icon(Icons.translate, size: 18),
+                      label: Text(ModStrings.translateMessage),
                     ),
                   if (msg.deliveryStatus == 'queued' || msg.deliveryStatus == 'failed') ...[
                     if (peer.onlineDevice != null)
@@ -917,6 +1132,11 @@ class _ChatTabState extends State<ChatTab> with Refena {
         Row(
           children: [
             Expanded(child: Text(ModStrings.chatTab, style: Theme.of(context).textTheme.titleLarge)),
+            IconButton(
+              tooltip: ModStrings.addPeerInvite,
+              icon: const Icon(Icons.person_add_outlined),
+              onPressed: () async => PairInviteDialog.open(context),
+            ),
             if (hiddenCount > 0)
               FilterChip(
                 avatar: Icon(_showHiddenChats ? Icons.lock_open : Icons.lock, size: 14),
@@ -1800,6 +2020,52 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                         ),
                                                                       ),
                                                               ),
+                                                            if (_translatingMsgIds.contains(msg.id))
+                                                              Padding(
+                                                                padding: const EdgeInsets.only(top: 5),
+                                                                child: Text(
+                                                                  ModStrings.translatingLabel,
+                                                                  style: attachmentMetaStyle?.copyWith(fontStyle: FontStyle.italic),
+                                                                ),
+                                                              ),
+                                                            if (_translationsByMsgId[msg.id] != null)
+                                                              Container(
+                                                                margin: const EdgeInsets.only(top: 6),
+                                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                                                decoration: BoxDecoration(
+                                                                  color: colors.surface.withValues(alpha: 0.45),
+                                                                  borderRadius: BorderRadius.circular(8),
+                                                                  border: BorderDirectional(
+                                                                    start: BorderSide(color: colors.primary, width: 2.5),
+                                                                  ),
+                                                                ),
+                                                                child: Column(
+                                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                                  children: [
+                                                                    Directionality(
+                                                                      textDirection: detectLineDirection(_translationsByMsgId[msg.id]!),
+                                                                      child: Text(
+                                                                        _translationsByMsgId[msg.id]!,
+                                                                        style: const TextStyle(fontSize: 13),
+                                                                      ),
+                                                                    ),
+                                                                    Align(
+                                                                      alignment: AlignmentDirectional.centerEnd,
+                                                                      child: InkWell(
+                                                                        onTap: () => setState(() => _translationsByMsgId.remove(msg.id)),
+                                                                        child: Text(
+                                                                          ModStrings.hideTranslation,
+                                                                          style: TextStyle(
+                                                                            color: colors.primary,
+                                                                            fontSize: 10,
+                                                                            fontWeight: FontWeight.w700,
+                                                                          ),
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              ),
                                                             if (msg.reactions.isNotEmpty)
                                                               EmojiReactionPills(
                                                                 reactions: msg.reactions,
@@ -2023,59 +2289,80 @@ class _ChatTabState extends State<ChatTab> with Refena {
               SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: ModStrings.attachFile,
-                        icon: const Icon(Icons.attach_file),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () async => _sendAttachment(peer),
-                      ),
-                      IconButton(
-                        tooltip: ModStrings.createPoll,
-                        icon: const Icon(Icons.poll_outlined),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () async {
-                          final pollText = await ChatPollDialog.open(context);
-                          if (pollText == null || !mounted) return;
-                          _composerController.text = pollText;
-                          await _sendTextMessage(peer);
-                        },
-                      ),
-                      IconButton(
-                        tooltip: ModStrings.createChecklist,
-                        icon: const Icon(Icons.checklist_outlined),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () async {
-                          final listText = await ChatChecklistDialog.open(context);
-                          if (listText == null || !mounted) return;
-                          _composerController.text = listText;
-                          await _sendTextMessage(peer);
-                        },
-                      ),
-                      IconButton(
-                        tooltip: _isRecording ? ModStrings.stopRecording : ModStrings.recordVoiceNote,
-                        icon: Icon(_isRecording ? Icons.stop_circle : Icons.mic_none, color: _isRecording ? Colors.red : null),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () async => _toggleVoiceNote(peer),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          controller: _composerController,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) async => _sendTextMessage(peer),
-                          decoration: InputDecoration(
-                            hintText: ModStrings.typeMessageHint,
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+                  child: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _composerController,
+                    builder: (context, value, _) {
+                      final hasText = value.text.trim().isNotEmpty;
+                      final showSend = hasText && !_isRecording;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHighest.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.35)),
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  IconButton(
+                                    tooltip: ModStrings.attachFile,
+                                    icon: const Icon(Icons.attach_file, size: 22),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () async => _openAttachmentSheet(peer),
+                                  ),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _composerController,
+                                      minLines: 1,
+                                      maxLines: 6,
+                                      keyboardType: TextInputType.multiline,
+                                      textInputAction: TextInputAction.newline,
+                                      textDirection: detectLineDirection(value.text),
+                                      decoration: InputDecoration(
+                                        hintText: ModStrings.typeMessageHint,
+                                        border: InputBorder.none,
+                                        isDense: true,
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: ModStrings.aiAssistantTitle,
+                                    icon: Icon(Icons.auto_awesome, size: 20, color: colors.primary),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () async => AiAssistantDialog.open(context),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      IconButton.filled(
-                        icon: const Icon(Icons.send),
-                        onPressed: () async => _sendTextMessage(peer),
-                      ),
-                    ],
+                          const SizedBox(width: 6),
+                          IconButton.filled(
+                            tooltip: showSend ? ModStrings.sendNow : (_isRecording ? ModStrings.stopRecording : ModStrings.recordVoiceNote),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(46, 46),
+                              backgroundColor: _isRecording ? Colors.redAccent : colors.primary,
+                            ),
+                            icon: Icon(
+                              showSend ? Icons.send : (_isRecording ? Icons.stop : Icons.mic),
+                              color: Colors.black,
+                            ),
+                            onPressed: () async {
+                              if (showSend) {
+                                await _sendTextMessage(peer);
+                              } else {
+                                await _toggleVoiceNote(peer);
+                              }
+                            },
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),

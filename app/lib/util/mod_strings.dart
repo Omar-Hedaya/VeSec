@@ -817,4 +817,57 @@ class ModStrings {
   static String get modExtrasSectionSub => _isAr
       ? 'مزامنة الحافظة، ساعات الهدوء، المجلد المشارك، ضغط الصور، التحديثات والمزيد'
       : 'Clipboard sync, quiet hours, shared folder, compression, updates & more';
+
+  // WhatsApp-style attachment sheet
+  static String get attachGallery => _isAr ? 'المعرض' : 'Gallery';
+  static String get attachCamera => _isAr ? 'الكاميرا' : 'Camera';
+  static String get attachDocument => _isAr ? 'مستند' : 'Document';
+  static String get attachContact => _isAr ? 'جهة اتصال' : 'Contact';
+  static String get attachPoll => _isAr ? 'استطلاع' : 'Poll';
+  static String get attachEvent => _isAr ? 'مناسبة' : 'Event';
+  static String get attachLocation => _isAr ? 'الموقع' : 'Location';
+  static String get eventTitleHint => _isAr ? 'عنوان المناسبة' : 'Event title';
+  static String get eventDateHint => _isAr ? 'التاريخ والوقت (مثال: الجمعة 8 م)' : 'Date & time (e.g. Fri 8 PM)';
+  static String get eventNoteHint => _isAr ? 'ملاحظات أو مكان (اختياري)' : 'Notes or venue (optional)';
+  static String get locationLabelHint => _isAr ? 'اسم المكان (اختياري)' : 'Place name (optional)';
+  static String get locationLinkHint => _isAr ? 'رابط خرائط أو إحداثيات (lat, lng)' : 'Maps link or coordinates (lat, lng)';
+
+  // Peer Invite Link / QR
+  static String get addPeerInvite => _isAr ? 'إضافة جهاز / رابط دعوة' : 'Add Peer / Invite';
+  static String get myInviteTab => _isAr ? 'دعوتي (QR)' : 'My Invite (QR)';
+  static String get joinPeerTab => _isAr ? 'إضافة جهاز' : 'Add Peer';
+  static String get pasteInviteHint => _isAr ? 'ألصق رابط vesec://pair أو IP:Port' : 'Paste vesec://pair link or IP:Port';
+  static String get inviteAliasHint => _isAr ? 'اسم الجهاز (اختياري)' : 'Device alias (optional)';
+  static String get inviteOfflineNote =>
+      _isAr ? 'الاقتران المحلي يعمل بدون إنترنت أو حسابات. يدعم ربط الشبكة مباشرة.' : 'Local LAN pairing works offline without accounts or servers.';
+  static String get inviteAddedSuccess => _isAr ? 'تمت إضافة الجهاز إلى المفضلة بنجاح' : 'Device added to favorites';
+  static String get inviteInvalidInput => _isAr ? 'صيغة الرابط أو IP:Port غير صالحة' : 'Invalid invite link or IP:Port format';
+  static String get copyInviteLink => _isAr ? 'نسخ رابط الدعوة' : 'Copy invite link';
+  static String get inviteLinkCopied => _isAr ? 'تم نسخ رابط الدعوة' : 'Invite link copied';
+
+  // In-chat translation
+  static String get translateMessage => _isAr ? 'ترجمة' : 'Translate';
+  static String get translatingLabel => _isAr ? 'جارٍ الترجمة...' : 'Translating...';
+  static String get hideTranslation => _isAr ? 'إخفاء الترجمة' : 'Hide';
+  static String get translationNotConfigured =>
+      _isAr ? 'قم بضبط مزود الذكاء الاصطناعي في الإعدادات لتفعيل الترجمة' : 'Configure an AI provider in Settings to enable translation';
+  static String translationFailed(Object e) => _isAr ? 'تعذرت الترجمة: $e' : 'Translation failed: $e';
+
+  // VeSec AI Assistant
+  static String get aiAssistantTitle => _isAr ? 'مساعد VeSec الذكي' : 'VeSec AI Assistant';
+  static String get aiAssistantSub =>
+      _isAr ? 'BYOK (Gemini / OpenRouter / Groq / نماذج محلية Ollama)' : 'BYOK (Gemini / OpenRouter / Groq / Local Ollama)';
+  static String get aiProviderLabel => _isAr ? 'مزود الذكاء الاصطناعي' : 'AI provider';
+  static String get aiApiKeyLabel => _isAr ? 'مفتاح API (محلي فقط ولا يُصدَّر بالنسخ الاحتياطي)' : 'API key (local only, excluded from backups)';
+  static String get aiModelLabel => _isAr ? 'معرّف النموذج (Model ID)' : 'Model ID';
+  static String get aiBaseUrlLabel => _isAr ? 'عنوان الخادم (Base URL)' : 'Base URL';
+  static String get aiTranslateLangLabel => _isAr ? 'لغة الترجمة الافتراضية' : 'Default translation language';
+  static String get aiOpenAssistant => _isAr ? 'فتح المساعد الذكي' : 'Open AI Assistant';
+  static String get aiTestConnection => _isAr ? 'اختبار الاتصال' : 'Test connection';
+  static String get aiAskHint => _isAr ? 'اسأل عن VeSec أو اطلب تعديل إعداد...' : 'Ask about VeSec or request an action...';
+  static String get aiConfirmAction => _isAr ? 'تأكيد تنفيذ الإجراء؟' : 'Confirm action?';
+  static String get aiActionConfirmed => _isAr ? 'تم تنفيذ الإجراء' : 'Action executed';
+  static String get aiLocalModelWarning => _isAr
+      ? 'النماذج المحلية الضخمة (.gguf) قد تستهلك ذاكرة ومساحة عالية على أندرويد. يُنصح بربط Ollama عبر LAN أو مزود BYOK.'
+      : 'Large on-device .gguf models consume significant RAM/storage on Android. Prefer LAN Ollama or a cloud BYOK provider.';
 }
