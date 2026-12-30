@@ -13,7 +13,7 @@
 [CmdletBinding()]
 param(
     [string]$InstallDir = "",
-    [string]$Repo = "Omar-Hedaya/localsend",
+    [string]$Repo = "Omar-Hedaya/VeSec",
     [string]$ZipPath = "",
     [int]$ParentPid = 0,
     [string]$ExpectedSha256 = "",
@@ -407,12 +407,12 @@ try {
         $Tag = $Release.tag_name
         Write-UpdateLog -Message "Latest release resolved: $Tag"
 
-        $Asset = $Release.assets | Where-Object { $_.name -like "vesec-*-windows-x64.zip" -or $_.name -eq "vesec-windows-x64.zip" } | Select-Object -First 1
+        $Asset = $Release.assets | Where-Object { $_.name -like "VeSec-v*-Windows.zip" -or $_.name -like "vesec-*-windows-x64.zip" -or $_.name -eq "vesec-windows-x64.zip" } | Select-Object -First 1
         if (-not $Asset) {
             $Asset = $Release.assets | Where-Object { $_.name -eq "localsend-mod-windows-x64.zip" } | Select-Object -First 1
         }
         if (-not $Asset) {
-            $Asset = $Release.assets | Where-Object { $_.name -match "windows.*(x64|x86_64).*\.zip$" } | Select-Object -First 1
+            $Asset = $Release.assets | Where-Object { $_.name -match "(?i)windows.*\.zip$" } | Select-Object -First 1
         }
         if (-not $Asset) {
             throw "No compatible Windows x64 .zip release asset found in $Tag."

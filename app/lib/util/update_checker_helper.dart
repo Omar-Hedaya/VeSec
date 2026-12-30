@@ -62,16 +62,16 @@ class UpdateCheckResult {
   }
 }
 
-/// Checks GitHub Releases API for newer versions of Omar-Hedaya/localsend.
+/// Checks GitHub Releases API for newer versions of Omar-Hedaya/VeSec.
 class UpdateCheckerHelper {
   UpdateCheckerHelper._();
 
   static const compiledBuildSha = String.fromEnvironment('VESEC_BUILD_SHA');
   static const compiledBuildNumber = String.fromEnvironment('VESEC_BUILD_NUMBER');
   static const compiledBuildVersion = String.fromEnvironment('VESEC_BUILD_VERSION');
-  static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases/latest';
-  static const _releasesListUrl = 'https://api.github.com/repos/Omar-Hedaya/localsend/releases?per_page=10';
-  static const _releasesPageUrl = 'https://github.com/Omar-Hedaya/localsend/releases';
+  static const _apiUrl = 'https://api.github.com/repos/Omar-Hedaya/VeSec/releases/latest';
+  static const _releasesListUrl = 'https://api.github.com/repos/Omar-Hedaya/VeSec/releases?per_page=10';
+  static const _releasesPageUrl = 'https://github.com/Omar-Hedaya/VeSec/releases';
   static final _sha256Regex = RegExp(r'\b([a-fA-F0-9]{64})\b');
   static final _buildShaRegex = RegExp(r'build[\s_-]*sha\s*[:=]\s*([a-fA-F0-9]{7,40})', caseSensitive: false);
   static final _hexShaRegex = RegExp(r'^[a-fA-F0-9]{7,40}$');

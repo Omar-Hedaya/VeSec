@@ -8,7 +8,7 @@
 
 #define MyAppName "VeSec"
 #define MyAppPublisher "Omar Hedaya"
-#define MyAppURL "https://github.com/Omar-Hedaya/localsend"
+#define MyAppURL "https://github.com/Omar-Hedaya/VeSec"
 #define MyAppExeName "VeSec.exe"
 
 [Setup]
