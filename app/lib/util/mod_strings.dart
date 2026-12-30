@@ -656,8 +656,9 @@ class ModStrings {
   static String get vesecBrand => 'VeSec';
   static String get vesecSubtitle => _isAr ? 'السرعة • الأمان' : 'Velocity • Security';
   static String get vesecVersion => 'v1.0.0';
-  static String get vesecRepoUrl => 'https://github.com/Omar-Hedaya/localsend';
-  static String get vesecReleasesUrl => 'https://github.com/Omar-Hedaya/localsend/releases/latest';
+  static String get vesecRepoUrl => 'https://github.com/Omar-Hedaya/VeSec';
+  static String get vesecReleasesUrl => 'https://github.com/Omar-Hedaya/VeSec/releases/latest';
+  static String get vesecWebsiteUrl => 'https://omar-hedaya.github.io/VeSec/';
   static String get copyBuildInfo => _isAr ? 'نسخ معلومات الإصدار' : 'Copy build info';
   static String get buildInfoCopied => _isAr ? 'تم نسخ معلومات الإصدار' : 'Build info copied';
   static String get shareVesec => _isAr ? 'مشاركة VeSec (QR)' : 'Share VeSec (QR)';
@@ -750,6 +751,8 @@ class ModStrings {
   static String get descMulticastGroup => _isAr ? 'عنوان UDP لاكتشاف الأجهزة تلقائياً' : 'UDP multicast address for peer discovery';
   static String get descAbout => _isAr ? 'الإصدار والرابط ومعلومات البناء' : 'Version, GitHub link, and build info';
   static String get aboutVesec => _isAr ? 'عن VeSec' : 'About VeSec';
+  static String get vesecWebsiteLabel => _isAr ? 'الموقع الرسمي' : 'Official Website';
+  static String get descWebsite => _isAr ? 'زيارة الموقع الرسمي لـ VeSec' : 'Visit the official VeSec website';
   static String get vesecRepoLabel => _isAr ? 'مستودع VeSec (GitHub)' : 'VeSec GitHub';
   static String get descSupport => _isAr ? 'مستودع VeSec الرسمي على GitHub' : 'Official VeSec repository on GitHub';
   static String get descPrivacyPolicy => _isAr ? 'عرض سياسة الخصوصية على الويب' : 'View the privacy policy in your browser';

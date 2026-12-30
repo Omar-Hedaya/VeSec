@@ -184,15 +184,21 @@ class AboutPage extends StatelessWidget {
             children: [
               TextButton(
                 onPressed: () async {
-                  await launchUrl(Uri.parse('https://localsend.org'));
+                  await launchUrl(
+                    Uri.parse(ModStrings.vesecWebsiteUrl),
+                    mode: LaunchMode.externalApplication,
+                  );
                 },
-                child: const Text('Homepage'),
+                child: Text(ModStrings.vesecWebsiteLabel),
               ),
               TextButton(
                 onPressed: () async {
-                  await launchUrl(Uri.parse('https://github.com/localsend/localsend'), mode: LaunchMode.externalApplication);
+                  await launchUrl(
+                    Uri.parse(ModStrings.vesecRepoUrl),
+                    mode: LaunchMode.externalApplication,
+                  );
                 },
-                child: const Text('Source Code (Github)'),
+                child: Text(ModStrings.vesecRepoLabel),
               ),
               TextButton(
                 onPressed: () async {

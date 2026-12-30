@@ -911,6 +911,17 @@ class SettingsTab extends StatelessWidget {
                   },
                 ),
                 _ButtonEntry(
+                  label: ModStrings.vesecWebsiteLabel,
+                  description: ModStrings.descWebsite,
+                  buttonLabel: t.general.open,
+                  onTap: () async {
+                    await launchUrl(
+                      Uri.parse(ModStrings.vesecWebsiteUrl),
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
+                ),
+                _ButtonEntry(
                   label: ModStrings.vesecRepoLabel,
                   description: ModStrings.descSupport,
                   buttonLabel: t.general.open,
