@@ -94,10 +94,14 @@ class ChatMediaStreamServer {
   int? _port;
   final Map<String, _StreamEntry> _entries = {};
 
+  /// Callback invoked when a peer sends a lightweight JSON payload to `POST /api/chat/message`.
+  void Function(Map<String, dynamic> payload, String? senderIp)? onIncomingChatMessage;
+
   int? get port => _port;
 
   static const Set<String> imageExtensions = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'};
   static const Set<String> videoExtensions = {'.mp4', '.mkv', '.mov', '.avi', '.webm', '.m4v', '.3gp'};
+  static const Set<String> audioExtensions = {'.m4a', '.wav', '.mp3', '.ogg', '.aac', '.opus', '.flac', '.3ga'};
 
   static bool isImageName(String? name) {
     if (name == null || name.isEmpty) return false;
@@ -109,7 +113,12 @@ class ChatMediaStreamServer {
     return videoExtensions.contains(p.extension(name).toLowerCase());
   }
 
-  static bool isStreamableMediaName(String? name) => isImageName(name) || isVideoName(name);
+  static bool isAudioName(String? name) {
+    if (name == null || name.isEmpty) return false;
+    return audioExtensions.contains(p.extension(name).toLowerCase());
+  }
+
+  static bool isStreamableMediaName(String? name) => isImageName(name) || isVideoName(name) || isAudioName(name);
 
   static String inferMimeType(String fileName) {
     switch (p.extension(fileName).toLowerCase()) {
@@ -137,6 +146,21 @@ class ChatMediaStreamServer {
         return 'video/x-msvideo';
       case '.3gp':
         return 'video/3gpp';
+      case '.m4a':
+        return 'audio/mp4';
+      case '.wav':
+        return 'audio/wav';
+      case '.mp3':
+        return 'audio/mpeg';
+      case '.ogg':
+      case '.opus':
+        return 'audio/ogg';
+      case '.aac':
+        return 'audio/aac';
+      case '.flac':
+        return 'audio/flac';
+      case '.3ga':
+        return 'audio/3gpp';
       default:
         return 'application/octet-stream';
     }
@@ -269,6 +293,28 @@ class ChatMediaStreamServer {
       res.headers.set('X-Content-Type-Options', 'nosniff');
 
       final segments = req.uri.pathSegments;
+      if (req.method == 'POST' && segments.length == 3 && segments[0] == 'api' && segments[1] == 'chat' && segments[2] == 'message') {
+        final rawBody = await utf8.decoder.bind(req).join();
+        if (rawBody.length > 512 * 1024) {
+          res.statusCode = HttpStatus.requestEntityTooLarge;
+          await res.close();
+          return;
+        }
+        final decoded = jsonDecode(rawBody);
+        if (decoded is! Map<String, dynamic>) {
+          res.statusCode = HttpStatus.badRequest;
+          await res.close();
+          return;
+        }
+        final remoteIp = req.connectionInfo?.remoteAddress.address;
+        onIncomingChatMessage?.call(decoded, remoteIp);
+        res.statusCode = HttpStatus.ok;
+        res.headers.contentType = ContentType.json;
+        res.write('{"ok":true}');
+        await res.close();
+        return;
+      }
+
       if ((req.method != 'GET' && req.method != 'HEAD') ||
           segments.length != 4 ||
           segments[0] != 'api' ||
@@ -431,6 +477,87 @@ class ChatMediaStreamServer {
       if (targetFile != null && await targetFile.exists()) {
         try {
           await targetFile.delete();
+        } catch (_) {}
+      }
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Sends a lightweight JSON chat payload (`type: "text"` or `type: "media"`) directly
+  /// to the peer's `POST /api/chat/message` endpoint on [port] (default `preferredPort`).
+  /// Returns `true` when the peer acknowledges with HTTP 2xx.
+  static Future<bool> sendJsonChatMessage({
+    required String peerIp,
+    required Map<String, dynamic> payload,
+    int port = preferredPort,
+  }) async {
+    if (peerIp.trim().isEmpty) return false;
+    final formattedHost = peerIp.contains(':') && !peerIp.startsWith('[') ? '[$peerIp]' : peerIp;
+    final uri = Uri.tryParse('http://$formattedHost:$port/api/chat/message');
+    if (uri == null) return false;
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final req = await client.postUrl(uri);
+      req.headers.contentType = ContentType.json;
+      final body = utf8.encode(jsonEncode(payload));
+      req.contentLength = body.length;
+      req.add(body);
+      final res = await req.close().timeout(const Duration(seconds: 5));
+      await res.drain<void>();
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Downloads a remote voice note or media file into the app's private cache directory
+  /// (`getTemporaryDirectory()/vesec_chat_cache`) for inline playback — NEVER to `Downloads`.
+  static Future<File?> downloadToCache(String url, String fileName) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    final tempDir = await getTemporaryDirectory();
+    final cacheDir = Directory(p.join(tempDir.path, 'vesec_chat_cache'));
+    if (!await cacheDir.exists()) {
+      await cacheDir.create(recursive: true);
+    }
+
+    final safeName = p.basename(fileName).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final cacheKey = url.hashCode.toUnsigned(32).toRadixString(16);
+    final target = File(p.join(cacheDir.path, '${cacheKey}_$safeName'));
+    if (await target.exists() && await target.length() > 0) {
+      return target;
+    }
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    IOSink? sink;
+    try {
+      final req = await client.getUrl(uri);
+      final res = await req.close();
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        await res.drain<void>();
+        return null;
+      }
+      final activeSink = target.openWrite();
+      sink = activeSink;
+      await activeSink.addStream(res);
+      await activeSink.flush();
+      await activeSink.close();
+      sink = null;
+      return target;
+    } catch (_) {
+      if (sink != null) {
+        try {
+          await sink.close();
+        } catch (_) {}
+      }
+      if (await target.exists()) {
+        try {
+          await target.delete();
         } catch (_) {}
       }
       return null;

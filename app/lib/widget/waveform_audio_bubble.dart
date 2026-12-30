@@ -3,17 +3,30 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:localsend_app/util/chat_media_storage.dart';
+import 'package:localsend_app/util/chat_media_stream_server.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 
 /// Inline voice note bubble with Play/Pause toggle, interactive seek bar,
-/// current/total duration, automatic reset on completion, and single-active-player behavior.
+/// current/total duration, automatic reset on completion, optional remote stream caching,
+/// explicit Save-to-Downloads action, and single-active-player behavior.
 class WaveformAudioBubble extends StatefulWidget {
   final String label;
   final String? filePath;
+  final String? streamUrl;
   final VoidCallback? onPlay;
+  final VoidCallback? onSave;
+  final bool isSaving;
 
-  const WaveformAudioBubble({required this.label, this.filePath, this.onPlay, super.key});
+  const WaveformAudioBubble({
+    required this.label,
+    this.filePath,
+    this.streamUrl,
+    this.onPlay,
+    this.onSave,
+    this.isSaving = false,
+    super.key,
+  });
 
   @override
   State<WaveformAudioBubble> createState() => _WaveformAudioBubbleState();
@@ -29,6 +42,8 @@ class _WaveformAudioBubbleState extends State<WaveformAudioBubble> {
   int _speedIndex = 0;
   bool _isPlaying = false;
   bool _isLoaded = false;
+  bool _isCaching = false;
+  String? _cachedPath;
   int _positionMs = 0;
   int _durationMs = 0;
 
@@ -80,13 +95,35 @@ class _WaveformAudioBubbleState extends State<WaveformAudioBubble> {
   }
 
   Future<void> _togglePlayPause() async {
-    final rawPath = widget.filePath;
-    if (rawPath == null || !isAudioPlaybackSupported) {
+    if (!isAudioPlaybackSupported) {
       widget.onPlay?.call();
       return;
     }
 
-    final resolvedPath = await ChatMediaStorage.resolveExistingPath(rawPath, fileName: widget.label);
+    String? resolvedPath;
+    final rawPath = widget.filePath ?? _cachedPath;
+    if (rawPath != null) {
+      resolvedPath = await ChatMediaStorage.resolveExistingPath(rawPath, fileName: widget.label);
+    }
+
+    // Streamed voice note not yet cached locally: fetch into private app cache (NEVER Downloads).
+    if ((resolvedPath == null || !await File(resolvedPath).exists()) && widget.streamUrl != null && widget.streamUrl!.isNotEmpty) {
+      if (_isCaching) return;
+      setState(() => _isCaching = true);
+      try {
+        final cached = await ChatMediaStreamServer.downloadToCache(widget.streamUrl!, widget.label);
+        if (!mounted) return;
+        if (cached == null) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.chatMediaUnavailable)));
+          return;
+        }
+        _cachedPath = cached.path;
+        resolvedPath = cached.path;
+      } finally {
+        if (mounted) setState(() => _isCaching = false);
+      }
+    }
+
     if (resolvedPath == null || !await File(resolvedPath).exists()) {
       widget.onPlay?.call();
       return;
@@ -168,12 +205,14 @@ class _WaveformAudioBubbleState extends State<WaveformAudioBubble> {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              icon: Icon(_isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill, size: 30),
+              icon: _isCaching
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(_isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill, size: 30),
               color: primary,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
               tooltip: _isPlaying ? ModStrings.stopRecording : ModStrings.playVoiceNote,
-              onPressed: _togglePlayPause,
+              onPressed: _isCaching ? null : _togglePlayPause,
             ),
             const SizedBox(width: 4),
             GestureDetector(
@@ -204,6 +243,18 @@ class _WaveformAudioBubbleState extends State<WaveformAudioBubble> {
                 child: Text(speedLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
               ),
             ),
+            if (widget.onSave != null) ...[
+              const SizedBox(width: 2),
+              IconButton(
+                icon: widget.isSaving
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.download_rounded, size: 18),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                tooltip: ModStrings.chatDownloadMedia,
+                onPressed: widget.isSaving ? null : widget.onSave,
+              ),
+            ],
           ],
         ),
         if (_isLoaded || _durationMs > 0)

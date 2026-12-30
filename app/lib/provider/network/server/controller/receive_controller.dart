@@ -273,7 +273,7 @@ class ReceiveController {
                 mediaStreamUrl: streamUrl,
                 mediaThumbnailBase64: meta.thumbnailBase64,
               );
-          if (server.ref.read(persistenceProvider).getChatMediaAutoDownload()) {
+          if (server.ref.read(persistenceProvider).getChatMediaAutoDownload() && !ChatMediaStreamServer.isAudioName(meta.fileName)) {
             unawaited(() async {
               final saved = await ChatMediaStreamServer.downloadToDownloads(streamUrl, meta.fileName);
               if (saved != null) {

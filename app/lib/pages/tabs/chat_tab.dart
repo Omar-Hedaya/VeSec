@@ -16,6 +16,7 @@ import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/ai_assistant_service.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
@@ -156,8 +157,14 @@ class _ChatTabState extends State<ChatTab> with Refena {
 
   final Set<String> _downloadingMediaIds = {};
 
-  Future<bool> _sendStreamableMediaIfEnabled(_ChatPeer peer, Device target, CrossFile crossFile) async {
-    if (ref.read(persistenceProvider).getChatMediaAutoDownload()) return false;
+  Future<bool> _sendStreamableMediaIfEnabled(
+    _ChatPeer peer,
+    Device target,
+    CrossFile crossFile, {
+    bool forceStream = false,
+    bool skipLocalAdd = false,
+  }) async {
+    if (!forceStream && ref.read(persistenceProvider).getChatMediaAutoDownload()) return false;
     final path = crossFile.path;
     if (path == null || path.isEmpty || !ChatMediaStreamServer.isStreamableMediaName(crossFile.name)) {
       return false;
@@ -170,35 +177,57 @@ class _ChatTabState extends State<ChatTab> with Refena {
       fileName: crossFile.name,
       peerIp: target.ip,
     );
-    await ref
-        .notifier(chatProvider)
-        .addMessage(
-          peerId: peer.id,
-          peerAlias: peer.alias,
-          isMe: true,
-          text: '',
-          attachmentName: crossFile.name,
-          attachmentPath: crossFile.path,
-          attachmentSize: crossFile.size,
-          mediaId: meta.mediaId,
-          mediaMimeType: meta.mimeType,
-          mediaThumbnailBase64: meta.thumbnailBase64,
-        );
-    _scrollToBottom();
+    if (!skipLocalAdd) {
+      await ref
+          .notifier(chatProvider)
+          .addMessage(
+            peerId: peer.id,
+            peerAlias: peer.alias,
+            isMe: true,
+            text: '',
+            attachmentName: crossFile.name,
+            attachmentPath: crossFile.path,
+            attachmentSize: crossFile.size,
+            mediaId: meta.mediaId,
+            mediaMimeType: meta.mimeType,
+            mediaThumbnailBase64: meta.thumbnailBase64,
+          );
+      _scrollToBottom();
+    }
 
-    final encoded = utf8.encode('$chatMediaMessagePrefix${jsonEncode(meta.toJson())}');
-    final metaFile = CrossFile(
-      name: 'media.json',
-      fileType: ls.FileType.text,
-      size: encoded.length,
-      thumbnail: null,
-      asset: null,
-      path: null,
-      bytes: encoded,
-      lastModified: null,
-      lastAccessed: null,
-    );
-    await ref.notifier(sendProvider).startSession(target: target, files: [metaFile], background: true);
+    final targetIp = target.ip;
+    final myAlias = ref.read(settingsProvider).alias;
+    final myId = ref.read(securityProvider).certificateHash;
+    final jsonSent = (targetIp != null && targetIp.isNotEmpty)
+        ? await ChatMediaStreamServer.sendJsonChatMessage(
+            peerIp: targetIp,
+            payload: {
+              'id': meta.mediaId,
+              'type': 'media',
+              'timestamp': DateTime.now().millisecondsSinceEpoch,
+              'senderId': myId,
+              'senderAlias': myAlias,
+              'media': meta.toJson(),
+            },
+          )
+        : false;
+
+    if (!jsonSent) {
+      // Fallback metadata transport for peers behind strict firewall on 53318.
+      final encoded = utf8.encode('$chatMediaMessagePrefix${jsonEncode(meta.toJson())}');
+      final metaFile = CrossFile(
+        name: 'media.json',
+        fileType: ls.FileType.text,
+        size: encoded.length,
+        thumbnail: null,
+        asset: null,
+        path: null,
+        bytes: encoded,
+        lastModified: null,
+        lastAccessed: null,
+      );
+      await ref.notifier(sendProvider).startSession(target: target, files: [metaFile], background: true);
+    }
     return true;
   }
 
@@ -614,21 +643,36 @@ class _ChatTabState extends State<ChatTab> with Refena {
               continue;
             }
             final crossFile = await CrossFileConverters.convertFile(f);
-            await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
-          } else if (item.text.isNotEmpty) {
-            final encoded = utf8.encode('$chatMessagePrefix${item.text}');
-            final msgFile = CrossFile(
-              name: 'message.txt',
-              fileType: ls.FileType.text,
-              size: encoded.length,
-              thumbnail: null,
-              asset: null,
-              path: null,
-              bytes: encoded,
-              lastModified: null,
-              lastAccessed: null,
+            final peerObj = _ChatPeer(id: peerId, alias: item.peerAlias, onlineDevice: target, lastMessage: null);
+            final streamed = await _sendStreamableMediaIfEnabled(
+              peerObj,
+              target,
+              crossFile,
+              forceStream: ChatMediaStreamServer.isAudioName(crossFile.name),
+              skipLocalAdd: true,
             );
-            await ref.notifier(sendProvider).startSession(target: target, files: [msgFile], background: true);
+            if (!streamed) {
+              await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
+            }
+          } else if (item.text.isNotEmpty) {
+            final targetIp = target.ip;
+            if (targetIp == null || targetIp.isEmpty) {
+              throw StateError('Target peer IP missing');
+            }
+            final ok = await ChatMediaStreamServer.sendJsonChatMessage(
+              peerIp: targetIp,
+              payload: {
+                'id': item.messageId,
+                'type': 'text',
+                'text': item.text,
+                'timestamp': item.createdAtMs,
+                'senderId': ref.read(securityProvider).certificateHash,
+                'senderAlias': ref.read(settingsProvider).alias,
+              },
+            );
+            if (!ok) {
+              throw StateError('Peer chat endpoint unreachable');
+            }
           }
           await chatNotifier.updateMessageStatus(peerId, item.messageId, 'sent');
           await chatNotifier.removeOutboxItem(item.messageId);
@@ -1008,6 +1052,9 @@ class _ChatTabState extends State<ChatTab> with Refena {
             }
             return;
           }
+          if (await _sendStreamableMediaIfEnabled(peer, target, crossFile, forceStream: true)) {
+            return;
+          }
           await ref
               .notifier(chatProvider)
               .addMessage(
@@ -1190,6 +1237,45 @@ class _ChatTabState extends State<ChatTab> with Refena {
       return;
     }
 
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final targetIp = target.ip;
+    final ok = (targetIp != null && targetIp.isNotEmpty)
+        ? await ChatMediaStreamServer.sendJsonChatMessage(
+            peerIp: targetIp,
+            payload: {
+              'id': '$nowMs-${peer.id.hashCode.toUnsigned(20)}',
+              'type': 'text',
+              'text': text,
+              'timestamp': nowMs,
+              'senderId': ref.read(securityProvider).certificateHash,
+              'senderAlias': ref.read(settingsProvider).alias,
+              if (replySnippet != null && replySnippet.isNotEmpty) 'replyToText': replySnippet,
+              if (replyMsg?.id != null) 'replyToId': replyMsg!.id,
+            },
+          )
+        : false;
+    if (!ok) {
+      await ref
+          .notifier(chatProvider)
+          .queueMessage(
+            peerId: peer.id,
+            peerAlias: peer.alias,
+            text: text,
+            replyToText: replySnippet,
+            replyToId: replyMsg?.id,
+          );
+      _scrollToBottom();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ModStrings.msgQueuedWaitingPeer),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+      return;
+    }
+
     await ref
         .notifier(chatProvider)
         .addMessage(
@@ -1201,21 +1287,6 @@ class _ChatTabState extends State<ChatTab> with Refena {
           replyToId: replyMsg?.id,
         );
     _scrollToBottom();
-
-    final encoded = utf8.encode('$chatMessagePrefix$text');
-    final msgFile = CrossFile(
-      name: 'message.txt',
-      fileType: ls.FileType.text,
-      size: encoded.length,
-      thumbnail: null,
-      asset: null,
-      path: null,
-      bytes: encoded,
-      lastModified: null,
-      lastAccessed: null,
-    );
-
-    await ref.notifier(sendProvider).startSession(target: target, files: [msgFile], background: true);
   }
 
   Future<void> _sendAttachment(_ChatPeer peer) async {
@@ -2028,7 +2099,12 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                       child: WaveformAudioBubble(
                                                                         label: msg.attachmentName!,
                                                                         filePath: msg.attachmentPath,
+                                                                        streamUrl: msg.mediaStreamUrl,
                                                                         onPlay: msg.attachmentPath == null ? null : openOther,
+                                                                        onSave: (msg.attachmentPath == null && msg.mediaStreamUrl != null)
+                                                                            ? () => unawaited(_downloadRemoteMedia(msg))
+                                                                            : null,
+                                                                        isSaving: _downloadingMediaIds.contains(msg.id),
                                                                       ),
                                                                     )
                                                                   : (msg.attachmentPath == null &&

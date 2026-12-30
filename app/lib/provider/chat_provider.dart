@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/util/chat_media_storage.dart';
+import 'package:localsend_app/util/chat_media_stream_server.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -223,6 +225,13 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
 
   @override
   Map<String, List<ChatMessage>> init() {
+    ChatMediaStreamServer.instance.onIncomingChatMessage = (payload, remoteIp) {
+      unawaited(_handleIncomingJsonChat(payload, remoteIp));
+    };
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      unawaited(ChatMediaStreamServer.instance.ensureStarted().catchError((_) => 0));
+    }
+
     final raw = _persistence.getChatThreadsJson();
     if (raw == null || raw.isEmpty) {
       return const {};
@@ -242,6 +251,52 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
       }
     } catch (_) {}
     return const {};
+  }
+
+  Future<void> _handleIncomingJsonChat(Map<String, dynamic> payload, String? remoteIp) async {
+    final type = (payload['type'] as String?) ?? 'text';
+    final senderId = (payload['senderId'] as String?)?.trim();
+    final senderAlias = (payload['senderAlias'] as String?)?.trim();
+    final resolvedAlias = (senderAlias != null && senderAlias.isNotEmpty) ? senderAlias : (remoteIp ?? 'Peer');
+    final peerKey = resolvePeerKey(peerFingerprint: senderId, peerAlias: resolvedAlias);
+
+    if (type == 'media') {
+      final mediaMap = payload['media'];
+      if (mediaMap is! Map<String, dynamic>) return;
+      final meta = ChatMediaMetadata.fromJson(mediaMap);
+      final overrideIp = (remoteIp != null && remoteIp.isNotEmpty) ? remoteIp : null;
+      final streamUrl = meta.buildStreamUrl(overrideIp: overrideIp);
+      await addMessage(
+        peerId: peerKey,
+        peerAlias: resolvedAlias,
+        isMe: false,
+        text: '',
+        attachmentName: meta.fileName,
+        attachmentSize: meta.fileSize,
+        mediaId: meta.mediaId,
+        mediaMimeType: meta.mimeType,
+        mediaStreamUrl: streamUrl,
+        mediaThumbnailBase64: meta.thumbnailBase64,
+      );
+      if (_persistence.getChatMediaAutoDownload() && !ChatMediaStreamServer.isAudioName(meta.fileName)) {
+        final saved = await ChatMediaStreamServer.downloadToDownloads(streamUrl, meta.fileName);
+        if (saved != null) {
+          await updateMessageAttachmentByMediaId(peerKey, meta.mediaId, saved.path);
+        }
+      }
+      return;
+    }
+
+    final text = (payload['text'] as String?) ?? '';
+    if (text.isEmpty) return;
+    await addMessage(
+      peerId: peerKey,
+      peerAlias: resolvedAlias,
+      isMe: false,
+      text: text,
+      replyToText: payload['replyToText'] as String?,
+      replyToId: payload['replyToId'] as String?,
+    );
   }
 
   /// Resolves the canonical thread key: prefers non-empty [peerFingerprint],
