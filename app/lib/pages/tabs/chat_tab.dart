@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:any_link_preview/any_link_preview.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
@@ -41,9 +42,11 @@ import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_theme_sheet.dart';
 import 'package:localsend_app/widget/dialogs/immersive_image_viewer.dart';
 import 'package:localsend_app/widget/dialogs/pair_invite_dialog.dart';
+import 'package:localsend_app/widget/dialogs/pdf_preview_dialog.dart';
 import 'package:localsend_app/widget/dialogs/text_code_viewer_dialog.dart';
 import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
+import 'package:localsend_app/widget/dialogs/video_preview_dialog.dart';
 import 'package:localsend_app/widget/dialogs/zip_preview_dialog.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/vesec_avatar.dart';
@@ -765,6 +768,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
     final isZip = lowerName.endsWith('.zip');
     final isCodeText = isTextOrCodeFile(fileName);
     final isImage = fileType == ls.FileType.image || ChatMediaStreamServer.isImageName(fileName);
+    final isVideo = fileType == ls.FileType.video || ChatMediaStreamServer.isVideoName(fileName);
     final isPdf = lowerName.endsWith('.pdf');
     final onSave = msg.mediaStreamUrl != null ? () => unawaited(_downloadRemoteMedia(msg)) : null;
 
@@ -774,6 +778,16 @@ class _ChatTabState extends State<ChatTab> with Refena {
           context,
           filePath: resolved,
           title: msg.attachmentName ?? p.basename(resolved),
+        );
+        return;
+      }
+      if (isVideo && persistence.getOpenVideosInApp()) {
+        await VideoPreviewDialog.open(
+          context,
+          fileName: fileName,
+          source: resolved,
+          onOpenExternally: () => unawaited(_openChatAttachment(context, msg, fileType: fileType, forceExternal: true)),
+          onSave: onSave,
         );
         return;
       }
@@ -798,8 +812,13 @@ class _ChatTabState extends State<ChatTab> with Refena {
         return;
       }
       if (isPdf && persistence.getOpenPdfInApp()) {
-        // Fallback to OS PDF viewer safely until a dedicated Flutter PDF widget package is added.
-        await openFile(context, ls.FileType.pdf, resolved);
+        await PdfPreviewDialog.open(
+          context,
+          fileName: fileName,
+          filePath: resolved,
+          onOpenExternally: () => unawaited(_openChatAttachment(context, msg, fileType: fileType, forceExternal: true)),
+          onSave: onSave,
+        );
         return;
       }
     }
@@ -3142,7 +3161,9 @@ class _LinkifiedChatTextState extends State<_LinkifiedChatText> {
     _recognizers.clear();
 
     final baseStyle = DefaultTextStyle.of(context).style;
+    final colors = Theme.of(context).colorScheme;
     final spans = <InlineSpan>[];
+    String? firstUrl;
     var cursor = 0;
 
     for (final match in _inlineUrlRegex.allMatches(widget.text)) {
@@ -3157,6 +3178,7 @@ class _LinkifiedChatTextState extends State<_LinkifiedChatText> {
       }
 
       if (urlText.isNotEmpty) {
+        firstUrl ??= urlText;
         final recognizer = TapGestureRecognizer()..onTap = () => unawaited(_openUrl(urlText));
         _recognizers.add(recognizer);
         spans.add(
@@ -3180,6 +3202,34 @@ class _LinkifiedChatTextState extends State<_LinkifiedChatText> {
       spans.add(TextSpan(text: widget.text.substring(cursor), style: baseStyle));
     }
 
-    return SelectableText.rich(TextSpan(children: spans));
+    final textWidget = SelectableText.rich(TextSpan(children: spans));
+    if (firstUrl == null) {
+      return textWidget;
+    }
+
+    final previewUrl = firstUrl;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        textWidget,
+        const SizedBox(height: 6),
+        AnyLinkPreview(
+          link: previewUrl,
+          displayDirection: UIDirection.uiDirectionHorizontal,
+          cache: const Duration(hours: 6),
+          showMultimedia: true,
+          bodyMaxLines: 2,
+          bodyTextOverflow: TextOverflow.ellipsis,
+          backgroundColor: colors.surfaceContainerHighest.withValues(alpha: 0.7),
+          borderRadius: 10,
+          removeElevation: true,
+          titleStyle: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w600, fontSize: 12.5),
+          bodyStyle: TextStyle(color: colors.onSurfaceVariant, fontSize: 11.5),
+          errorWidget: const SizedBox.shrink(),
+          onTap: () => unawaited(_openUrl(previewUrl)),
+        ),
+      ],
+    );
   }
 }

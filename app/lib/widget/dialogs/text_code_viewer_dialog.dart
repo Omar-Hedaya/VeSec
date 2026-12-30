@@ -2,10 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_highlight/flutter_highlight.dart';
+import 'package:flutter_highlight/themes/atom-one-dark.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
-import 'package:localsend_app/util/syntax_highlight_helper.dart';
 import 'package:path/path.dart' as p;
 
 const _textCodeExtensions = {
@@ -43,12 +44,39 @@ const _textCodeExtensions = {
   '.go',
 };
 
+String _highlightLanguageForFile(String fileName) {
+  return switch (p.extension(fileName).toLowerCase()) {
+    '.dart' => 'dart',
+    '.cpp' || '.cc' || '.cxx' || '.hpp' => 'cpp',
+    '.c' || '.h' => 'c',
+    '.py' => 'python',
+    '.js' || '.jsx' => 'javascript',
+    '.ts' || '.tsx' => 'typescript',
+    '.json' => 'json',
+    '.yaml' || '.yml' => 'yaml',
+    '.xml' => 'xml',
+    '.html' || '.htm' => 'xml',
+    '.css' => 'css',
+    '.sh' => 'bash',
+    '.ps1' => 'powershell',
+    '.bat' || '.cmd' => 'dos',
+    '.sql' => 'sql',
+    '.kt' => 'kotlin',
+    '.java' => 'java',
+    '.rs' => 'rust',
+    '.go' => 'go',
+    '.md' => 'markdown',
+    '.toml' || '.ini' || '.conf' => 'ini',
+    _ => 'plaintext',
+  };
+}
+
 /// Returns `true` if [fileName] is a plain-text or source-code file suitable for the in-app viewer.
 bool isTextOrCodeFile(String fileName) {
   return _textCodeExtensions.contains(p.extension(fileName).toLowerCase());
 }
 
-/// Opens a lightweight monospace viewer dialog for a plain-text or code file on disk.
+/// Opens a syntax-highlighted viewer dialog for a plain-text or code file on disk.
 class TextCodeViewerDialog extends StatelessWidget {
   final String fileName;
   final String filePath;
@@ -91,11 +119,12 @@ class TextCodeViewerDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isPlainText = const {'.txt', '.log'}.contains(p.extension(fileName).toLowerCase());
     return AlertDialog(
       title: Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
       content: SizedBox(
         width: double.maxFinite,
-        height: 360,
+        height: 400,
         child: FutureBuilder<String>(
           future: _readFile(),
           builder: (context, snapshot) {
@@ -107,20 +136,35 @@ class TextCodeViewerDialog extends StatelessWidget {
             }
             final content = snapshot.data ?? '';
             return Container(
-              padding: const EdgeInsets.all(10),
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                color: isPlainText ? Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4) : const Color(0xFF282C34),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: SingleChildScrollView(
-                child: const {'.txt', '.md', '.log'}.contains(p.extension(fileName).toLowerCase())
-                    ? BidiAutoText(
+              child: isPlainText
+                  ? SingleChildScrollView(
+                      padding: const EdgeInsets.all(10),
+                      child: BidiAutoText(
                         content,
                         selectable: true,
                         style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                      )
-                    : SelectableText.rich(SyntaxHighlightHelper.buildSpan(content)),
-              ),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: HighlightView(
+                            content,
+                            language: _highlightLanguageForFile(fileName),
+                            theme: atomOneDarkTheme,
+                            padding: const EdgeInsets.all(12),
+                            textStyle: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ),
             );
           },
         ),

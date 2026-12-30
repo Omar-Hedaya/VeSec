@@ -20,6 +20,7 @@ import 'package:localsend_app/widget/watcher/tray_watcher.dart';
 import 'package:localsend_app/widget/watcher/window_brightness_watcher.dart';
 import 'package:localsend_app/widget/watcher/window_watcher.dart';
 import 'package:localsend_isolates/isolate.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:refena_flutter/addons.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
@@ -29,6 +30,7 @@ Future<void> main(List<String> args) async {
   final RefenaContainer container;
   try {
     container = await preInit(args);
+    MediaKit.ensureInitialized();
   } catch (e, stackTrace) {
     showInitErrorApp(
       error: e,
