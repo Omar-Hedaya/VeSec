@@ -159,14 +159,26 @@ class UpdateCheckerHelper {
           sha256Assets[name] = url;
           continue;
         }
-        if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
+        if (Platform.isWindows) {
+          if (name == 'vesec-setup.exe' || (name.endsWith('.exe') && name.contains('vesec') && name.contains('setup'))) {
+            assetUrl = url;
+            assetName = rawName;
+            continue;
+          }
+          if (name.endsWith('.zip')) {
+            if (platformTag.isNotEmpty && name.contains(platformTag)) {
+              fallbackUrl = url;
+              fallbackName = rawName;
+            } else if ((otherArch.isEmpty || !name.contains(otherArch)) && name.contains('windows')) {
+              fallbackUrl ??= url;
+              fallbackName ??= rawName;
+            }
+          }
+        } else if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
           if (platformTag.isNotEmpty && name.contains(platformTag)) {
             assetUrl = url;
             assetName = rawName;
           } else if (Platform.isAndroid && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('android')) {
-            fallbackUrl ??= url;
-            fallbackName ??= rawName;
-          } else if (Platform.isWindows && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('windows')) {
             fallbackUrl ??= url;
             fallbackName ??= rawName;
           }
@@ -431,11 +443,24 @@ class UpdateCheckerHelper {
   static Future<({String fileName, String finalPath, String partPath, String metaPath, String versionKey})> getUpdatePaths(
     UpdateCheckResult update,
   ) async {
-    final dir = await getUpdateDownloadDir();
     final key = resolveVersionKey(update);
+    final sep = Platform.pathSeparator;
+    final isWinExe = Platform.isWindows && (update.assetFileName?.toLowerCase().endsWith('.exe') ?? false);
+    if (isWinExe) {
+      final dir = Directory.systemTemp;
+      const fileName = 'VeSec-Setup.exe';
+      final finalPath = '${dir.path}$sep$fileName';
+      return (
+        fileName: fileName,
+        finalPath: finalPath,
+        partPath: '$finalPath.part',
+        metaPath: '$finalPath.meta.json',
+        versionKey: key,
+      );
+    }
+    final dir = await getUpdateDownloadDir();
     final ext = Platform.isWindows ? 'zip' : 'apk';
     final fileName = 'vesec-$key.$ext';
-    final sep = Platform.pathSeparator;
     final finalPath = '${dir.path}$sep$fileName';
     return (
       fileName: fileName,
@@ -893,6 +918,22 @@ class UpdateCheckerHelper {
       return (ok: false, elevated: false, error: 'Unsupported platform');
     }
     try {
+      // Primary path: Inno Setup per-user installer (VeSec-Setup.exe) — zero UAC prompts.
+      if (zipPath.toLowerCase().endsWith('.exe')) {
+        if (!await File(zipPath).exists()) {
+          final msg = 'Installer not found: $zipPath';
+          await _appendLauncherLog(msg);
+          return (ok: false, elevated: false, error: msg);
+        }
+        await _appendLauncherLog('Launching Inno Setup installer silently: $zipPath');
+        await Process.start(
+          zipPath,
+          ['/SILENT', '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS', '/NOCANCEL'],
+          mode: ProcessStartMode.detached,
+        );
+        return (ok: true, elevated: false, error: null);
+      }
+
       final installDir = File(Platform.resolvedExecutable).parent.path;
       final candidates = [
         '$installDir\\vesec-updater.ps1',

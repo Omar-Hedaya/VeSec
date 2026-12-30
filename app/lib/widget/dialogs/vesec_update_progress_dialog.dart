@@ -159,8 +159,9 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> w
       return;
     }
 
-    // For non-elevated launches, briefly verify update.log shows updater activity before closing VeSec.
-    if (!launchResult.elevated) {
+    final isInnoInstaller = packagePath.toLowerCase().endsWith('.exe');
+    // For non-elevated legacy PowerShell launches, briefly verify update.log shows updater activity before closing VeSec.
+    if (!isInnoInstaller && !launchResult.elevated) {
       var sawActivity = false;
       for (var i = 0; i < 12; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -195,7 +196,7 @@ class _VesecUpdateProgressDialogState extends State<VesecUpdateProgressDialog> w
         _done = true;
       });
     }
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    await Future<void>.delayed(Duration(milliseconds: isInnoInstaller ? 500 : 900));
     exit(0);
   }
 
