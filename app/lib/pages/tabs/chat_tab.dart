@@ -106,7 +106,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
   final _scrollController = ScrollController();
   final _flushingPeers = <String>{};
   bool _dragHovering = false;
-  final Map<String, String> _translationsByMsgId = {};
+  final Map<String, TranslationResult> _translationsByMsgId = {};
   final Set<String> _translatingMsgIds = {};
 
   String _activeFilterLabel() {
@@ -416,7 +416,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
     await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
   }
 
-  Future<void> _translateChatMessage(ChatMessage msg, {TranslationMode? modeOverride}) async {
+  Future<void> _translateChatMessage(ChatMessage msg, {TranslationMode? modeOverride, String? targetLangOverride}) async {
     if (msg.text.trim().isEmpty || _translatingMsgIds.contains(msg.id)) return;
     final persistence = ref.read(persistenceProvider);
     final mode = modeOverride ?? TranslationMode.fromId(persistence.getTranslationMode());
@@ -431,7 +431,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
     }
     setState(() => _translatingMsgIds.add(msg.id));
     try {
-      final targetLang = persistence.getTranslateTargetLang();
+      final targetLang = targetLangOverride ?? persistence.getTranslateTargetLang();
       final result = await TranslationService.translate(
         persistence,
         text: msg.text,
@@ -441,7 +441,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
       if (!mounted) return;
       switch (result.status) {
         case TranslationStatus.translated:
-          setState(() => _translationsByMsgId[msg.id] = result.text);
+          setState(() => _translationsByMsgId[msg.id] = result);
         case TranslationStatus.skippedCode:
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.translationSkippedCode)));
         case TranslationStatus.alreadyTargetLang:
@@ -2902,10 +2902,57 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                 child: Column(
                                                                   crossAxisAlignment: CrossAxisAlignment.start,
                                                                   children: [
+                                                                    Row(
+                                                                      mainAxisSize: MainAxisSize.min,
+                                                                      children: [
+                                                                        Directionality(
+                                                                          textDirection: TextDirection.ltr,
+                                                                          child: Container(
+                                                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                                                            decoration: BoxDecoration(
+                                                                              color: colors.primary.withValues(alpha: 0.14),
+                                                                              borderRadius: BorderRadius.circular(6),
+                                                                            ),
+                                                                            child: Text(
+                                                                              _translationsByMsgId[msg.id]!.languagePairLabel,
+                                                                              style: TextStyle(
+                                                                                color: colors.primary,
+                                                                                fontSize: 9.5,
+                                                                                fontWeight: FontWeight.w700,
+                                                                              ),
+                                                                            ),
+                                                                          ),
+                                                                        ),
+                                                                        const SizedBox(width: 6),
+                                                                        PopupMenuButton<String>(
+                                                                          tooltip: ModStrings.aiTranslateLangLabel,
+                                                                          padding: EdgeInsets.zero,
+                                                                          initialValue: _translationsByMsgId[msg.id]!.targetLang.isNotEmpty
+                                                                              ? _translationsByMsgId[msg.id]!.targetLang
+                                                                              : persistence.getTranslateTargetLang(),
+                                                                          onSelected: (newLang) async {
+                                                                            await persistence.setTranslateTargetLang(newLang);
+                                                                            if (mounted) {
+                                                                              unawaited(_translateChatMessage(msg, targetLangOverride: newLang));
+                                                                            }
+                                                                          },
+                                                                          itemBuilder: (_) => TranslationService.supportedLanguages
+                                                                              .map(
+                                                                                (e) => PopupMenuItem<String>(
+                                                                                  value: e.$1,
+                                                                                  child: Text('${e.$2} (${e.$1.toUpperCase()})'),
+                                                                                ),
+                                                                              )
+                                                                              .toList(),
+                                                                          child: Icon(Icons.translate_rounded, size: 13, color: colors.primary),
+                                                                        ),
+                                                                      ],
+                                                                    ),
+                                                                    const SizedBox(height: 4),
                                                                     Directionality(
-                                                                      textDirection: detectLineDirection(_translationsByMsgId[msg.id]!),
+                                                                      textDirection: detectLineDirection(_translationsByMsgId[msg.id]!.text),
                                                                       child: Text(
-                                                                        _translationsByMsgId[msg.id]!,
+                                                                        _translationsByMsgId[msg.id]!.text,
                                                                         style: const TextStyle(fontSize: 13),
                                                                       ),
                                                                     ),

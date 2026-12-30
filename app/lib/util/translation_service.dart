@@ -26,8 +26,22 @@ class TranslationResult {
   final TranslationStatus status;
   final String text;
   final bool usedFallback;
+  final String sourceLang;
+  final String targetLang;
 
-  const TranslationResult({required this.status, required this.text, this.usedFallback = false});
+  const TranslationResult({
+    required this.status,
+    required this.text,
+    this.usedFallback = false,
+    this.sourceLang = 'auto',
+    this.targetLang = '',
+  });
+
+  String get languagePairLabel {
+    final src = sourceLang.trim().isEmpty ? 'AUTO' : sourceLang.trim().split('-').first.toUpperCase();
+    final dst = targetLang.trim().isEmpty ? '' : targetLang.trim().split('-').first.toUpperCase();
+    return dst.isEmpty ? src : '$src → $dst';
+  }
 }
 
 class TranslationOfflineException implements Exception {
@@ -40,6 +54,15 @@ class TranslationOfflineException implements Exception {
 
 class TranslationService {
   TranslationService._();
+
+  static const List<(String, String)> supportedLanguages = <(String, String)>[
+    ('ar', 'العربية'),
+    ('en', 'English'),
+    ('fr', 'Français'),
+    ('de', 'Deutsch'),
+    ('es', 'Español'),
+    ('tr', 'Türkçe'),
+  ];
 
   static final RegExp _arabicChars = RegExp(r'[\u0600-\u06FF]');
   static final RegExp _latinChars = RegExp(r'[A-Za-z]');
@@ -187,31 +210,50 @@ class TranslationService {
 
     final mode = modeOverride ?? TranslationMode.fromId(persistence.getTranslationMode());
     String translated;
+    String detectedSource = 'auto';
     var usedFallback = false;
 
     switch (mode) {
       case TranslationMode.online:
-        translated = await _translateOnline(trimmed, targetLang);
+        final res = await _translateOnline(trimmed, targetLang);
+        translated = res.text;
+        detectedSource = res.sourceLang;
       case TranslationMode.offline:
         if (Platform.isAndroid) {
-          translated = await _translateOfflineAndroid(trimmed, targetLang);
+          final res = await _translateOfflineAndroid(trimmed, targetLang);
+          translated = res.text;
+          detectedSource = res.sourceLang;
         } else {
           // ML Kit is mobile-only; gracefully fall back to online standard translation on desktop.
           usedFallback = true;
-          translated = await _translateOnline(trimmed, targetLang);
+          final res = await _translateOnline(trimmed, targetLang);
+          translated = res.text;
+          detectedSource = res.sourceLang;
         }
       case TranslationMode.ai:
         translated = await AiAssistantService.translateText(persistence, text: trimmed, targetLang: targetLang);
+        detectedSource = _arabicChars.hasMatch(trimmed) && !targetLang.toLowerCase().startsWith('ar') ? 'ar' : 'auto';
     }
 
     final clean = translated.trim();
     if (clean.isEmpty || clean.toLowerCase() == trimmed.toLowerCase()) {
-      return const TranslationResult(status: TranslationStatus.alreadyTargetLang, text: '');
+      return TranslationResult(
+        status: TranslationStatus.alreadyTargetLang,
+        text: '',
+        sourceLang: detectedSource,
+        targetLang: targetLang,
+      );
     }
-    return TranslationResult(status: TranslationStatus.translated, text: clean, usedFallback: usedFallback);
+    return TranslationResult(
+      status: TranslationStatus.translated,
+      text: clean,
+      usedFallback: usedFallback,
+      sourceLang: detectedSource,
+      targetLang: targetLang,
+    );
   }
 
-  static Future<String> _translateOnline(String text, String targetLang) async {
+  static Future<({String text, String sourceLang})> _translateOnline(String text, String targetLang) async {
     final normalizedTarget = targetLang.trim().isEmpty ? 'ar' : targetLang.trim().split('-').first;
     final query = {'client': 'gtx', 'sl': 'auto', 'tl': normalizedTarget, 'dt': 't', 'q': text};
     final uri = Uri.https('translate.googleapis.com', '/translate_a/single', query);
@@ -233,7 +275,10 @@ class TranslationService {
             buffer.write(part.first as String);
           }
         }
-        return buffer.toString();
+        final detected = (decoded.length > 2 && decoded[2] is String && (decoded[2] as String).trim().isNotEmpty)
+            ? (decoded[2] as String).trim()
+            : 'auto';
+        return (text: buffer.toString(), sourceLang: detected);
       }
       throw const TranslationOfflineException('Invalid translation response');
     } on SocketException {
@@ -245,7 +290,7 @@ class TranslationService {
     }
   }
 
-  static Future<String> _translateOfflineAndroid(String text, String targetLang) async {
+  static Future<({String text, String sourceLang})> _translateOfflineAndroid(String text, String targetLang) async {
     final target = _toMlKitLanguage(targetLang);
     if (target == null) {
       throw UnsupportedError('Unsupported offline language: $targetLang');
@@ -261,7 +306,8 @@ class TranslationService {
 
     final translator = OnDeviceTranslator(sourceLanguage: source, targetLanguage: target);
     try {
-      return await translator.translateText(text);
+      final out = await translator.translateText(text);
+      return (text: out, sourceLang: source.bcpCode);
     } finally {
       await translator.close();
     }

@@ -30,14 +30,7 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
   bool? _lastTestOk;
   String? _lastTestMessage;
 
-  static const _translateLangs = <(String, String)>[
-    ('ar', 'العربية'),
-    ('en', 'English'),
-    ('fr', 'Français'),
-    ('de', 'Deutsch'),
-    ('es', 'Español'),
-    ('tr', 'Türkçe'),
-  ];
+  static const _translateLangs = TranslationService.supportedLanguages;
 
   @override
   void initState() {
@@ -302,6 +295,36 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 6),
+                        Builder(
+                          builder: (ctx) {
+                            final activeMode = (!Platform.isAndroid && p.getTranslationMode() == 'offline') ? 'online' : p.getTranslationMode();
+                            final modeShort = switch (activeMode) {
+                              'offline' => ModStrings.translationModeOffline,
+                              'ai' => ModStrings.translationModeAi,
+                              _ => ModStrings.translationModeOnline,
+                            };
+                            final langMatch = _translateLangs.where((e) => e.$1 == targetLang).firstOrNull;
+                            final langLabel = langMatch != null ? '${langMatch.$2} (${langMatch.$1.toUpperCase()})' : targetLang.toUpperCase();
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: colors.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: colors.primary.withValues(alpha: 0.28)),
+                              ),
+                              child: Text(
+                                '$modeShort • $langLabel',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),
