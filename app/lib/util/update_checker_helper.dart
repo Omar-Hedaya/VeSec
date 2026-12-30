@@ -131,6 +131,7 @@ class UpdateCheckerHelper {
     String? sha256SumsUrl;
     String? manifestUrl;
     final sha256Assets = <String, String>{};
+    final assetsByName = <String, ({String rawName, String url})>{};
     final apkCandidates = <({String rawName, String name, String url})>[];
     final assets = json['assets'];
     if (assets is List) {
@@ -142,6 +143,7 @@ class UpdateCheckerHelper {
         final name = rawName.toLowerCase();
         final url = item['browser_download_url'] as String?;
         if (url == null) continue;
+        assetsByName[name] = (rawName: rawName, url: url);
         if (name == 'version.json' || name == 'release-manifest.json') {
           manifestUrl = url;
           continue;
@@ -193,7 +195,7 @@ class UpdateCheckerHelper {
     assetUrl ??= fallbackUrl;
     assetName ??= fallbackName;
 
-    // Prefer version.json / release-manifest.json for exact version & monotonic versionCode.
+    // Prefer version.json / release-manifest.json for exact version, monotonic versionCode, and asset filenames.
     String? manifestVersion;
     int? manifestVersionCode;
     String? manifestCommit;
@@ -212,6 +214,26 @@ class UpdateCheckerHelper {
         }
         final mc = (manifest['commit'] as String?)?.trim();
         if (mc != null && mc.isNotEmpty) manifestCommit = mc.toLowerCase();
+
+        final manifestAssets = manifest['assets'] is Map<String, dynamic> ? manifest['assets'] as Map<String, dynamic> : null;
+        if (Platform.isAndroid) {
+          final exact = ((manifest['android_asset'] ?? manifestAssets?['androidArm64']) as String?)?.trim().toLowerCase();
+          final hit = exact != null && exact.isNotEmpty ? assetsByName[exact] : null;
+          if (hit != null) {
+            assetUrl = hit.url;
+            assetName = hit.rawName;
+          }
+        } else if (Platform.isWindows) {
+          final exactSetup = ((manifest['windows_setup_asset'] ?? manifestAssets?['windowsInstaller']) as String?)?.trim().toLowerCase();
+          final exactZip = ((manifest['windows_zip_asset'] ?? manifestAssets?['windowsX64']) as String?)?.trim().toLowerCase();
+          final hit =
+              (exactSetup != null && exactSetup.isNotEmpty ? assetsByName[exactSetup] : null) ??
+              (exactZip != null && exactZip.isNotEmpty ? assetsByName[exactZip] : null);
+          if (hit != null) {
+            assetUrl = hit.url;
+            assetName = hit.rawName;
+          }
+        }
       }
     }
 

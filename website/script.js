@@ -185,8 +185,31 @@ async function loadLatestRelease() {
     }
     setHref('trust-release-link', releasePage);
 
-    const androidAsset = pickAndroidAsset(release.assets, version);
-    const windowsAsset = pickWindowsAsset(release.assets, version);
+    let manifest = null;
+    const manifestAsset = Array.isArray(release.assets)
+      ? release.assets.find((a) => typeof a?.name === 'string' && (a.name === 'version.json' || a.name === 'release-manifest.json'))
+      : null;
+    if (manifestAsset?.browser_download_url) {
+      try {
+        const mRes = await fetch(manifestAsset.browser_download_url);
+        if (mRes.ok) {
+          manifest = await mRes.json();
+        }
+      } catch (_) {}
+    }
+
+    const findAssetByName = (name) =>
+      typeof name === 'string' && name.trim() && Array.isArray(release.assets)
+        ? release.assets.find((a) => a?.name === name.trim()) || null
+        : null;
+
+    const manifestAndroidName = manifest?.android_asset || manifest?.assets?.androidArm64;
+    const manifestWinSetupName = manifest?.windows_setup_asset || manifest?.assets?.windowsInstaller;
+    const manifestWinZipName = manifest?.windows_zip_asset || manifest?.assets?.windowsX64;
+
+    const androidAsset = findAssetByName(manifestAndroidName) || pickAndroidAsset(release.assets, version);
+    const windowsAsset =
+      findAssetByName(manifestWinSetupName) || findAssetByName(manifestWinZipName) || pickWindowsAsset(release.assets, version);
 
     setHref('hero-android-btn', androidAsset?.browser_download_url || releasePage);
     setHref('dl-android-btn', androidAsset?.browser_download_url || releasePage);

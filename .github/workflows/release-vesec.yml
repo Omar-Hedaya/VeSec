@@ -369,6 +369,9 @@ jobs:
               shortCommit: $shortCommit,
               channel: $channel,
               tag: $tag,
+              android_asset: $apk,
+              windows_zip_asset: $zip,
+              windows_setup_asset: $exe,
               assets: {
                 androidArm64: $apk,
                 windowsInstaller: $exe,

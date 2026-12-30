@@ -407,16 +407,46 @@ try {
         $Tag = $Release.tag_name
         Write-UpdateLog -Message "Latest release resolved: $Tag"
 
-        $ZipAssets = @($Release.assets | Where-Object {
-            $_ -and $_.name -and ($_.name -match "(?i)\.zip$") -and ($_.name -notmatch "(?i)source\s*code")
-        })
-        $Asset = $ZipAssets | Where-Object {
-            ($_.name -match "(?i)windows") -and ($_.name -notmatch "(?i)rolling")
-        } | Select-Object -First 1
+        $Asset = $null
+        $ManifestAsset = $Release.assets | Where-Object { $_.name -eq "version.json" -or $_.name -eq "release-manifest.json" } | Select-Object -First 1
+        if ($ManifestAsset -and $ManifestAsset.browser_download_url) {
+            try {
+                $Manifest = Invoke-RestMethod -Uri $ManifestAsset.browser_download_url -Headers $Headers -Method Get
+                $TargetZipName = ""
+                if ($Manifest.PSObject.Properties["windows_zip_asset"] -and -not [string]::IsNullOrWhiteSpace($Manifest.windows_zip_asset)) {
+                    $TargetZipName = [string]$Manifest.windows_zip_asset
+                }
+                elseif ($Manifest.PSObject.Properties["assets"] -and $Manifest.assets -and $Manifest.assets.PSObject.Properties["windowsX64"] -and -not [string]::IsNullOrWhiteSpace($Manifest.assets.windowsX64)) {
+                    $TargetZipName = [string]$Manifest.assets.windowsX64
+                }
+                if (-not [string]::IsNullOrWhiteSpace($TargetZipName)) {
+                    $Asset = $Release.assets | Where-Object { $_.name -eq $TargetZipName } | Select-Object -First 1
+                    if ($Asset) {
+                        Write-UpdateLog -Message "Resolved Windows asset from version.json: $($Asset.name)"
+                    }
+                    else {
+                        Write-UpdateLog -Level "WARN" -Message "version.json specified '$TargetZipName' but it was not found in release assets; falling back to pattern matching."
+                    }
+                }
+            }
+            catch {
+                $ManifestErr = $_.Exception.Message
+                Write-UpdateLog -Level "WARN" -Message "Failed to read version.json ($ManifestErr); falling back to pattern matching."
+            }
+        }
+
         if (-not $Asset) {
+            $ZipAssets = @($Release.assets | Where-Object {
+                $_ -and $_.name -and ($_.name -match "(?i)\.zip$") -and ($_.name -notmatch "(?i)source\s*code")
+            })
             $Asset = $ZipAssets | Where-Object {
-                $_.name -match "(?i)(windows-x64|win)"
+                ($_.name -match "(?i)windows") -and ($_.name -notmatch "(?i)rolling")
             } | Select-Object -First 1
+            if (-not $Asset) {
+                $Asset = $ZipAssets | Where-Object {
+                    $_.name -match "(?i)(windows-x64|win)"
+                } | Select-Object -First 1
+            }
         }
         if (-not $Asset) {
             $AvailableNames = ($Release.assets | ForEach-Object { $_.name }) -join ", "
