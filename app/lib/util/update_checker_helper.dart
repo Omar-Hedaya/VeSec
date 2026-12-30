@@ -76,17 +76,11 @@ class UpdateCheckerHelper {
   static final _buildShaRegex = RegExp(r'build[\s_-]*sha\s*[:=]\s*([a-fA-F0-9]{7,40})', caseSensitive: false);
   static final _hexShaRegex = RegExp(r'^[a-fA-F0-9]{7,40}$');
 
-  /// Formats the installed app version alongside dynamic build number and short Build SHA (e.g. `1.19.3 (#120 • abc1234)`).
+  /// Formats the installed app version cleanly (e.g. `VeSec v1.19.26`).
   static String formatVersionDisplay(String version, String packageBuildNumber) {
-    final ver = compiledBuildVersion.isNotEmpty ? compiledBuildVersion : version.trim();
-    final buildNum = compiledBuildNumber.isNotEmpty ? compiledBuildNumber : packageBuildNumber.trim();
-    final rawSha = compiledBuildSha.trim();
-    final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : rawSha;
-    final parts = <String>[
-      if (buildNum.isNotEmpty) '#$buildNum',
-      if (shortSha.isNotEmpty) shortSha,
-    ];
-    return parts.isEmpty ? ver : '$ver (${parts.join(' • ')})';
+    final raw = compiledBuildVersion.isNotEmpty ? compiledBuildVersion : version.trim();
+    final clean = raw.startsWith('v') ? raw.substring(1) : raw;
+    return clean.isEmpty ? 'VeSec' : 'VeSec v$clean';
   }
 
   /// Returns a normalized `<os>-<arch>` tag for the current device (e.g., `android-arm64`, `windows-x64`).

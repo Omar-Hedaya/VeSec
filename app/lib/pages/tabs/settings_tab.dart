@@ -970,7 +970,7 @@ class SettingsTab extends StatelessWidget {
                   data: (version) => Directionality(
                     textDirection: TextDirection.ltr,
                     child: Text(
-                      'Version: ${UpdateCheckerHelper.formatVersionDisplay(version.version, version.buildNumber)}',
+                      UpdateCheckerHelper.formatVersionDisplay(version.version, version.buildNumber),
                       textAlign: TextAlign.center,
                     ),
                   ),

@@ -44,12 +44,31 @@ function setHref(id, url) {
   }
 }
 
+function extractCleanVersion(release) {
+  const candidates = [release?.name, release?.tag_name];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const match = raw.match(/v?(\d+\.\d+\.\d+)/i);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+function setButtonText(id, text) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const span = el.querySelector('span');
+  if (span) {
+    span.textContent = text;
+  } else {
+    el.textContent = text;
+  }
+}
+
 async function loadLatestRelease() {
   const versionLabel = document.getElementById('version-label');
   const releaseNotesLink = document.getElementById('release-notes-link');
   const downloadMeta = document.getElementById('download-meta');
-  const androidLabel = document.getElementById('dl-android-label');
-  const windowsLabel = document.getElementById('dl-windows-label');
 
   try {
     const res = await fetch(RELEASE_API, {
@@ -60,11 +79,12 @@ async function loadLatestRelease() {
     }
 
     const release = await res.json();
-    const versionText = release.name || release.tag_name || 'أحدث إصدار';
+    const version = extractCleanVersion(release);
+    const displayVersion = version ? `VeSec v${version}` : 'VeSec';
     const releasePage = release.html_url || FALLBACK_URL;
 
     if (versionLabel) {
-      versionLabel.textContent = versionText;
+      versionLabel.textContent = displayVersion;
     }
     if (releaseNotesLink) {
       releaseNotesLink.href = releasePage;
@@ -78,18 +98,19 @@ async function loadLatestRelease() {
     setHref('hero-windows-btn', windowsAsset?.browser_download_url || releasePage);
     setHref('dl-windows-btn', windowsAsset?.browser_download_url || releasePage);
 
-    if (androidAsset && androidLabel) {
-      androidLabel.textContent = `Android APK • ${androidAsset.name}`;
-    }
-    if (windowsAsset && windowsLabel) {
-      windowsLabel.textContent = `Windows x64 • ${windowsAsset.name}`;
-    }
+    const androidText = `تحميل ${displayVersion} (Android)`;
+    const windowsText = `تحميل ${displayVersion} (Windows)`;
+    setButtonText('hero-android-btn', androidText);
+    setButtonText('dl-android-label', androidText);
+    setButtonText('hero-windows-btn', windowsText);
+    setButtonText('dl-windows-label', windowsText);
+
     if (downloadMeta) {
-      downloadMeta.textContent = `الإصدار الحالي المتاح: ${versionText}`;
+      downloadMeta.textContent = displayVersion;
     }
   } catch (_) {
     if (versionLabel) {
-      versionLabel.textContent = 'أحدث إصدار';
+      versionLabel.textContent = 'VeSec';
     }
     if (downloadMeta) {
       downloadMeta.textContent = 'يمكنك تحميل أحدث إصدار مباشرة من صفحة الإصدارات على GitHub.';

@@ -41,29 +41,11 @@ class AboutPage extends StatelessWidget {
           const LocalSendLogo(withText: false),
           const SizedBox(height: 10),
           Text(
-            '${ModStrings.vesecBrand} ${ModStrings.vesecVersion}',
+            UpdateCheckerHelper.formatVersionDisplay(ModStrings.vesecVersion, ''),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 1.5),
           ),
-          Builder(
-            builder: (_) {
-              final rawSha = UpdateCheckerHelper.compiledBuildSha.trim();
-              final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : (rawSha.isNotEmpty ? rawSha : 'local');
-              final buildNum = UpdateCheckerHelper.compiledBuildNumber;
-              final label = buildNum.isNotEmpty ? 'Build #$buildNum ($shortSha)' : ModStrings.buildShaLabel(shortSha);
-              return Padding(
-                padding: const EdgeInsets.only(top: 2, bottom: 2),
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Colors.grey),
-                  ),
-                ),
-              );
-            },
-          ),
+          const SizedBox(height: 4),
           Text(
             ModStrings.vesecSubtitle,
             textAlign: TextAlign.center,
@@ -82,11 +64,8 @@ class AboutPage extends StatelessWidget {
               ),
               OutlinedButton.icon(
                 onPressed: () async {
-                  final rawSha = UpdateCheckerHelper.compiledBuildSha.trim();
-                  final shortSha = rawSha.length >= 7 ? rawSha.substring(0, 7) : (rawSha.isNotEmpty ? rawSha : 'local');
-                  final buildNum = UpdateCheckerHelper.compiledBuildNumber;
-                  final buildTag = buildNum.isNotEmpty ? '#$buildNum • $shortSha' : shortSha;
-                  final info = 'VeSec ${ModStrings.vesecVersion} ($buildTag) • ${Platform.operatingSystem} • Port 53317 • ${ModStrings.vesecRepoUrl}';
+                  final cleanVersion = UpdateCheckerHelper.formatVersionDisplay(ModStrings.vesecVersion, '');
+                  final info = '$cleanVersion • ${Platform.operatingSystem} • Port 53317 • ${ModStrings.vesecRepoUrl}';
                   await Clipboard.setData(ClipboardData(text: info));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.buildInfoCopied)));
