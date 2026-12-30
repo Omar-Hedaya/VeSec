@@ -677,12 +677,189 @@ code {
   gap: 1.25rem;
 }
 
-.footer-links a:hover {
+.footer-links a:hover,
+.share-site-btn:hover {
   color: var(--accent);
 }
 
 .copyright {
   margin: 0;
+}
+
+/* Technical Specs Strip */
+.specs-strip {
+  padding-block: 1.1rem;
+  background: var(--bg-alt);
+  border-block: 1px solid var(--border);
+}
+
+.specs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.spec-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+}
+
+.spec-label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.spec-value {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-block-start: 0.15rem;
+}
+
+.spec-value-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Download sizes, requirements & release notes preview */
+.download-sizes {
+  margin: 0.35rem 0 0 !important;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.download-req {
+  margin: 0.45rem 0 0 !important;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.release-notes-preview {
+  margin-block-start: 1.15rem;
+  inline-size: 100%;
+  background: rgba(5, 8, 13, 0.55);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.release-notes-preview summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.release-notes-preview summary::-webkit-details-marker {
+  display: none;
+}
+
+.release-notes-preview-body {
+  padding: 0 1rem 0.95rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.release-notes-snippet {
+  margin: 0.75rem 0 0.65rem !important;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  direction: ltr;
+  text-align: start;
+}
+
+.release-notes-more {
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Firewall PowerShell command block */
+.cmd-block {
+  margin-block-start: 0.85rem;
+  background: #060a11;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.cmd-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.8rem;
+  background: rgba(255, 255, 255, 0.03);
+  border-block-end: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.cmd-copy-btn {
+  padding: 0.22rem 0.65rem;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(0, 229, 255, 0.1);
+  border: 1px solid var(--border-accent);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cmd-copy-btn:hover {
+  background: rgba(0, 229, 255, 0.2);
+}
+
+.cmd-pre {
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  overflow-x: auto;
+  direction: ltr;
+  text-align: left;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.cmd-pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Footer share button */
+.share-site-btn {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  transition: color 0.2s ease;
 }
 
 /* Responsive */
@@ -699,6 +876,10 @@ code {
 
   .hero-subtitle {
     margin-inline: auto;
+  }
+
+  .specs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .features-grid,
@@ -746,5 +927,10 @@ code {
   .footer-inner {
     flex-direction: column;
     text-align: center;
+  }
+
+  .footer-links {
+    flex-wrap: wrap;
+    justify-content: center;
   }
 }

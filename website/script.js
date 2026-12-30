@@ -65,10 +65,79 @@ function setButtonText(id, text) {
   }
 }
 
+function formatSizeMB(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return null;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function summarizeReleaseNotes(body) {
+  if (typeof body !== 'string') return '';
+  const cleaned = body
+    .replace(/^#+\s*/gm, '')
+    .trim();
+  if (!cleaned) return '';
+  const lines = cleaned.split(/\r?\n/).slice(0, 6).join('\n');
+  return lines.length > 360 ? `${lines.slice(0, 357)}...` : lines;
+}
+
+function initCopyCommand() {
+  const btn = document.getElementById('copy-firewall-btn');
+  const code = document.getElementById('firewall-cmd');
+  if (!btn || !code) return;
+
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = 'تم النسخ';
+    } catch (_) {
+      btn.textContent = 'تعذر النسخ';
+    }
+    window.setTimeout(() => {
+      btn.textContent = 'نسخ';
+    }, 2000);
+  });
+}
+
+function initShareSite() {
+  const btn = document.getElementById('share-site-btn');
+  if (!btn) return;
+
+  btn.addEventListener('click', async () => {
+    const shareUrl = 'https://omar-hedaya.github.io/VeSec/';
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'VeSec — شارك ملفاتك وتواصل بدون إنترنت',
+          text: 'تطبيق مجاني ومفتوح المصدر لنقل الملفات والدردشة عبر الشبكة المحلية بتشفير HTTPS/TLS.',
+          url: shareUrl,
+        });
+        return;
+      } catch (_) {
+        // User cancelled or share failed; fall back to clipboard only if unsupported.
+        return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      const original = btn.textContent;
+      btn.textContent = 'تم نسخ الرابط';
+      window.setTimeout(() => {
+        btn.textContent = original;
+      }, 2000);
+    } catch (_) {
+      // Ignore clipboard errors gracefully.
+    }
+  });
+}
+
 async function loadLatestRelease() {
   const versionLabel = document.getElementById('version-label');
   const releaseNotesLink = document.getElementById('release-notes-link');
   const downloadMeta = document.getElementById('download-meta');
+  const downloadSizes = document.getElementById('download-sizes');
+  const notesCard = document.getElementById('release-notes-preview');
+  const notesSnippet = document.getElementById('release-notes-snippet');
+  const notesMoreLink = document.getElementById('release-notes-more');
 
   try {
     const res = await fetch(RELEASE_API, {
@@ -89,6 +158,9 @@ async function loadLatestRelease() {
     if (releaseNotesLink) {
       releaseNotesLink.href = releasePage;
     }
+    if (notesMoreLink) {
+      notesMoreLink.href = releasePage;
+    }
 
     const androidAsset = pickAndroidAsset(release.assets);
     const windowsAsset = pickWindowsAsset(release.assets);
@@ -107,6 +179,24 @@ async function loadLatestRelease() {
 
     if (downloadMeta) {
       downloadMeta.textContent = displayVersion;
+    }
+
+    if (downloadSizes) {
+      const sizeParts = [];
+      const androidSize = formatSizeMB(androidAsset?.size);
+      const windowsSize = formatSizeMB(windowsAsset?.size);
+      if (androidSize) sizeParts.push(`Android: ${androidSize}`);
+      if (windowsSize) sizeParts.push(`Windows: ${windowsSize}`);
+      downloadSizes.textContent = sizeParts.join(' • ');
+      downloadSizes.hidden = sizeParts.length === 0;
+    }
+
+    if (notesCard && notesSnippet) {
+      const snippet = summarizeReleaseNotes(release.body);
+      if (snippet) {
+        notesSnippet.textContent = snippet;
+        notesCard.hidden = false;
+      }
     }
   } catch (_) {
     if (versionLabel) {
@@ -129,5 +219,7 @@ document.addEventListener('DOMContentLoaded', () => {
     yearEl.textContent = String(new Date().getFullYear());
   }
   initMobileMenu();
+  initCopyCommand();
+  initShareSite();
   void loadLatestRelease();
 });

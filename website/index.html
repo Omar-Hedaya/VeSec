@@ -10,14 +10,33 @@
       content="VeSec (Velocity • Security) — شارك ملفاتك وتواصل بدون إنترنت عبر الشبكة المحلية بسرعة وأمان وتشفير كامل على Android وWindows."
     />
     <title>VeSec — شارك ملفاتك وتواصل بدون إنترنت</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='8' y1='6' x2='56' y2='58' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%2300E5FF'/%3E%3Cstop offset='1' stop-color='%232979FF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='60' height='60' rx='16' fill='%23070B12' stroke='url(%23g)' stroke-width='3'/%3E%3Cpath d='M32 13L18 19V30.5C18 40.3 23.9 48.6 32 51.5C40.1 48.6 46 40.3 46 30.5V19L32 13Z' stroke='url(%23g)' stroke-width='3.2' stroke-linejoin='round'/%3E%3Cpath d='M25.5 25L32 40L38.5 25' stroke='%2300E5FF' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ar_AR" />
+    <meta property="og:url" content="https://omar-hedaya.github.io/VeSec/" />
+    <meta property="og:title" content="VeSec — شارك ملفاتك وتواصل بدون إنترنت" />
+    <meta
+      property="og:description"
+      content="VeSec (Velocity • Security) — تطبيق مجاني ومفتوح المصدر لنقل الملفات والدردشة الفورية عبر الشبكة المحلية بتشفير HTTPS/TLS كامل على Android وWindows."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="VeSec — شارك ملفاتك وتواصل بدون إنترنت" />
+    <meta
+      name="twitter:description"
+      content="شارك ملفاتك وتواصل بدون إنترنت عبر الشبكة المحلية بسرعة وأمان وتشفير كامل على Android وWindows."
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=3" />
-    <script src="script.js?v=3" defer></script>
+    <link rel="stylesheet" href="style.css?v=4" />
+    <script src="script.js?v=4" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
@@ -193,6 +212,27 @@
         </div>
       </section>
 
+      <section class="specs-strip" aria-label="المواصفات التقنية">
+        <div class="container specs-grid">
+          <div class="spec-item">
+            <span class="spec-label">التشفير</span>
+            <span class="spec-value spec-value-ltr">HTTPS / TLS</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-label">الإعلانات والتتبع</span>
+            <span class="spec-value">0</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-label">الحسابات</span>
+            <span class="spec-value">بدون تسجيل</span>
+          </div>
+          <div class="spec-item">
+            <span class="spec-label">المنافذ</span>
+            <span class="spec-value spec-value-ltr">53317 / 53318</span>
+          </div>
+        </div>
+      </section>
+
       <section id="features" class="section" aria-labelledby="features-heading">
         <div class="container">
           <div class="section-head">
@@ -342,6 +382,8 @@
                 من صفحة الإصدارات الرسمية على GitHub.
               </p>
               <p class="download-meta" id="download-meta">جارٍ التحقق من أحدث إصدار...</p>
+              <p class="download-sizes" id="download-sizes" hidden></p>
+              <p class="download-req">Android 7.0+ (arm64-v8a) • Windows 10/11 (64-bit)</p>
             </div>
 
             <div class="download-buttons">
@@ -364,6 +406,25 @@
                 <span id="dl-windows-label">Windows x64</span>
               </a>
             </div>
+
+            <details class="release-notes-preview" id="release-notes-preview" hidden>
+              <summary>
+                <span>ملاحظات آخر إصدار</span>
+                <span aria-hidden="true">▾</span>
+              </summary>
+              <div class="release-notes-preview-body">
+                <p class="release-notes-snippet" id="release-notes-snippet"></p>
+                <a
+                  id="release-notes-more"
+                  class="release-notes-more"
+                  href="https://github.com/Omar-Hedaya/VeSec/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  عرض ملاحظات الإصدار الكاملة على GitHub
+                </a>
+              </div>
+            </details>
           </div>
         </div>
       </section>
@@ -405,6 +466,15 @@
                   وللدردشة وبث الوسائط <code>53318</code> (TCP). تأكد أيضًا من تعطيل خيار
                   <strong>AP Isolation</strong> في إعدادات الراوتر إذا لم تظهر الأجهزة لبعضها.
                 </p>
+                <div class="cmd-block">
+                  <div class="cmd-header">
+                    <span>PowerShell (Administrator)</span>
+                    <button id="copy-firewall-btn" class="cmd-copy-btn" type="button">نسخ</button>
+                  </div>
+                  <pre class="cmd-pre"><code id="firewall-cmd">netsh advfirewall firewall add rule name="VeSec TCP 53317" dir=in action=allow protocol=TCP localport=53317
+netsh advfirewall firewall add rule name="VeSec UDP 53317" dir=in action=allow protocol=UDP localport=53317
+netsh advfirewall firewall add rule name="VeSec Chat TCP 53318" dir=in action=allow protocol=TCP localport=53318</code></pre>
+                </div>
               </div>
             </details>
 
@@ -461,6 +531,8 @@
         <div class="footer-links">
           <a href="https://github.com/Omar-Hedaya/VeSec" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://github.com/Omar-Hedaya/VeSec/releases/latest" target="_blank" rel="noopener noreferrer">الإصدارات</a>
+          <a href="https://github.com/Omar-Hedaya/VeSec/issues/new" target="_blank" rel="noopener noreferrer">الإبلاغ عن مشكلة</a>
+          <button id="share-site-btn" class="share-site-btn" type="button">مشاركة الموقع</button>
         </div>
         <p class="copyright">© <span id="year">2026</span> VeSec Project</p>
       </div>
