@@ -1081,7 +1081,6 @@ class ModStrings {
   static String get allExternal => _isAr ? 'الكل خارجي' : 'All External';
   static String get openInAppLabel => _isAr ? 'داخل التطبيق' : 'In-App';
   static String get openExternalLabel => _isAr ? 'تطبيق خارجي' : 'External App';
-  static String get openExternally => _isAr ? 'فتح خارجياً' : 'Open Externally';
   static String get openTypeAudio => _isAr ? 'الريكوردات والصوتيات' : 'Voice Notes / Audio';
   static String get openTypeImages => _isAr ? 'الصور' : 'Images';
   static String get openTypeVideos => _isAr ? 'الفيديوهات' : 'Videos';

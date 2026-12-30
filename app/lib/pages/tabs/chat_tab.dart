@@ -211,7 +211,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
               'timestamp': DateTime.now().millisecondsSinceEpoch,
               'senderId': myId,
               'senderAlias': myAlias,
-              if (ref.notifier(avatarProvider).getSelfAvatarBase64() case final b64?) 'senderAvatarBase64': b64,
+              'senderAvatarBase64': ?ref.notifier(avatarProvider).getSelfAvatarBase64(),
               'media': meta.toJson(),
             },
           )
@@ -685,7 +685,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                 'timestamp': item.createdAtMs,
                 'senderId': ref.read(securityProvider).certificateHash,
                 'senderAlias': ref.read(settingsProvider).alias,
-                if (ref.notifier(avatarProvider).getSelfAvatarBase64() case final b64?) 'senderAvatarBase64': b64,
+                'senderAvatarBase64': ?ref.notifier(avatarProvider).getSelfAvatarBase64(),
               },
             );
             if (!ok) {
@@ -1435,7 +1435,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
               'timestamp': nowMs,
               'senderId': ref.read(securityProvider).certificateHash,
               'senderAlias': ref.read(settingsProvider).alias,
-              if (ref.notifier(avatarProvider).getSelfAvatarBase64() case final b64?) 'senderAvatarBase64': b64,
+              'senderAvatarBase64': ?ref.notifier(avatarProvider).getSelfAvatarBase64(),
               if (replySnippet != null && replySnippet.isNotEmpty) 'replyToText': replySnippet,
               if (replyMsg?.id != null) 'replyToId': replyMsg!.id,
             },
