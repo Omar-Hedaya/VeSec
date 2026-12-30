@@ -20,68 +20,6 @@ function initMobileMenu() {
   });
 }
 
-function initScrollReveal() {
-  const items = document.querySelectorAll('.reveal');
-  if (!items.length) return;
-
-  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (prefersReduced || !('IntersectionObserver' in window)) {
-    items.forEach((el) => el.classList.add('is-visible'));
-    return;
-  }
-
-  document.documentElement.classList.add('js-ready');
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          observer.unobserve(entry.target);
-        }
-      }
-    },
-    { threshold: 0.12, rootMargin: '0px 0px -24px 0px' },
-  );
-
-  items.forEach((el) => observer.observe(el));
-}
-
-function initBackToTop() {
-  const btn = document.getElementById('back-to-top');
-  if (!btn) return;
-
-  const onScroll = () => {
-    btn.classList.toggle('visible', window.scrollY > 360);
-  };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-
-  btn.addEventListener('click', () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
-}
-
-function initCopyReleaseLink() {
-  const btn = document.getElementById('copy-release-btn');
-  const label = document.getElementById('copy-release-label');
-  if (!btn || !label) return;
-
-  btn.addEventListener('click', async () => {
-    const url = btn.dataset.copyUrl || FALLBACK_URL;
-    try {
-      await navigator.clipboard.writeText(url);
-      btn.classList.add('copied');
-      label.textContent = 'تم نسخ الرابط';
-    } catch (_) {
-      label.textContent = 'تعذر النسخ';
-    }
-    window.setTimeout(() => {
-      btn.classList.remove('copied');
-      label.textContent = 'نسخ رابط الإصدار';
-    }, 2000);
-  });
-}
-
 function pickAndroidAsset(assets) {
   if (!Array.isArray(assets)) return null;
   const apks = assets.filter((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
@@ -112,7 +50,6 @@ async function loadLatestRelease() {
   const downloadMeta = document.getElementById('download-meta');
   const androidLabel = document.getElementById('dl-android-label');
   const windowsLabel = document.getElementById('dl-windows-label');
-  const copyBtn = document.getElementById('copy-release-btn');
 
   try {
     const res = await fetch(RELEASE_API, {
@@ -132,9 +69,6 @@ async function loadLatestRelease() {
     if (releaseNotesLink) {
       releaseNotesLink.href = releasePage;
     }
-    if (copyBtn) {
-      copyBtn.dataset.copyUrl = releasePage;
-    }
 
     const androidAsset = pickAndroidAsset(release.assets);
     const windowsAsset = pickWindowsAsset(release.assets);
@@ -145,10 +79,10 @@ async function loadLatestRelease() {
     setHref('dl-windows-btn', windowsAsset?.browser_download_url || releasePage);
 
     if (androidAsset && androidLabel) {
-      androidLabel.textContent = androidAsset.name;
+      androidLabel.textContent = `Android APK • ${androidAsset.name}`;
     }
     if (windowsAsset && windowsLabel) {
-      windowsLabel.textContent = windowsAsset.name;
+      windowsLabel.textContent = `Windows x64 • ${windowsAsset.name}`;
     }
     if (downloadMeta) {
       downloadMeta.textContent = `الإصدار الحالي المتاح: ${versionText}`;
@@ -174,8 +108,5 @@ document.addEventListener('DOMContentLoaded', () => {
     yearEl.textContent = String(new Date().getFullYear());
   }
   initMobileMenu();
-  initScrollReveal();
-  initBackToTop();
-  initCopyReleaseLink();
   void loadLatestRelease();
 });
