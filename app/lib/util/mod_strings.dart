@@ -205,6 +205,7 @@ class ModStrings {
     if (count >= 3 && count <= 10) return '$count رسائل غير مقروءة';
     return '$count رسالة غير مقروءة';
   }
+
   static String buildShaLabel(String sha) => _isAr ? 'رقم البناء: $sha' : 'Build: $sha';
   static String get copyMessage => _isAr ? 'نسخ' : 'Copy';
   static String get deleteMessage => _isAr ? 'حذف محلياً' : 'Delete locally';

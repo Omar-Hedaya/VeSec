@@ -1842,7 +1842,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                         ),
                   onTap: () {
                     ModHaptics.selection(ref);
-                    final threadMsgs = ref.read(chatProvider).threads[peer.id] ?? const <ChatMessage>[];
+                    final threadMsgs = ref.read(chatProvider)[peer.id] ?? const <ChatMessage>[];
                     final unreadCount = ref.read(persistenceProvider).getChatUnreadCounts()[peer.id] ?? 0;
                     String? firstUnreadId;
                     int firstUnreadIdx = -1;
