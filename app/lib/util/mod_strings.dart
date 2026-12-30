@@ -193,6 +193,18 @@ class ModStrings {
   static String get dismiss => _isAr ? 'إغلاق' : 'Dismiss';
   static String get viewDetails => _isAr ? 'عرض التفاصيل' : 'View Details';
   static String get noReleaseNotes => _isAr ? 'لا توجد تفاصيل إضافية لهذا الإصدار.' : 'No additional details for this release.';
+  static String get windowsUpdateBatHint => _isAr
+      ? 'على Windows: يمكنك أيضًا تشغيل ملف Update-VeSec.bat بجانب VeSec.exe لتطبيق التحديث بأمان.'
+      : 'On Windows: you can also run Update-VeSec.bat next to VeSec.exe to apply the update safely.';
+  static String unreadMessagesDivider(int count) {
+    if (!_isAr) {
+      return count == 1 ? '1 unread message' : '$count unread messages';
+    }
+    if (count == 1) return 'رسالة واحدة غير مقروءة';
+    if (count == 2) return 'رسالتان غير مقروءتان';
+    if (count >= 3 && count <= 10) return '$count رسائل غير مقروءة';
+    return '$count رسالة غير مقروءة';
+  }
   static String buildShaLabel(String sha) => _isAr ? 'رقم البناء: $sha' : 'Build: $sha';
   static String get copyMessage => _isAr ? 'نسخ' : 'Copy';
   static String get deleteMessage => _isAr ? 'حذف محلياً' : 'Delete locally';

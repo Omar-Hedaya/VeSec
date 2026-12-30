@@ -181,11 +181,7 @@ class _HomePageState extends State<HomePage> with Refena {
 
   Future<void> _checkForUpdatesOnStartup(PersistenceService persistence) async {
     try {
-      const cooldownMs = 24 * 60 * 60 * 1000;
       final nowMs = DateTime.now().millisecondsSinceEpoch;
-      if (nowMs - persistence.getLastUpdateCheckMs() < cooldownMs) {
-        return;
-      }
       final result = await UpdateCheckerHelper.checkLatest();
       if (result.status == UpdateCheckStatus.updateAvailable ||
           result.status == UpdateCheckStatus.upToDate ||

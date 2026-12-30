@@ -92,6 +92,13 @@ class _ChatTabState extends State<ChatTab> with Refena {
   bool _searchActive = false;
   bool _showHiddenChats = false;
   bool _showJumpToLatest = false;
+  String? _firstUnreadMsgId;
+  int _unreadDividerCount = 0;
+  int _newIncomingWhileScrolledUp = 0;
+  String? _lastTrackedPeerId;
+  int _lastTrackedMsgCount = 0;
+  String? _lastTrackedLastMsgId;
+  final GlobalKey _unreadDividerKey = GlobalKey();
   String _searchQuery = '';
   String _messageFilter = 'all'; // 'all' | 'files' | 'links' | 'voice'
   final _searchController = TextEditingController();
@@ -669,9 +676,16 @@ class _ChatTabState extends State<ChatTab> with Refena {
   void _onScrollChanged() {
     if (!_scrollController.hasClients) return;
     final distFromBottom = _scrollController.position.maxScrollExtent - _scrollController.offset;
-    final shouldShow = distFromBottom > 160;
-    if (shouldShow != _showJumpToLatest && mounted) {
-      setState(() => _showJumpToLatest = shouldShow);
+    final shouldShow = distFromBottom > 120;
+    final atBottom = distFromBottom <= 80;
+    final clearBadge = atBottom && _newIncomingWhileScrolledUp > 0;
+    if ((shouldShow != _showJumpToLatest || clearBadge) && mounted) {
+      setState(() {
+        _showJumpToLatest = shouldShow;
+        if (clearBadge) {
+          _newIncomingWhileScrolledUp = 0;
+        }
+      });
     }
   }
 
@@ -1374,16 +1388,54 @@ class _ChatTabState extends State<ChatTab> with Refena {
     return '$h:$m';
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool animated = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
+      if (!_scrollController.hasClients) return;
+      final target = _scrollController.position.maxScrollExtent;
+      if (animated) {
         // ignore: discarded_futures
         _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 180),
+          target,
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
+      } else {
+        _scrollController.jumpTo(target);
       }
+      if (_newIncomingWhileScrolledUp > 0 && mounted) {
+        setState(() => _newIncomingWhileScrolledUp = 0);
+      }
+    });
+  }
+
+  void _scrollToUnreadDivider(int unreadIndex) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      final ctx = _unreadDividerKey.currentContext;
+      if (ctx != null) {
+        // ignore: discarded_futures
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.12,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+        return;
+      }
+      final estimated = (unreadIndex * 90.0).clamp(0.0, _scrollController.position.maxScrollExtent);
+      _scrollController.jumpTo(estimated);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final retryCtx = _unreadDividerKey.currentContext;
+        if (retryCtx != null && mounted) {
+          // ignore: discarded_futures
+          Scrollable.ensureVisible(
+            retryCtx,
+            alignment: 0.12,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+          );
+        }
+      });
     });
   }
 
@@ -1790,12 +1842,37 @@ class _ChatTabState extends State<ChatTab> with Refena {
                         ),
                   onTap: () {
                     ModHaptics.selection(ref);
+                    final threadMsgs = ref.read(chatProvider).threads[peer.id] ?? const <ChatMessage>[];
+                    final unreadCount = ref.read(persistenceProvider).getChatUnreadCounts()[peer.id] ?? 0;
+                    String? firstUnreadId;
+                    int firstUnreadIdx = -1;
+                    if (unreadCount > 0 && threadMsgs.isNotEmpty) {
+                      var remaining = unreadCount;
+                      for (var i = threadMsgs.length - 1; i >= 0 && remaining > 0; i--) {
+                        if (!threadMsgs[i].isMe) {
+                          firstUnreadId = threadMsgs[i].id;
+                          firstUnreadIdx = i;
+                          remaining--;
+                        }
+                      }
+                    }
                     unawaited(ref.notifier(chatProvider).markThreadRead(peer.id));
                     setState(() {
                       _activePeerId = peer.id;
                       _activePeerAlias = peer.alias;
+                      _firstUnreadMsgId = firstUnreadId;
+                      _unreadDividerCount = firstUnreadId != null ? unreadCount : 0;
+                      _newIncomingWhileScrolledUp = 0;
+                      _showJumpToLatest = false;
+                      _lastTrackedPeerId = peer.id;
+                      _lastTrackedMsgCount = threadMsgs.length;
+                      _lastTrackedLastMsgId = threadMsgs.isNotEmpty ? threadMsgs.last.id : null;
                     });
-                    _scrollToBottom();
+                    if (firstUnreadId != null && firstUnreadIdx >= 0) {
+                      _scrollToUnreadDivider(firstUnreadIdx);
+                    } else {
+                      _scrollToBottom(animated: false);
+                    }
                   },
                 ),
               ),
@@ -1809,6 +1886,30 @@ class _ChatTabState extends State<ChatTab> with Refena {
     final isOnline = peer.onlineDevice != null;
     final isAlwaysTrusted = ref.read(persistenceProvider).isPeerAlwaysTrusted(peer.id);
     final colors = Theme.of(context).colorScheme;
+    final lastMsg = messages.isNotEmpty ? messages.last : null;
+    if (_lastTrackedPeerId != peer.id) {
+      _lastTrackedPeerId = peer.id;
+      _lastTrackedMsgCount = messages.length;
+      _lastTrackedLastMsgId = lastMsg?.id;
+    } else if (lastMsg != null && messages.length > _lastTrackedMsgCount && lastMsg.id != _lastTrackedLastMsgId) {
+      final delta = messages.length - _lastTrackedMsgCount;
+      _lastTrackedMsgCount = messages.length;
+      _lastTrackedLastMsgId = lastMsg.id;
+      if (lastMsg.isMe) {
+        _scrollToBottom(animated: true);
+      } else if (!_showJumpToLatest) {
+        _scrollToBottom(animated: true);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            setState(() => _newIncomingWhileScrolledUp += delta);
+          }
+        });
+      }
+    } else if (messages.length != _lastTrackedMsgCount) {
+      _lastTrackedMsgCount = messages.length;
+      _lastTrackedLastMsgId = lastMsg?.id;
+    }
     final query = _searchQuery.trim().toLowerCase();
     final filteredMessages = messages.where((m) {
       if (_messageFilter == 'files' && (m.attachmentName == null || _isVoiceAttachment(m.attachmentName))) {
@@ -1869,6 +1970,13 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                 setState(() {
                                   _activePeerId = null;
                                   _activePeerAlias = null;
+                                  _firstUnreadMsgId = null;
+                                  _unreadDividerCount = 0;
+                                  _newIncomingWhileScrolledUp = 0;
+                                  _showJumpToLatest = false;
+                                  _lastTrackedPeerId = null;
+                                  _lastTrackedMsgCount = 0;
+                                  _lastTrackedLastMsgId = null;
                                   _searchActive = false;
                                   _searchQuery = '';
                                   _searchController.clear();
@@ -2235,7 +2343,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                               final bubbleRadius = chatBubbleBorderRadius(bubbleStyle, isMe: msg.isMe);
                               final bubbleDecoration = chatBubbleDecoration(context, persistence, isMe: msg.isMe);
 
-                              return Dismissible(
+                              final msgWidget = Dismissible(
                                 key: ValueKey('swipe-msg-${msg.id}'),
                                 direction: DismissDirection.startToEnd,
                                 dismissThresholds: const {DismissDirection.startToEnd: 0.2},
@@ -2878,6 +2986,57 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   ),
                                 ),
                               );
+
+                              if (msg.id == _firstUnreadMsgId && _unreadDividerCount > 0) {
+                                final isDark = Theme.of(context).brightness == Brightness.dark;
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Padding(
+                                      key: _unreadDividerKey,
+                                      padding: const EdgeInsets.symmetric(vertical: 10),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Divider(
+                                              color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
+                                              thickness: 1,
+                                            ),
+                                          ),
+                                          Container(
+                                            margin: const EdgeInsets.symmetric(horizontal: 10),
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                                            decoration: BoxDecoration(
+                                              color: isDark ? const Color(0xFF0F2027) : colors.primaryContainer,
+                                              borderRadius: BorderRadius.circular(16),
+                                              border: Border.all(
+                                                color: const Color(0xFF00E5FF).withValues(alpha: 0.45),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              ModStrings.unreadMessagesDivider(_unreadDividerCount),
+                                              style: TextStyle(
+                                                color: isDark ? const Color(0xFF00E5FF) : colors.onPrimaryContainer,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: Divider(
+                                              color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
+                                              thickness: 1,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    msgWidget,
+                                  ],
+                                );
+                              }
+                              return msgWidget;
                             },
                           );
 
@@ -2886,15 +3045,42 @@ class _ChatTabState extends State<ChatTab> with Refena {
                     return Stack(
                       children: [
                         Positioned.fill(child: bgWidget),
-                        if (_showJumpToLatest)
+                        if (_showJumpToLatest || _newIncomingWhileScrolledUp > 0)
                           PositionedDirectional(
                             end: 14,
                             bottom: 12,
-                            child: FloatingActionButton.small(
-                              heroTag: 'chat_jump_latest',
-                              tooltip: ModStrings.jumpToLatest,
-                              onPressed: _scrollToBottom,
-                              child: const Icon(Icons.keyboard_arrow_down),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                FloatingActionButton.small(
+                                  heroTag: 'chat_jump_latest',
+                                  tooltip: ModStrings.jumpToLatest,
+                                  onPressed: _scrollToBottom,
+                                  child: const Icon(Icons.keyboard_arrow_down),
+                                ),
+                                if (_newIncomingWhileScrolledUp > 0)
+                                  PositionedDirectional(
+                                    top: -6,
+                                    end: -4,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF00E5FF),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      constraints: const BoxConstraints(minWidth: 20),
+                                      child: Text(
+                                        _newIncomingWhileScrolledUp > 99 ? '99+' : '$_newIncomingWhileScrolledUp',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: Colors.black,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                       ],

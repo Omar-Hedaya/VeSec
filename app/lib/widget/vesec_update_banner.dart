@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:localsend_app/util/mod_strings.dart';
@@ -63,9 +64,30 @@ class _VesecUpdateBannerState extends State<VesecUpdateBanner> {
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 320, maxWidth: 440),
           child: SingleChildScrollView(
-            child: SelectableText(
-              notes.isNotEmpty ? notes : ModStrings.noReleaseNotes,
-              style: Theme.of(dialogCtx).textTheme.bodyMedium?.copyWith(height: 1.45),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(
+                  notes.isNotEmpty ? notes : ModStrings.noReleaseNotes,
+                  style: Theme.of(dialogCtx).textTheme.bodyMedium?.copyWith(height: 1.45),
+                ),
+                if (Platform.isWindows) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00E5FF).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.25)),
+                    ),
+                    child: Text(
+                      ModStrings.windowsUpdateBatHint,
+                      style: Theme.of(dialogCtx).textTheme.bodySmall?.copyWith(height: 1.4),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),

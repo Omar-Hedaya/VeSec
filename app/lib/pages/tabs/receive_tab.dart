@@ -162,14 +162,31 @@ class _ReceiveTabState extends State<ReceiveTab> {
                                   final displayAlias = serverState?.alias ?? alias;
                                   return VesecAvatarDropTarget(
                                     onImageDropped: (file) => ref.notifier(avatarProvider).setSelfAvatarFromFile(file),
-                                    child: VesecAvatar(
-                                      isSelf: true,
-                                      alias: displayAlias,
-                                      radius: 28,
-                                      fontSize: 18,
-                                      onTap: () async {
-                                        await ref.notifier(avatarProvider).pickAndSetSelfAvatar();
-                                      },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: const Color(0xFF00E5FF).withValues(alpha: 0.38),
+                                          width: 1.5,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(0xFF00E5FF).withValues(alpha: 0.14),
+                                            blurRadius: 16,
+                                            spreadRadius: 1,
+                                          ),
+                                        ],
+                                      ),
+                                      child: VesecAvatar(
+                                        isSelf: true,
+                                        alias: displayAlias,
+                                        radius: 52,
+                                        fontSize: 32,
+                                        onTap: () async {
+                                          await ref.notifier(avatarProvider).pickAndSetSelfAvatar();
+                                        },
+                                      ),
                                     ),
                                   );
                                 },
