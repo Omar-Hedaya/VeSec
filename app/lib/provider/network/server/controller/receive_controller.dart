@@ -256,7 +256,8 @@ class ReceiveController {
           final rawJson = message.substring(chatMediaMessagePrefix.length);
           final parsed = jsonDecode(rawJson) as Map<String, dynamic>;
           final meta = ChatMediaMetadata.fromJson(parsed);
-          final peerIp = chatSession.sender.ip.isNotEmpty ? chatSession.sender.ip : null;
+          final senderIp = chatSession.sender.ip;
+          final peerIp = (senderIp != null && senderIp.isNotEmpty) ? senderIp : null;
           final streamUrl = meta.buildStreamUrl(overrideIp: peerIp);
           await server.ref
               .notifier(chatProvider)
