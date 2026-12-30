@@ -35,7 +35,7 @@ class VesecAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final avatarState = context.watch(avatarProvider);
-    final bytes = isSelf ? avatarState.selfAvatar : (peerId != null ? avatarState.avatarForPeer(peerId!) : null);
+    final bytes = isSelf ? avatarState.selfAvatar : (peerId != null ? avatarState.avatarForPeer(peerId!, alias: alias) : null);
     final bgColor = peerAvatarColor(isSelf ? alias : (peerId ?? alias));
 
     Widget avatar = CircleAvatar(

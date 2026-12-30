@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/cross_file.dart';
 import 'package:localsend_app/model/persistence/favorite_device.dart';
+import 'package:localsend_app/provider/avatar_provider.dart';
 import 'package:localsend_app/provider/chat_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
@@ -208,6 +209,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
               'timestamp': DateTime.now().millisecondsSinceEpoch,
               'senderId': myId,
               'senderAlias': myAlias,
+              if (ref.notifier(avatarProvider).getSelfAvatarBase64() case final b64?) 'senderAvatarBase64': b64,
               'media': meta.toJson(),
             },
           )
@@ -669,6 +671,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                 'timestamp': item.createdAtMs,
                 'senderId': ref.read(securityProvider).certificateHash,
                 'senderAlias': ref.read(settingsProvider).alias,
+                if (ref.notifier(avatarProvider).getSelfAvatarBase64() case final b64?) 'senderAvatarBase64': b64,
               },
             );
             if (!ok) {
@@ -1365,6 +1368,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
               'timestamp': nowMs,
               'senderId': ref.read(securityProvider).certificateHash,
               'senderAlias': ref.read(settingsProvider).alias,
+              if (ref.notifier(avatarProvider).getSelfAvatarBase64() case final b64?) 'senderAvatarBase64': b64,
               if (replySnippet != null && replySnippet.isNotEmpty) 'replyToText': replySnippet,
               if (replyMsg?.id != null) 'replyToId': replyMsg!.id,
             },
@@ -1584,6 +1588,10 @@ class _ChatTabState extends State<ChatTab> with Refena {
             final index = entry.key;
             final peer = entry.value;
             final isOnline = peer.onlineDevice != null;
+            final peerIp = peer.onlineDevice?.ip;
+            if (isOnline && peerIp != null && peerIp.isNotEmpty) {
+              unawaited(ref.notifier(avatarProvider).fetchAndCachePeerAvatar(peerId: peer.id, peerIp: peerIp));
+            }
             final last = peer.lastMessage;
             final unread = unreadCounts[peer.id] ?? 0;
             final isLocked = lockedPeers.contains(peer.id);
@@ -1717,6 +1725,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
       onDragDone: (event) async => _handleDroppedFiles(peer, event),
       child: Stack(
         children: [
+          Builder(
+            builder: (_) {
+              final activeIp = peer.onlineDevice?.ip;
+              if (activeIp != null && activeIp.isNotEmpty) {
+                unawaited(ref.notifier(avatarProvider).fetchAndCachePeerAvatar(peerId: peer.id, peerIp: activeIp));
+              }
+              return const SizedBox.shrink();
+            },
+          ),
           Column(
             children: [
               Padding(

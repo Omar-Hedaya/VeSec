@@ -260,6 +260,11 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     final resolvedAlias = (senderAlias != null && senderAlias.isNotEmpty) ? senderAlias : (remoteIp ?? 'Peer');
     final peerKey = resolvePeerKey(peerFingerprint: senderId, peerAlias: resolvedAlias);
 
+    final avatarB64 = payload['senderAvatarBase64'];
+    if (avatarB64 is String && avatarB64.isNotEmpty) {
+      ChatMediaStreamServer.instance.onIncomingPeerAvatar?.call(peerKey, avatarB64);
+    }
+
     if (type == 'media') {
       final mediaMap = payload['media'];
       if (mediaMap is! Map<String, dynamic>) return;

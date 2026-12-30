@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
@@ -96,6 +97,12 @@ class ChatMediaStreamServer {
 
   /// Callback invoked when a peer sends a lightweight JSON payload to `POST /api/chat/message`.
   void Function(Map<String, dynamic> payload, String? senderIp)? onIncomingChatMessage;
+
+  /// Callback returning the current device's compressed JPEG avatar bytes for `GET /api/chat/avatar`.
+  Uint8List? Function()? onGetSelfAvatar;
+
+  /// Callback invoked when an incoming JSON chat message carries an embedded `senderAvatarBase64`.
+  void Function(String peerId, String base64Avatar)? onIncomingPeerAvatar;
 
   int? get port => _port;
 
@@ -311,6 +318,26 @@ class ChatMediaStreamServer {
         res.statusCode = HttpStatus.ok;
         res.headers.contentType = ContentType.json;
         res.write('{"ok":true}');
+        await res.close();
+        return;
+      }
+
+      final isAvatarPath =
+          (segments.length == 3 && segments[0] == 'api' && segments[1] == 'chat' && segments[2] == 'avatar') ||
+          (segments.length == 4 && segments[0] == 'api' && segments[1] == 'localsend' && segments[2] == 'v2' && segments[3] == 'avatar');
+      if ((req.method == 'GET' || req.method == 'HEAD') && isAvatarPath) {
+        final avatarBytes = onGetSelfAvatar?.call();
+        if (avatarBytes == null || avatarBytes.isEmpty) {
+          res.statusCode = HttpStatus.notFound;
+          await res.close();
+          return;
+        }
+        res.statusCode = HttpStatus.ok;
+        res.headers.set(HttpHeaders.contentTypeHeader, 'image/jpeg');
+        res.headers.set(HttpHeaders.contentLengthHeader, avatarBytes.length);
+        if (req.method != 'HEAD') {
+          res.add(avatarBytes);
+        }
         await res.close();
         return;
       }
@@ -739,5 +766,37 @@ class ChatMediaStreamServer {
 
     instance._entries.clear();
     return (deletedCount: count, freedBytes: freed);
+  }
+
+  /// Fetches a peer's compressed JPEG avatar from `GET /api/chat/avatar` on [port].
+  /// Returns `null` if unset (`404`), unreachable, or larger than 90 KB.
+  static Future<Uint8List?> fetchPeerAvatar(String peerIp, {int port = preferredPort}) async {
+    if (peerIp.trim().isEmpty) return null;
+    final formattedHost = peerIp.contains(':') && !peerIp.startsWith('[') ? '[$peerIp]' : peerIp;
+    final uri = Uri.tryParse('http://$formattedHost:$port/api/chat/avatar');
+    if (uri == null) return null;
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final req = await client.getUrl(uri);
+      final res = await req.close().timeout(const Duration(seconds: 4));
+      if (res.statusCode != HttpStatus.ok) {
+        await res.drain<void>();
+        return null;
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in res) {
+        if (builder.length + chunk.length > 90 * 1024) {
+          return null;
+        }
+        builder.add(chunk);
+      }
+      final bytes = builder.takeBytes();
+      return bytes.isEmpty ? null : bytes;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
   }
 }
