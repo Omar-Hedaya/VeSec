@@ -397,6 +397,28 @@ jobs:
           echo "=== release-notes.md ==="
           cat release-notes.md
 
+      - name: Clean old release assets on existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-tag.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Cleaning old APK/EXE/ZIP assets from release '$TAG'..."
+            OLD_ASSETS=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets -q '.assets[].name | select(endswith(".apk") or endswith(".exe") or endswith(".zip"))')
+            if [ -n "$OLD_ASSETS" ]; then
+              echo "$OLD_ASSETS" | while IFS= read -r asset_name; do
+                if [ -n "$asset_name" ]; then
+                  echo "Deleting old asset: $asset_name"
+                  gh release delete-asset "$TAG" "$asset_name" --repo "${{ github.repository }}" --yes || true
+                fi
+              done
+            else
+              echo "No old APK/EXE/ZIP assets found."
+            fi
+          else
+            echo "Release '$TAG' does not exist yet; skipping cleanup."
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:

@@ -20,21 +20,43 @@ function initMobileMenu() {
   });
 }
 
-function pickAndroidAsset(assets) {
-  if (!Array.isArray(assets)) return null;
-  const apks = assets.filter((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
-  return apks.find((a) => a.name.toLowerCase().includes('arm64')) || apks[0] || null;
-}
-
-function pickWindowsAsset(assets) {
+function pickAndroidAsset(assets, version) {
   if (!Array.isArray(assets)) return null;
   const lower = (a) => (typeof a?.name === 'string' ? a.name.toLowerCase() : '');
-  return (
-    assets.find((a) => lower(a).endsWith('.exe') && lower(a).includes('setup')) ||
-    assets.find((a) => lower(a).endsWith('.exe')) ||
-    assets.find((a) => lower(a).endsWith('.zip') && lower(a).includes('windows')) ||
-    null
-  );
+  const apks = assets.filter((a) => {
+    const name = lower(a);
+    return name.endsWith('.apk') && !name.includes('rolling');
+  });
+  const verToken = typeof version === 'string' && version ? `v${version.toLowerCase()}` : null;
+  if (verToken) {
+    const matched = apks.filter((a) => lower(a).includes(verToken));
+    if (matched.length > 0) {
+      return matched.find((a) => lower(a).includes('arm64')) || matched[0];
+    }
+  }
+  return apks.find((a) => lower(a).includes('arm64')) || apks[0] || null;
+}
+
+function pickWindowsAsset(assets, version) {
+  if (!Array.isArray(assets)) return null;
+  const lower = (a) => (typeof a?.name === 'string' ? a.name.toLowerCase() : '');
+  const candidates = assets.filter((a) => {
+    const name = lower(a);
+    return !name.includes('rolling') && (name.endsWith('.exe') || (name.endsWith('.zip') && name.includes('windows')));
+  });
+  const pickBest = (list) =>
+    list.find((a) => lower(a).endsWith('.exe') && lower(a).includes('setup')) ||
+    list.find((a) => lower(a).endsWith('.exe')) ||
+    list.find((a) => lower(a).endsWith('.zip') && lower(a).includes('windows')) ||
+    null;
+  const verToken = typeof version === 'string' && version ? `v${version.toLowerCase()}` : null;
+  if (verToken) {
+    const matched = candidates.filter((a) => lower(a).includes(verToken));
+    if (matched.length > 0) {
+      return pickBest(matched);
+    }
+  }
+  return pickBest(candidates);
 }
 
 function setHref(id, url) {
@@ -163,8 +185,8 @@ async function loadLatestRelease() {
     }
     setHref('trust-release-link', releasePage);
 
-    const androidAsset = pickAndroidAsset(release.assets);
-    const windowsAsset = pickWindowsAsset(release.assets);
+    const androidAsset = pickAndroidAsset(release.assets, version);
+    const windowsAsset = pickWindowsAsset(release.assets, version);
 
     setHref('hero-android-btn', androidAsset?.browser_download_url || releasePage);
     setHref('dl-android-btn', androidAsset?.browser_download_url || releasePage);
