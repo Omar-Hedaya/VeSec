@@ -42,12 +42,40 @@ class TranslationService {
 
   static final RegExp _arabicChars = RegExp(r'[\u0600-\u06FF]');
   static final RegExp _latinChars = RegExp(r'[A-Za-z]');
-  static final RegExp _cliPrefix = RegExp(
-    r'^\s*(powershell(\.exe)?|cmd(\.exe)?|pwsh|bash|sh|sudo|git|flutter|dart|'
-    r'npm|pnpm|yarn|cargo|python3?|pip3?|curl|wget|netsh|adb|docker|kubectl|'
-    r'ssh|scp|cd|ls|dir|mkdir|rm|del|copy|move)\b',
-    caseSensitive: false,
-  );
+  static const List<String> _cliCommands = [
+    r'powershell(\.exe)?',
+    r'cmd(\.exe)?',
+    'pwsh',
+    'bash',
+    'sh',
+    'sudo',
+    'git',
+    'flutter',
+    'dart',
+    'npm',
+    'pnpm',
+    'yarn',
+    'cargo',
+    'python3?',
+    'pip3?',
+    'curl',
+    'wget',
+    'netsh',
+    'adb',
+    'docker',
+    'kubectl',
+    'ssh',
+    'scp',
+    'cd',
+    'ls',
+    'dir',
+    'mkdir',
+    'rm',
+    'del',
+    'copy',
+    'move',
+  ];
+  static final RegExp _cliPrefix = RegExp('^\\s*(${_cliCommands.join('|')})\\b', caseSensitive: false);
   static final RegExp _pureUrl = RegExp(r'^\s*https?://\S+\s*$', caseSensitive: false);
   static final RegExp _windowsPath = RegExp(r'^\s*[A-Za-z]:\\');
 
@@ -184,13 +212,8 @@ class TranslationService {
 
   static Future<String> _translateOnline(String text, String targetLang) async {
     final normalizedTarget = targetLang.trim().isEmpty ? 'ar' : targetLang.trim().split('-').first;
-    final uri = Uri.https('translate.googleapis.com', '/translate_a/single', {
-      'client': 'gtx',
-      'sl': 'auto',
-      'tl': normalizedTarget,
-      'dt': 't',
-      'q': text,
-    });
+    final query = {'client': 'gtx', 'sl': 'auto', 'tl': normalizedTarget, 'dt': 't', 'q': text};
+    final uri = Uri.https('translate.googleapis.com', '/translate_a/single', query);
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
