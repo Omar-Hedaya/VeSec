@@ -213,12 +213,94 @@ async function loadLatestRelease() {
   }
 }
 
+function initSmartOsHighlight() {
+  const ua = (navigator.userAgent || '').toLowerCase();
+  const isWindows = ua.includes('windows');
+  const isAndroid = ua.includes('android');
+  if (!isWindows || isAndroid) return;
+
+  const swap = (primaryId, secondaryId) => {
+    const primary = document.getElementById(primaryId);
+    const secondary = document.getElementById(secondaryId);
+    if (!primary || !secondary) return;
+    primary.classList.remove('btn-secondary');
+    primary.classList.add('btn-primary');
+    secondary.classList.remove('btn-primary');
+    secondary.classList.add('btn-secondary');
+  };
+
+  swap('hero-windows-btn', 'hero-android-btn');
+  swap('dl-windows-btn', 'dl-android-btn');
+}
+
+function initQuickStartTabs() {
+  const tabs = Array.from(document.querySelectorAll('.qs-tab'));
+  const panels = Array.from(document.querySelectorAll('.qs-panel'));
+  if (!tabs.length || !panels.length) return;
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const targetId = tab.getAttribute('aria-controls');
+      tabs.forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      panels.forEach((p) => {
+        p.hidden = p.id !== targetId;
+      });
+    });
+  });
+}
+
+function initSpeedEstimator() {
+  const sizeContainer = document.getElementById('size-pills');
+  const netContainer = document.getElementById('net-pills');
+  const output = document.getElementById('estimator-output');
+  if (!sizeContainer || !netContainer || !output) return;
+
+  let sizeMB = 1024;
+  let speedMBs = 45;
+
+  const render = () => {
+    const seconds = Math.max(1, Math.round(sizeMB / speedMBs));
+    if (seconds < 60) {
+      output.textContent = `~${seconds} ثانية`;
+    } else {
+      const mins = Math.floor(seconds / 60);
+      const rem = seconds % 60;
+      output.textContent = rem > 0 ? `~${mins} د ${rem} ث` : `~${mins} دقيقة`;
+    }
+  };
+
+  sizeContainer.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-size-mb]');
+    if (!btn) return;
+    sizeMB = Number(btn.dataset.sizeMb) || 1024;
+    sizeContainer.querySelectorAll('.est-pill').forEach((p) => p.classList.toggle('is-active', p === btn));
+    render();
+  });
+
+  netContainer.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-speed-mbs]');
+    if (!btn) return;
+    speedMBs = Number(btn.dataset.speedMbs) || 45;
+    netContainer.querySelectorAll('.est-pill').forEach((p) => p.classList.toggle('is-active', p === btn));
+    render();
+  });
+
+  render();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const yearEl = document.getElementById('year');
   if (yearEl) {
     yearEl.textContent = String(new Date().getFullYear());
   }
   initMobileMenu();
+  initSmartOsHighlight();
+  initQuickStartTabs();
+  initSpeedEstimator();
   initCopyCommand();
   initShareSite();
   void loadLatestRelease();

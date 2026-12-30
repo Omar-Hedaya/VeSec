@@ -35,8 +35,8 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=4" />
-    <script src="script.js?v=4" defer></script>
+    <link rel="stylesheet" href="style.css?v=5" />
+    <script src="script.js?v=5" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
@@ -368,6 +368,74 @@
               <h3>أرسل وتواصل بأمان</h3>
               <p>اختر الملفات أو ابدأ الدردشة وأرسل مباشرة بسرعة الشبكة المحلية مع معاينة مدمجة لكل نوع ملف.</p>
             </article>
+          </div>
+
+          <div class="quickstart-grid">
+            <div class="card quickstart-card">
+              <h3>ابدأ خلال 30 ثانية</h3>
+              <div class="qs-tabs" role="tablist" aria-label="اختر نوع الأجهزة">
+                <button
+                  id="qs-tab-win"
+                  class="qs-tab is-active"
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="qs-panel-win"
+                >
+                  من Android إلى Windows
+                </button>
+                <button
+                  id="qs-tab-and"
+                  class="qs-tab"
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="qs-panel-and"
+                >
+                  من Android إلى Android
+                </button>
+              </div>
+              <div id="qs-panel-win" class="qs-panel" role="tabpanel" aria-labelledby="qs-tab-win">
+                <ol class="qs-steps">
+                  <li>اربط الهاتف والحاسوب بنفس شبكة Wi-Fi أو نقطة Hotspot محلية.</li>
+                  <li>إذا لم يظهر الجهاز، افتح المنفذين <code>53317</code> و<code>53318</code> في جدار الحماية (Firewall) من قسم الأسئلة الشائعة.</li>
+                  <li>افتح VeSec على الجهازين وأرسل ملفاتك مباشرة، وللتحديث لاحقًا على Windows شغّل <code>Update-VeSec.bat</code>.</li>
+                </ol>
+              </div>
+              <div id="qs-panel-and" class="qs-panel" role="tabpanel" aria-labelledby="qs-tab-and" hidden>
+                <ol class="qs-steps">
+                  <li>فعّل Wi-Fi على الهاتفين أو شغّل نقطة Hotspot من أحدهما واتصل بها من الآخر.</li>
+                  <li>افتح تطبيق VeSec على الجهازين وانتظر لحظة حتى يظهر كل جهاز للآخر تلقائيًا.</li>
+                  <li>اختر الصور أو الفيديو أو ابدأ الدردشة مباشرة بدون إنترنت أو حسابات.</li>
+                </ol>
+              </div>
+            </div>
+
+            <div class="card estimator-card">
+              <h3>حاسبة سرعة النقل المحلية</h3>
+              <p class="estimator-sub">اختر حجم الملف ونوع الشبكة لتقدير زمن النقل التقريبي.</p>
+              <div class="estimator-group">
+                <span class="estimator-label">حجم الملف</span>
+                <div class="estimator-pills" id="size-pills">
+                  <button type="button" class="est-pill" data-size-mb="500">500 MB</button>
+                  <button type="button" class="est-pill is-active" data-size-mb="1024">1 GB</button>
+                  <button type="button" class="est-pill" data-size-mb="5120">5 GB</button>
+                  <button type="button" class="est-pill" data-size-mb="10240">10 GB</button>
+                </div>
+              </div>
+              <div class="estimator-group">
+                <span class="estimator-label">نوع الشبكة</span>
+                <div class="estimator-pills" id="net-pills">
+                  <button type="button" class="est-pill is-active" data-speed-mbs="45">Wi-Fi 5</button>
+                  <button type="button" class="est-pill" data-speed-mbs="95">Wi-Fi 6</button>
+                  <button type="button" class="est-pill" data-speed-mbs="25">Hotspot</button>
+                </div>
+              </div>
+              <div class="estimator-result" aria-live="polite">
+                <span>الزمن التقريبي:</span>
+                <strong id="estimator-output">~23 ثانية</strong>
+              </div>
+            </div>
           </div>
         </div>
       </section>
