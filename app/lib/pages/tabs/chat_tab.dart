@@ -41,8 +41,10 @@ import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_theme_sheet.dart';
 import 'package:localsend_app/widget/dialogs/immersive_image_viewer.dart';
 import 'package:localsend_app/widget/dialogs/pair_invite_dialog.dart';
+import 'package:localsend_app/widget/dialogs/text_code_viewer_dialog.dart';
 import 'package:localsend_app/widget/dialogs/url_preview_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
+import 'package:localsend_app/widget/dialogs/zip_preview_dialog.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_app/widget/vesec_avatar.dart';
 import 'package:localsend_app/widget/waveform_audio_bubble.dart';
@@ -275,6 +277,10 @@ class _ChatTabState extends State<ChatTab> with Refena {
   Future<void> _openRemoteImageViewer(ChatMessage msg) async {
     final url = msg.mediaStreamUrl;
     if (url == null || url.isEmpty) return;
+    if (!ref.read(persistenceProvider).getOpenImagesInApp()) {
+      await _openChatAttachment(context, msg, fileType: ls.FileType.image, forceExternal: true);
+      return;
+    }
     await showDialog<void>(
       context: context,
       barrierColor: Colors.black,
@@ -332,6 +338,14 @@ class _ChatTabState extends State<ChatTab> with Refena {
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
                         ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip: ModStrings.openExternally,
+                      icon: const Icon(Icons.open_in_new, color: Colors.white),
+                      onPressed: () {
+                        Navigator.of(dlgCtx).pop();
+                        unawaited(_openChatAttachment(context, msg, fileType: ls.FileType.image, forceExternal: true));
+                      },
                     ),
                     IconButton(
                       tooltip: ModStrings.chatDownloadMedia,
@@ -725,35 +739,78 @@ class _ChatTabState extends State<ChatTab> with Refena {
     BuildContext context,
     ChatMessage msg, {
     ls.FileType fileType = ls.FileType.other,
+    bool forceExternal = false,
   }) async {
     final dest = ref.read(settingsProvider).destination;
-    final resolved = await ChatMediaStorage.resolveExistingPath(
+    final persistence = ref.read(persistenceProvider);
+    final fileName = msg.attachmentName ?? 'file';
+    var resolved = await ChatMediaStorage.resolveExistingPath(
       msg.attachmentPath,
-      fileName: msg.attachmentName,
+      fileName: fileName,
       destinationDir: dest,
     );
+    if (resolved == null && msg.mediaStreamUrl != null && msg.mediaStreamUrl!.isNotEmpty) {
+      final cached = await ChatMediaStreamServer.downloadToCache(msg.mediaStreamUrl!, fileName);
+      resolved = cached?.path;
+    }
     if (!context.mounted) return;
     if (resolved == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ModStrings.chatAttachmentMissing)),
+        SnackBar(content: Text(msg.mediaStreamUrl != null ? ModStrings.chatMediaUnavailable : ModStrings.chatAttachmentMissing)),
       );
       return;
     }
-    if (fileType == ls.FileType.image) {
-      await ImmersiveImageViewer.open(
-        context,
-        filePath: resolved,
-        title: msg.attachmentName ?? p.basename(resolved),
-      );
-    } else {
-      try {
-        await openFile(context, fileType, resolved);
-      } catch (_) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(ModStrings.chatAttachmentMissing)),
-          );
-        }
+
+    final lowerName = fileName.toLowerCase();
+    final isZip = lowerName.endsWith('.zip');
+    final isCodeText = isTextOrCodeFile(fileName);
+    final isImage = fileType == ls.FileType.image || ChatMediaStreamServer.isImageName(fileName);
+    final isPdf = lowerName.endsWith('.pdf');
+    final onSave = msg.mediaStreamUrl != null ? () => unawaited(_downloadRemoteMedia(msg)) : null;
+
+    if (!forceExternal) {
+      if (isImage && persistence.getOpenImagesInApp()) {
+        await ImmersiveImageViewer.open(
+          context,
+          filePath: resolved,
+          title: msg.attachmentName ?? p.basename(resolved),
+        );
+        return;
+      }
+      if (isCodeText && persistence.getOpenCodeTextInApp()) {
+        await TextCodeViewerDialog.open(
+          context,
+          fileName: fileName,
+          filePath: resolved,
+          onOpenExternally: () => unawaited(_openChatAttachment(context, msg, fileType: fileType, forceExternal: true)),
+          onSave: onSave,
+        );
+        return;
+      }
+      if (isZip && persistence.getOpenZipInApp()) {
+        await ZipPreviewDialog.open(
+          context,
+          fileName: fileName,
+          filePath: resolved,
+          onOpenExternally: () => unawaited(_openChatAttachment(context, msg, fileType: fileType, forceExternal: true)),
+          onSave: onSave,
+        );
+        return;
+      }
+      if (isPdf && persistence.getOpenPdfInApp()) {
+        // Fallback to OS PDF viewer safely until a dedicated Flutter PDF widget package is added.
+        await openFile(context, ls.FileType.pdf, resolved);
+        return;
+      }
+    }
+
+    try {
+      await openFile(context, fileType, resolved);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ModStrings.chatAttachmentMissing)),
+        );
       }
     }
   }
@@ -929,6 +986,16 @@ class _ChatTabState extends State<ChatTab> with Refena {
                       },
                       icon: const Icon(Icons.block, size: 18),
                       label: Text(ModStrings.deleteAsPlaceholder),
+                    ),
+                  if (msg.attachmentName != null || msg.mediaStreamUrl != null)
+                    TextButton.icon(
+                      onPressed: () async {
+                        Navigator.of(sheetCtx).pop();
+                        if (!context.mounted) return;
+                        await _openChatAttachment(context, msg, forceExternal: true);
+                      },
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                      label: Text(ModStrings.openExternally),
                     ),
                   TextButton.icon(
                     style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
@@ -2265,16 +2332,43 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                               _isVoiceAttachment(msg.attachmentName)
                                                                   ? Padding(
                                                                       padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
-                                                                      child: WaveformAudioBubble(
-                                                                        label: msg.attachmentName!,
-                                                                        filePath: msg.attachmentPath,
-                                                                        streamUrl: msg.mediaStreamUrl,
-                                                                        onPlay: msg.attachmentPath == null ? null : openOther,
-                                                                        onSave: (msg.attachmentPath == null && msg.mediaStreamUrl != null)
-                                                                            ? () => unawaited(_downloadRemoteMedia(msg))
-                                                                            : null,
-                                                                        isSaving: _downloadingMediaIds.contains(msg.id),
-                                                                      ),
+                                                                      child: persistence.getOpenAudioInApp()
+                                                                          ? WaveformAudioBubble(
+                                                                              label: msg.attachmentName!,
+                                                                              filePath: msg.attachmentPath,
+                                                                              streamUrl: msg.mediaStreamUrl,
+                                                                              onPlay: msg.attachmentPath == null ? null : openOther,
+                                                                              onSave: (msg.attachmentPath == null && msg.mediaStreamUrl != null)
+                                                                                  ? () => unawaited(_downloadRemoteMedia(msg))
+                                                                                  : null,
+                                                                              isSaving: _downloadingMediaIds.contains(msg.id),
+                                                                            )
+                                                                          : InkWell(
+                                                                              borderRadius: BorderRadius.circular(10),
+                                                                              onTap: () => unawaited(
+                                                                                _openChatAttachment(
+                                                                                  context,
+                                                                                  msg,
+                                                                                  forceExternal: true,
+                                                                                ),
+                                                                              ),
+                                                                              child: Row(
+                                                                                mainAxisSize: MainAxisSize.min,
+                                                                                children: [
+                                                                                  Icon(Icons.audiotrack_rounded, size: 20, color: colors.primary),
+                                                                                  const SizedBox(width: 6),
+                                                                                  Flexible(
+                                                                                    child: Text(
+                                                                                      msg.attachmentName!,
+                                                                                      maxLines: 1,
+                                                                                      overflow: TextOverflow.ellipsis,
+                                                                                    ),
+                                                                                  ),
+                                                                                  const SizedBox(width: 6),
+                                                                                  const Icon(Icons.open_in_new, size: 15),
+                                                                                ],
+                                                                              ),
+                                                                            ),
                                                                     )
                                                                   : (msg.attachmentPath == null &&
                                                                         msg.mediaStreamUrl != null &&
@@ -2615,6 +2709,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                             ? _LinkifiedChatText(
                                                                                 text: msg.text,
                                                                                 linkColor: colors.primary,
+                                                                                openInApp: persistence.getOpenLinksInApp(),
                                                                               )
                                                                             : LightweightMarkdownText(msg.text),
                                                                       )
@@ -2622,6 +2717,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                           ? _LinkifiedChatText(
                                                                               text: msg.text,
                                                                               linkColor: colors.primary,
+                                                                              openInApp: persistence.getOpenLinksInApp(),
                                                                             )
                                                                           : LightweightMarkdownText(msg.text)),
                                                               ),
@@ -2993,10 +3089,12 @@ bool _hasInlineUrl(String text) => _inlineUrlRegex.hasMatch(text);
 class _LinkifiedChatText extends StatefulWidget {
   final String text;
   final Color linkColor;
+  final bool openInApp;
 
   const _LinkifiedChatText({
     required this.text,
     required this.linkColor,
+    this.openInApp = true,
   });
 
   @override
@@ -3019,7 +3117,13 @@ class _LinkifiedChatTextState extends State<_LinkifiedChatText> {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return;
     try {
-      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      var launched = false;
+      if (widget.openInApp && (Platform.isAndroid || Platform.isIOS)) {
+        launched = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+      }
+      if (!launched) {
+        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
       if (!launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.chatOpenLinkFailed)));
       }

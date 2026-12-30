@@ -11,10 +11,14 @@ import 'package:path/path.dart' as p;
 class ZipPreviewDialog extends StatefulWidget {
   final String fileName;
   final String filePath;
+  final VoidCallback? onOpenExternally;
+  final VoidCallback? onSave;
 
   const ZipPreviewDialog({
     required this.fileName,
     required this.filePath,
+    this.onOpenExternally,
+    this.onSave,
     super.key,
   });
 
@@ -22,10 +26,17 @@ class ZipPreviewDialog extends StatefulWidget {
     BuildContext context, {
     required String fileName,
     required String filePath,
+    VoidCallback? onOpenExternally,
+    VoidCallback? onSave,
   }) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => ZipPreviewDialog(fileName: fileName, filePath: filePath),
+      builder: (_) => ZipPreviewDialog(
+        fileName: fileName,
+        filePath: filePath,
+        onOpenExternally: onOpenExternally,
+        onSave: onSave,
+      ),
     );
   }
 
@@ -109,6 +120,24 @@ class _ZipPreviewDialogState extends State<ZipPreviewDialog> {
                   ),
           ),
           actions: [
+            if (widget.onOpenExternally != null)
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.onOpenExternally!();
+                },
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(ModStrings.openExternally),
+              ),
+            if (widget.onSave != null)
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.onSave!();
+                },
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: Text(ModStrings.chatDownloadMedia),
+              ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: Text(t.general.close),

@@ -1301,6 +1301,92 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                                 if (mounted) setState(() {});
                               },
                             ),
+                            ExpansionTile(
+                              leading: const Icon(Icons.open_in_browser_outlined),
+                              title: Text(ModStrings.mediaOpenBehaviorTitle),
+                              subtitle: Text(ModStrings.mediaOpenBehaviorSub),
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                                  child: Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      FilledButton.tonalIcon(
+                                        onPressed: () async {
+                                          await persistence.setAllOpenInApp(true);
+                                          if (mounted) setState(() {});
+                                        },
+                                        icon: const Icon(Icons.apps_rounded, size: 16),
+                                        label: Text(ModStrings.allInApp),
+                                      ),
+                                      OutlinedButton.icon(
+                                        onPressed: () async {
+                                          await persistence.setAllOpenInApp(false);
+                                          if (mounted) setState(() {});
+                                        },
+                                        icon: const Icon(Icons.open_in_new, size: 16),
+                                        label: Text(ModStrings.allExternal),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                for (final item in [
+                                  (
+                                    icon: Icons.mic_none,
+                                    title: ModStrings.openTypeAudio,
+                                    value: persistence.getOpenAudioInApp(),
+                                    onChanged: (bool v) => persistence.setOpenAudioInApp(v),
+                                  ),
+                                  (
+                                    icon: Icons.image_outlined,
+                                    title: ModStrings.openTypeImages,
+                                    value: persistence.getOpenImagesInApp(),
+                                    onChanged: (bool v) => persistence.setOpenImagesInApp(v),
+                                  ),
+                                  (
+                                    icon: Icons.play_circle_outline,
+                                    title: ModStrings.openTypeVideos,
+                                    value: persistence.getOpenVideosInApp(),
+                                    onChanged: (bool v) => persistence.setOpenVideosInApp(v),
+                                  ),
+                                  (
+                                    icon: Icons.picture_as_pdf_outlined,
+                                    title: ModStrings.openTypePdf,
+                                    value: persistence.getOpenPdfInApp(),
+                                    onChanged: (bool v) => persistence.setOpenPdfInApp(v),
+                                  ),
+                                  (
+                                    icon: Icons.code_rounded,
+                                    title: ModStrings.openTypeCodeText,
+                                    value: persistence.getOpenCodeTextInApp(),
+                                    onChanged: (bool v) => persistence.setOpenCodeTextInApp(v),
+                                  ),
+                                  (
+                                    icon: Icons.folder_zip_outlined,
+                                    title: ModStrings.openTypeZip,
+                                    value: persistence.getOpenZipInApp(),
+                                    onChanged: (bool v) => persistence.setOpenZipInApp(v),
+                                  ),
+                                  (
+                                    icon: Icons.link_rounded,
+                                    title: ModStrings.openTypeLinks,
+                                    value: persistence.getOpenLinksInApp(),
+                                    onChanged: (bool v) => persistence.setOpenLinksInApp(v),
+                                  ),
+                                ])
+                                  SwitchListTile(
+                                    dense: true,
+                                    secondary: Icon(item.icon, size: 20),
+                                    title: Text(item.title),
+                                    subtitle: Text(item.value ? ModStrings.openInAppLabel : ModStrings.openExternalLabel),
+                                    value: item.value,
+                                    onChanged: (val) async {
+                                      await item.onChanged(val);
+                                      if (mounted) setState(() {});
+                                    },
+                                  ),
+                              ],
+                            ),
                             // Distinct Notification Sounds: Chat Messages vs. File Transfers
                             SwitchListTile(
                               secondary: const Icon(Icons.chat_bubble_outline),

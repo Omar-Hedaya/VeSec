@@ -28,6 +28,9 @@ const _textCodeExtensions = {
   '.yaml',
   '.yml',
   '.sh',
+  '.ps1',
+  '.bat',
+  '.cmd',
   '.log',
   '.ini',
   '.conf',
@@ -49,10 +52,14 @@ bool isTextOrCodeFile(String fileName) {
 class TextCodeViewerDialog extends StatelessWidget {
   final String fileName;
   final String filePath;
+  final VoidCallback? onOpenExternally;
+  final VoidCallback? onSave;
 
   const TextCodeViewerDialog({
     required this.fileName,
     required this.filePath,
+    this.onOpenExternally,
+    this.onSave,
     super.key,
   });
 
@@ -60,10 +67,17 @@ class TextCodeViewerDialog extends StatelessWidget {
     BuildContext context, {
     required String fileName,
     required String filePath,
+    VoidCallback? onOpenExternally,
+    VoidCallback? onSave,
   }) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => TextCodeViewerDialog(fileName: fileName, filePath: filePath),
+      builder: (_) => TextCodeViewerDialog(
+        fileName: fileName,
+        filePath: filePath,
+        onOpenExternally: onOpenExternally,
+        onSave: onSave,
+      ),
     );
   }
 
@@ -112,6 +126,24 @@ class TextCodeViewerDialog extends StatelessWidget {
         ),
       ),
       actions: [
+        if (onOpenExternally != null)
+          TextButton.icon(
+            onPressed: () {
+              Navigator.of(context).pop();
+              onOpenExternally!();
+            },
+            icon: const Icon(Icons.open_in_new, size: 18),
+            label: Text(ModStrings.openExternally),
+          ),
+        if (onSave != null)
+          TextButton.icon(
+            onPressed: () {
+              Navigator.of(context).pop();
+              onSave!();
+            },
+            icon: const Icon(Icons.download_rounded, size: 18),
+            label: Text(ModStrings.chatDownloadMedia),
+          ),
         TextButton.icon(
           onPressed: () async {
             try {

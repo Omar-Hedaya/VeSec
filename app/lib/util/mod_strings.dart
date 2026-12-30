@@ -1072,4 +1072,21 @@ class ModStrings {
       ? 'عرض رسالة تحذير قبل حذف ملفات الشات والريكوردات نهائياً'
       : 'Show a warning dialog before permanently deleting chat media or voice notes';
   static String get deletePermanently => _isAr ? 'حذف نهائي' : 'Delete';
+
+  // Granular Media & File Open Behavior settings
+  static String get mediaOpenBehaviorTitle => _isAr ? 'طريقة فتح الملفات والميديا' : 'Media & File Open Behavior';
+  static String get mediaOpenBehaviorSub =>
+      _isAr ? 'اختر الفتح داخل التطبيق أو في تطبيق خارجي لكل نوع ملف' : 'Choose In-App preview or External App for each file type';
+  static String get allInApp => _isAr ? 'الكل داخل التطبيق' : 'All In-App';
+  static String get allExternal => _isAr ? 'الكل خارجي' : 'All External';
+  static String get openInAppLabel => _isAr ? 'داخل التطبيق' : 'In-App';
+  static String get openExternalLabel => _isAr ? 'تطبيق خارجي' : 'External App';
+  static String get openExternally => _isAr ? 'فتح خارجياً' : 'Open Externally';
+  static String get openTypeAudio => _isAr ? 'الريكوردات والصوتيات' : 'Voice Notes / Audio';
+  static String get openTypeImages => _isAr ? 'الصور' : 'Images';
+  static String get openTypeVideos => _isAr ? 'الفيديوهات' : 'Videos';
+  static String get openTypePdf => _isAr ? 'ملفات PDF' : 'PDF Documents';
+  static String get openTypeCodeText => _isAr ? 'الأكواد والنصوص' : 'Code & Text Files';
+  static String get openTypeZip => _isAr ? 'الأرشيفات (ZIP)' : 'ZIP Archives';
+  static String get openTypeLinks => _isAr ? 'الروابط (URLs)' : 'Links / URLs';
 }

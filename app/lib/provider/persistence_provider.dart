@@ -1279,6 +1279,38 @@ class PersistenceService {
     await _prefs.setBool('ls_confirm_before_perm_delete_v1', value);
   }
 
+  // Granular Media & File Open Behavior preferences (default: true = In-App, false = External App)
+  bool getOpenAudioInApp() => _prefs.getBool('ls_open_audio_in_app_v1') ?? true;
+  Future<void> setOpenAudioInApp(bool value) => _prefs.setBool('ls_open_audio_in_app_v1', value);
+
+  bool getOpenImagesInApp() => _prefs.getBool('ls_open_images_in_app_v1') ?? true;
+  Future<void> setOpenImagesInApp(bool value) => _prefs.setBool('ls_open_images_in_app_v1', value);
+
+  bool getOpenVideosInApp() => _prefs.getBool('ls_open_videos_in_app_v1') ?? true;
+  Future<void> setOpenVideosInApp(bool value) => _prefs.setBool('ls_open_videos_in_app_v1', value);
+
+  bool getOpenPdfInApp() => _prefs.getBool('ls_open_pdf_in_app_v1') ?? true;
+  Future<void> setOpenPdfInApp(bool value) => _prefs.setBool('ls_open_pdf_in_app_v1', value);
+
+  bool getOpenCodeTextInApp() => _prefs.getBool('ls_open_code_text_in_app_v1') ?? true;
+  Future<void> setOpenCodeTextInApp(bool value) => _prefs.setBool('ls_open_code_text_in_app_v1', value);
+
+  bool getOpenZipInApp() => _prefs.getBool('ls_open_zip_in_app_v1') ?? true;
+  Future<void> setOpenZipInApp(bool value) => _prefs.setBool('ls_open_zip_in_app_v1', value);
+
+  bool getOpenLinksInApp() => _prefs.getBool('ls_open_links_in_app_v1') ?? true;
+  Future<void> setOpenLinksInApp(bool value) => _prefs.setBool('ls_open_links_in_app_v1', value);
+
+  Future<void> setAllOpenInApp(bool value) async {
+    await setOpenAudioInApp(value);
+    await setOpenImagesInApp(value);
+    await setOpenVideosInApp(value);
+    await setOpenPdfInApp(value);
+    await setOpenCodeTextInApp(value);
+    await setOpenZipInApp(value);
+    await setOpenLinksInApp(value);
+  }
+
   // Custom chat bubble colors (null = theme default)
   int? getChatSentBubbleColor() => _prefs.getInt('ls_chat_sent_color_v1');
 
