@@ -15,29 +15,18 @@ enum TranslationMode {
   const TranslationMode(this.id);
 
   static TranslationMode fromId(String id) {
-    return TranslationMode.values.firstWhere(
-      (m) => m.id == id,
-      orElse: () => TranslationMode.online,
-    );
+    return TranslationMode.values.firstWhere((m) => m.id == id, orElse: () => TranslationMode.online);
   }
 }
 
-enum TranslationStatus {
-  translated,
-  skippedCode,
-  alreadyTargetLang,
-}
+enum TranslationStatus { translated, skippedCode, alreadyTargetLang }
 
 class TranslationResult {
   final TranslationStatus status;
   final String text;
   final bool usedFallback;
 
-  const TranslationResult({
-    required this.status,
-    required this.text,
-    this.usedFallback = false,
-  });
+  const TranslationResult({required this.status, required this.text, this.usedFallback = false});
 }
 
 class TranslationOfflineException implements Exception {
@@ -190,11 +179,7 @@ class TranslationService {
     if (clean.isEmpty || clean.toLowerCase() == trimmed.toLowerCase()) {
       return const TranslationResult(status: TranslationStatus.alreadyTargetLang, text: '');
     }
-    return TranslationResult(
-      status: TranslationStatus.translated,
-      text: clean,
-      usedFallback: usedFallback,
-    );
+    return TranslationResult(status: TranslationStatus.translated, text: clean, usedFallback: usedFallback);
   }
 
   static Future<String> _translateOnline(String text, String targetLang) async {
