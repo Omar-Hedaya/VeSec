@@ -73,19 +73,19 @@ class ChangelogReleaseBody extends StatelessWidget {
       },
     );
     final scopeBadgeColor = Color.lerp(colors.secondaryContainer, Colors.white, 0.3)!;
-    // The changelog is only available in English, so it is laid out left-to-right in every locale.
+    // VeSec changelog is written in Arabic, so lay it out right-to-left cleanly.
     return Directionality(
-      textDirection: TextDirection.ltr,
+      textDirection: TextDirection.rtl,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (release.notes.isNotEmpty) Text(release.notes),
           for (final (category, icon, label) in [
-            (ChangelogCategory.feature, Icons.auto_awesome, 'New features'),
-            (ChangelogCategory.security, Icons.shield_outlined, 'Security'),
-            (ChangelogCategory.performance, Icons.speed, 'Performance'),
-            (ChangelogCategory.fix, Icons.bug_report_outlined, 'Bug fixes'),
-            (ChangelogCategory.other, Icons.more_horiz, 'Other'),
+            (ChangelogCategory.feature, Icons.auto_awesome, '✨ مميزات جديدة'),
+            (ChangelogCategory.security, Icons.shield_outlined, '🛡️ الأمان والحماية'),
+            (ChangelogCategory.performance, Icons.speed, '⚡ الأداء والتحسينات'),
+            (ChangelogCategory.fix, Icons.bug_report_outlined, '🐛 إصلاحات وتحسينات'),
+            (ChangelogCategory.other, Icons.more_horiz, '⚙️ تحديثات النظام والواجهة'),
           ])
             if (release.entries.any((entry) => entry.category == category)) ...[
               Padding(
@@ -113,7 +113,7 @@ class ChangelogReleaseBody extends StatelessWidget {
                               children: [
                                 for (final scope in entry.scopes)
                                   _badge(_scopeLabels[scope.toLowerCase()] ?? scope, scopeBadgeColor, colors.onSecondaryContainer),
-                                if (entry.breaking) _badge('Breaking change', colors.warning.withValues(alpha: 0.15), colors.warning),
+                                if (entry.breaking) _badge('تغيير جذري', colors.warning.withValues(alpha: 0.15), colors.warning),
                                 ..._spansWithInlineCode(entry.text, codeStyle),
                               ],
                             ),
@@ -133,7 +133,7 @@ InlineSpan _badge(String label, Color backgroundColor, Color foregroundColor) {
   return WidgetSpan(
     alignment: PlaceholderAlignment.middle,
     child: Padding(
-      padding: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsetsDirectional.only(end: 6),
       child: DeviceBadge(backgroundColor: backgroundColor, foregroundColor: foregroundColor, label: label),
     ),
   );
