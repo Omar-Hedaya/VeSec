@@ -8,15 +8,18 @@
 [ci-badge]: https://github.com/Omar-Hedaya/VeSec/actions/workflows/ci.yml/badge.svg
 [ci-workflow]: https://github.com/Omar-Hedaya/VeSec/actions/workflows/ci.yml
 
-[المستودع (GitHub)][github] • [أحدث إصدار (Releases)][releases] • [الإبلاغ عن مشكلة (Issues)][issues]
+[الموقع الرسمي][website] • [المستودع (GitHub)][github] • [أحدث إصدار (Releases)][releases] • [سجل التغييرات (CHANGELOG)][changelog] • [الإبلاغ عن مشكلة (Issues)][issues]
 
+[website]: https://omar-hedaya.github.io/VeSec/
 [github]: https://github.com/Omar-Hedaya/VeSec
+[changelog]: CHANGELOG.md
 [issues]: https://github.com/Omar-Hedaya/VeSec/issues
 
 **VeSec (Velocity • Security)** تطبيق مجاني ومفتوح المصدر لمشاركة الملفات والرسائل والدردشة الفورية بين أجهزتك القريبة عبر الشبكة المحلية (LAN) بسرعة عالية وتشفير كامل، **دون الحاجة إلى إنترنت أو خوادم خارجية**.
 
 - [المميزات](#المميزات)
 - [التحميل](#التحميل)
+- [التحديث على Windows (Update-VeSec.bat)](#التحديث-على-windows-update-vesecbat)
 - [التوافق](#التوافق)
 - [إعداد الجدار الناري والمنافذ](#إعداد-الجدار-الناري-والمنافذ)
 - [الوضع المحمول (Portable Mode)](#الوضع-المحمول-portable-mode)
