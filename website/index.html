@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#05080d" />
+    <meta
+      name="description"
+      content="VeSec (Velocity • Security) — شارك ملفاتك وتواصل بدون إنترنت عبر الشبكة المحلية بسرعة وأمان وتشفير كامل على Android وWindows."
+    />
+    <title>VeSec — شارك ملفاتك وتواصل بدون إنترنت</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
+
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a class="brand" href="#top" aria-label="VeSec - الصفحة الرئيسية">
+          <svg
+            class="brand-mark"
+            width="36"
+            height="36"
+            viewBox="0 0 64 64"
+            fill="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="vesec-grad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#00E5FF" />
+                <stop offset="1" stop-color="#2979FF" />
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="#070B12" stroke="url(#vesec-grad)" stroke-width="2.5" />
+            <path
+              d="M32 13L18 19V30.5C18 40.3 23.9 48.6 32 51.5C40.1 48.6 46 40.3 46 30.5V19L32 13Z"
+              stroke="url(#vesec-grad)"
+              stroke-width="3"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M25.5 25L32 40L38.5 25"
+              stroke="#00E5FF"
+              stroke-width="3.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="brand-text">
+            <strong>VeSec</strong>
+            <small>Velocity • Security</small>
+          </span>
+        </a>
+
+        <button
+          class="menu-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="primary-nav"
+          aria-label="فتح القائمة"
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+
+        <nav id="primary-nav" class="primary-nav" aria-label="التنقل الرئيسي">
+          <a href="#features">المميزات</a>
+          <a href="#how-it-works">كيف يعمل</a>
+          <a href="#download">التحميل</a>
+          <a href="#faq">الأسئلة الشائعة</a>
+          <a
+            class="nav-github"
+            href="https://github.com/Omar-Hedaya/VeSec"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+          <a class="btn btn-primary btn-sm" href="#download">تحميل</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section id="top" class="hero">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="container hero-grid">
+          <div class="hero-content">
+            <div class="version-row">
+              <span class="version-badge" id="version-badge" aria-live="polite">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="version-label">أحدث إصدار</span>
+              </span>
+              <a
+                id="release-notes-link"
+                class="release-notes-link"
+                href="https://github.com/Omar-Hedaya/VeSec/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                ملاحظات الإصدار
+              </a>
+            </div>
+
+            <h1>شارك ملفاتك وتواصل بدون إنترنت — بسرعة وأمان</h1>
+            <p class="hero-subtitle">
+              تطبيق مجاني ومفتوح المصدر لنقل الملفات والدردشة الفورية بين أجهزتك عبر الشبكة المحلية
+              (LAN) بتشفير HTTPS/TLS كامل، مع ترجمة متعددة الأوضاع ومعاينة مدمجة للملفات على
+              Android وWindows.
+            </p>
+
+            <div class="hero-actions">
+              <a
+                id="hero-android-btn"
+                class="btn btn-primary btn-lg"
+                href="https://github.com/Omar-Hedaya/VeSec/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M7 10V16M17 10V16M9 19V16M15 19V16M8 10H16V16H8V10ZM9 7L7.5 4.5M15 7L16.5 4.5"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M8 10C8 7.79 9.79 6 12 6C14.21 6 16 7.79 16 10" stroke="currentColor" stroke-width="2" />
+                </svg>
+                <span>تحميل لـ Android (APK)</span>
+              </a>
+
+              <a
+                id="hero-windows-btn"
+                class="btn btn-secondary btn-lg"
+                href="https://github.com/Omar-Hedaya/VeSec/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M3 5.5L10.5 4.5V11.2H3V5.5ZM11.8 4.3L21 3V11.2H11.8V4.3ZM3 12.5H10.5V19.3L3 18.2V12.5ZM11.8 12.5H21V21L11.8 19.6V12.5Z"
+                    fill="currentColor"
+                  />
+                </svg>
+                <span>تحميل لـ Windows (x64)</span>
+              </a>
+            </div>
+            <p class="hero-note">يعمل مباشرة على الشبكة المحلية بدون حسابات أو خوادم وسيطة.</p>
+          </div>
+
+          <div class="hero-visual" aria-hidden="true">
+            <div class="radar-card">
+              <div class="radar-ring radar-ring-outer"></div>
+              <div class="radar-ring radar-ring-inner"></div>
+              <div class="radar-core">
+                <svg width="46" height="46" viewBox="0 0 64 64" fill="none">
+                  <path
+                    d="M32 10L15 17.5V31C15 42.5 22.2 52 32 55.5C41.8 52 49 42.5 49 31V17.5L32 10Z"
+                    fill="#09131F"
+                    stroke="#00E5FF"
+                    stroke-width="3"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M24 24.5L32 42L40 24.5"
+                    stroke="#00E5FF"
+                    stroke-width="3.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+              <div class="peer-chip peer-top">
+                <span class="peer-dot"></span>
+                <span>هاتف Android</span>
+              </div>
+              <div class="peer-chip peer-bottom">
+                <span class="peer-dot"></span>
+                <span>جهاز Windows</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section" aria-labelledby="features-heading">
+        <div class="container">
+          <div class="section-head">
+            <h2 id="features-heading">المميزات</h2>
+            <p>كل ما تحتاجه لمشاركة الملفات والتواصل السريع داخل شبكتك المحلية في تطبيق واحد.</p>
+          </div>
+
+          <div class="features-grid">
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 3L5 6V11.5C5 16.2 8 20.3 12 21.8C16 20.3 19 16.2 19 11.5V6L12 3Z"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M9.5 12.2L11.3 14L15 10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <h3>نقل محلي مشفّر وسريع</h3>
+              <p>مشاركة ملفات ورسائل من جهاز لجهاز عبر LAN باستخدام تشفير HTTPS/TLS كامل ودون أي حاجة لاتصال بالإنترنت.</p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M4 6.5C4 5.1 5.1 4 6.5 4H17.5C18.9 4 20 5.1 20 6.5V14.5C20 15.9 18.9 17 17.5 17H9L4 20.5V6.5Z"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M8 9.5H16M8 13H13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>دردشة متكاملة</h3>
+              <p>تجربة شبيهة بواتساب مع السحب للرد، والتفاعلات، والرسائل الصوتية داخل المحادثة، ودعم كامل للغة العربية (RTL).</p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M4 6H14M9 4V6M12 6C11.2 9.4 8.9 12.5 5.5 14.5M7 9.5C8.2 11.4 9.9 13 12 14.2"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M13 20L16.5 11L20 20M14.2 17.2H18.8"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+              <h3>ترجمة متعددة الأوضاع</h3>
+              <p>ترجمة مباشرة بدون ذكاء اصطناعي، أو ترجمة أوفلاين على أندرويد عبر Google ML Kit، أو ترجمة بالذكاء الاصطناعي.</p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 3L13.9 8.1L19 10L13.9 11.9L12 17L10.1 11.9L5 10L10.1 8.1L12 3Z"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M18.5 16L19.3 18.2L21.5 19L19.3 19.8L18.5 22L17.7 19.8L15.5 19L17.7 18.2L18.5 16Z" fill="currentColor" />
+                </svg>
+              </div>
+              <h3>مساعد ذكي</h3>
+              <p>تبويب مخصص للمساعد الذكي يدعم النماذج السحابية والنماذج المحلية مع إدارة حدود الاستخدام والترجمة السريعة.</p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M6 3.5H14.5L19 8V19C19 20.1 18.1 21 17 21H6C4.9 21 4 20.1 4 19V5.5C4 4.4 4.9 3.5 6 3.5Z"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M14 3.5V8.5H19M8 13H15M8 16.5H12.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>معاينة الملفات داخل التطبيق</h3>
+              <p>افتح ملفات PDF وشغّل الفيديو واعرض الأكواد بتلوين الصيغة ومعاينة الروابط مباشرة مع أزرار الحفظ والفتح الخارجي.</p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.9" />
+                  <circle cx="12" cy="12" r="3" fill="currentColor" />
+                  <path d="M12 3.5V6M12 18V20.5M3.5 12H6M18 12H20.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>أيقونة عائمة وتصوير سريع</h3>
+              <p>على Android، التقط لقطات الشاشة أو سجّل الشاشة من الأيقونة العائمة مع أزرار تحكم فورية داخل الإشعار.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="how-it-works" class="section section-alt" aria-labelledby="how-heading">
+        <div class="container">
+          <div class="section-head">
+            <h2 id="how-heading">كيف يعمل؟</h2>
+            <p>ثلاث خطوات بسيطة وتبدأ المشاركة فورًا بين أجهزتك.</p>
+          </div>
+
+          <div class="steps-grid">
+            <article class="card step-card">
+              <span class="step-num">1</span>
+              <h3>اتصل بنفس الشبكة</h3>
+              <p>اربط هاتفك وحاسوبك على نفس شبكة Wi-Fi أو نقطة الاتصال المحلية (Hotspot) دون الحاجة للإنترنت.</p>
+            </article>
+
+            <article class="card step-card">
+              <span class="step-num">2</span>
+              <h3>اكتشف أجهزتك تلقائيًا</h3>
+              <p>افتح VeSec على الجهازين ليظهر كل جهاز للآخر فورًا عبر الاكتشاف المحلي المشفّر.</p>
+            </article>
+
+            <article class="card step-card">
+              <span class="step-num">3</span>
+              <h3>أرسل وتواصل بأمان</h3>
+              <p>اختر الملفات أو ابدأ الدردشة وأرسل مباشرة بسرعة الشبكة المحلية مع معاينة مدمجة لكل نوع ملف.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="download" class="section" aria-labelledby="download-heading">
+        <div class="container">
+          <div class="card download-box">
+            <div>
+              <h2 id="download-heading">حمّل VeSec الآن</h2>
+              <p>
+                احصل على أحدث إصدار مباشر لنظام Android أو Windows. يتم جلب رابط التحميل تلقائيًا
+                من صفحة الإصدارات الرسمية على GitHub.
+              </p>
+              <p class="download-meta" id="download-meta">جارٍ التحقق من أحدث إصدار...</p>
+            </div>
+
+            <div class="download-buttons">
+              <a
+                id="dl-android-btn"
+                class="btn btn-primary btn-lg"
+                href="https://github.com/Omar-Hedaya/VeSec/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span id="dl-android-label">Android APK (arm64-v8a)</span>
+              </a>
+              <a
+                id="dl-windows-btn"
+                class="btn btn-secondary btn-lg"
+                href="https://github.com/Omar-Hedaya/VeSec/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span id="dl-windows-label">Windows x64</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="section section-alt" aria-labelledby="faq-heading">
+        <div class="container faq-container">
+          <div class="section-head">
+            <h2 id="faq-heading">الأسئلة الشائعة</h2>
+            <p>إجابات سريعة حول الاستخدام والأمان وإعداد الشبكة.</p>
+          </div>
+
+          <div class="accordion">
+            <details>
+              <summary>هل يعمل VeSec بدون إنترنت؟</summary>
+              <div class="faq-body">
+                <p>
+                  نعم. يعمل النقل المحلي والدردشة ومعاينة الملفات بالكامل عبر الشبكة المحلية (LAN)
+                  أو نقطة الاتصال (Hotspot) دون الحاجة لاتصال بالإنترنت. الترجمة الأوفلاين على أندرويد
+                  تعمل أيضًا بدون إنترنت بعد تنزيل نموذج اللغة مرة واحدة.
+                </p>
+              </div>
+            </details>
+
+            <details>
+              <summary>كيف يحمي VeSec خصوصيتي وملفاتي؟</summary>
+              <div class="faq-body">
+                <p>
+                  جميع عمليات الاكتشاف ونقل الملفات تمر مباشرة بين أجهزتك داخل الشبكة المحلية
+                  باستخدام تشفير HTTPS/TLS وشهادات لكل جهاز، دون رفع ملفاتك أو رسائلك لأي خادم خارجي.
+                </p>
+              </div>
+            </details>
+
+            <details>
+              <summary>ما المنافذ المطلوب فتحها في الجدار الناري (Firewall)؟</summary>
+              <div class="faq-body">
+                <p>
+                  المنفذ الافتراضي لاكتشاف الأجهزة ونقل الملفات هو <code>53317</code> (TCP وUDP)،
+                  وللدردشة وبث الوسائط <code>53318</code> (TCP). تأكد أيضًا من تعطيل خيار
+                  <strong>AP Isolation</strong> في إعدادات الراوتر إذا لم تظهر الأجهزة لبعضها.
+                </p>
+              </div>
+            </details>
+
+            <details>
+              <summary>هل يتوفر الوضع المحمول (Portable Mode) على Windows؟</summary>
+              <div class="faq-body">
+                <p>
+                  نعم. أنشئ ملفًا باسم <code>settings.json</code> (يمكن أن يكون فارغًا) في نفس مجلد
+                  <code>VeSec.exe</code> ليتم حفظ إعداداتك محليًا بجانب البرنامج.
+                </p>
+              </div>
+            </details>
+
+            <details>
+              <summary>كيف تصلني التحديثات الجديدة؟</summary>
+              <div class="faq-body">
+                <p>
+                  يتحقق VeSec من أحدث إصدار على GitHub ويعرض تنبيهًا عند توفر نسخة أحدث فقط، مع
+                  إمكانية التحميل والتثبيت المباشر على Android أو عبر المثبت الصامت على Windows دون
+                  فقدان بياناتك.
+                </p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <strong>VeSec</strong>
+          <span>Velocity • Security</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/Omar-Hedaya/VeSec" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/Omar-Hedaya/VeSec/releases/latest" target="_blank" rel="noopener noreferrer">الإصدارات</a>
+        </div>
+        <p class="copyright">© <span id="year">2026</span> VeSec Project</p>
+      </div>
+    </footer>
+  </body>
+</html>
