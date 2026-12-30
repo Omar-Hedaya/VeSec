@@ -325,6 +325,42 @@ code {
   box-shadow: var(--shadow);
   display: grid;
   place-items: center;
+  overflow: hidden;
+}
+
+.radar-card::before,
+.radar-card::after {
+  content: "";
+  position: absolute;
+  inline-size: 86px;
+  block-size: 86px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 229, 255, 0.5);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes radar-pulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(3.1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .radar-card::before {
+    animation: radar-pulse 3.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  }
+
+  .radar-card::after {
+    animation: radar-pulse 3.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite 1.6s;
+  }
 }
 
 .radar-ring {
