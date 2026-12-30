@@ -1272,6 +1272,13 @@ class PersistenceService {
     await _prefs.setBool('ls_chat_media_auto_download_v1', value);
   }
 
+  /// When true (default), VeSec displays a confirmation dialog before permanently deleting chat media or cache.
+  bool getConfirmBeforePermanentDelete() => _prefs.getBool('ls_confirm_before_perm_delete_v1') ?? true;
+
+  Future<void> setConfirmBeforePermanentDelete(bool value) async {
+    await _prefs.setBool('ls_confirm_before_perm_delete_v1', value);
+  }
+
   // Custom chat bubble colors (null = theme default)
   int? getChatSentBubbleColor() => _prefs.getInt('ls_chat_sent_color_v1');
 

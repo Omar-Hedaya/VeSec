@@ -1052,4 +1052,24 @@ class ModStrings {
       _isAr ? 'تم فتح PowerShell (كمسؤول) ونسخ الأمر للحافظة كنسخة احتياطية' : 'Opened PowerShell (Admin) and copied command to clipboard as backup';
   static String get updateViaPowerShellFailed =>
       _isAr ? 'تعذر فتح PowerShell — تم نسخ الأمر للحافظة لتشغيله يدوياً' : 'Could not launch PowerShell — command copied to clipboard';
+
+  // Hybrid voice/media cache & permanent deletion controls
+  static String get deleteSingleMediaTitle => _isAr ? 'حذف الملف نهائياً' : 'Delete Permanently';
+  static String get deleteSingleMediaWarning =>
+      _isAr ? 'سيتم حذف هذا الملف نهائياً ولا يمكن التراجع عن ذلك.' : 'This file will be permanently deleted and cannot be undone.';
+  static String get deleteSinglePersonalFileNote => _isAr
+      ? 'ملاحظة: سيتم حذف الرسالة والنسخة المخزنة مؤقتاً فقط، ولن يُحذف ملفك الأصلي من جهازك.'
+      : 'Note: Only the chat message and any app-cached copy will be removed; your original file will not be deleted.';
+  static String get clearAllChatMediaMenu => _isAr ? 'حذف جميع الملفات المرسلة والريكوردات' : 'Clear all sent files & voice notes';
+  static String get clearAllChatMediaWarning => _isAr
+      ? 'سيتم مسح ملفات الشات والريكوردات والكاش فقط، ولن يتم حذف ملفاتك الشخصية (مثل الفيديوهات أو الـ PDF) من جهازك. لا يمكن التراجع عن ذلك.'
+      : 'Only chat files, voice notes, and app cache will be cleared. Your personal device files (such as videos or PDFs) will NOT be deleted. This cannot be undone.';
+  static String clearAllChatMediaSize(String size) => _isAr ? 'المساحة التي سيتم تحريرها: $size' : 'Space to be freed: $size';
+  static String clearAllChatMediaDone(int count, String size) => _isAr ? 'تم حذف $count عنصر وتحرير $size' : 'Deleted $count item(s) and freed $size';
+  static String get dontAskMeAgain => _isAr ? 'لا تسألني مرة أخرى' : "Don't ask me again";
+  static String get askBeforePermanentDelete => _isAr ? 'تأكيد قبل الحذف النهائي' : 'Ask before permanent delete';
+  static String get askBeforePermanentDeleteSub => _isAr
+      ? 'عرض رسالة تحذير قبل حذف ملفات الشات والريكوردات نهائياً'
+      : 'Show a warning dialog before permanently deleting chat media or voice notes';
+  static String get deletePermanently => _isAr ? 'حذف نهائي' : 'Delete';
 }

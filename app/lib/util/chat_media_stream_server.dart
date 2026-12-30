@@ -565,4 +565,179 @@ class ChatMediaStreamServer {
       client.close(force: true);
     }
   }
+
+  /// Returns the app-private chat cache directory (`<temp>/vesec_chat_cache`).
+  static Future<Directory> getCacheDirectory() async {
+    final tempDir = await getTemporaryDirectory();
+    return Directory(p.join(tempDir.path, 'vesec_chat_cache'));
+  }
+
+  /// Computes the deterministic private cache path for a streamed media URL.
+  static Future<String> getPrivateCacheFilePath(String url, String fileName) async {
+    final cacheDir = await getCacheDirectory();
+    final safeName = p.basename(fileName).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final cacheKey = url.hashCode.toUnsigned(32).toRadixString(16);
+    return p.join(cacheDir.path, '${cacheKey}_$safeName');
+  }
+
+  static bool _isPathInsideDir(String filePath, String dirPath) {
+    final normFile = p.normalize(filePath).replaceAll('\\', '/').toLowerCase();
+    var normDir = p.normalize(dirPath).replaceAll('\\', '/').toLowerCase();
+    if (!normDir.endsWith('/')) normDir = '$normDir/';
+    return normFile.startsWith(normDir);
+  }
+
+  static bool _isAppVoiceTempFileName(String fileName) {
+    final lower = p.basename(fileName).toLowerCase();
+    return (lower.startsWith('vesec_voice_') || lower.startsWith('voice_note_') || lower.startsWith('vesec_rec_')) && isAudioName(lower);
+  }
+
+  /// Returns `true` ONLY for files owned by VeSec chat (`vesec_chat_cache/`, `chat_media/`,
+  /// or app-recorded voice notes inside the app temp directory).
+  /// Never returns `true` for user personal folders, Gallery, Downloads, Desktop, or Documents.
+  static Future<bool> isAppOwnedChatFile(String? rawPath) async {
+    if (rawPath == null || rawPath.trim().isEmpty) return false;
+    try {
+      final normalized = p.normalize(rawPath.trim());
+      final cacheDir = await getCacheDirectory();
+      if (_isPathInsideDir(normalized, cacheDir.path)) return true;
+
+      final supportDir = await getApplicationSupportDirectory();
+      final mediaDir = Directory(p.join(supportDir.path, 'chat_media'));
+      if (_isPathInsideDir(normalized, mediaDir.path)) return true;
+
+      final tempDir = await getTemporaryDirectory();
+      if (_isPathInsideDir(normalized, tempDir.path) && _isAppVoiceTempFileName(normalized)) {
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Safely deletes app-owned chat cache/recording files ONLY (never user personal files).
+  /// Returns total bytes freed.
+  static Future<int> deleteAppOwnedFileIfSafe({
+    String? path,
+    String? streamUrl,
+    String? fileName,
+  }) async {
+    var freed = 0;
+    final candidates = <String>{};
+    if (path != null && path.trim().isNotEmpty) {
+      candidates.add(path.trim());
+    }
+    if (streamUrl != null && streamUrl.isNotEmpty && fileName != null && fileName.isNotEmpty) {
+      try {
+        candidates.add(await getPrivateCacheFilePath(streamUrl, fileName));
+      } catch (_) {}
+    }
+
+    for (final candidate in candidates) {
+      if (!await isAppOwnedChatFile(candidate)) continue;
+      try {
+        final f = File(candidate);
+        if (await f.exists()) {
+          freed += await f.length();
+          await f.delete();
+        }
+      } catch (_) {}
+    }
+    return freed;
+  }
+
+  /// Calculates total bytes used by app-owned chat media, voice notes, and cache only.
+  static Future<int> calculateAppOwnedChatCacheBytes() async {
+    var total = 0;
+    try {
+      final cacheDir = await getCacheDirectory();
+      if (await cacheDir.exists()) {
+        await for (final entity in cacheDir.list(recursive: true, followLinks: false)) {
+          if (entity is File) {
+            try {
+              total += await entity.length();
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      final mediaDir = Directory(p.join(supportDir.path, 'chat_media'));
+      if (await mediaDir.exists()) {
+        await for (final entity in mediaDir.list(recursive: true, followLinks: false)) {
+          if (entity is File) {
+            try {
+              total += await entity.length();
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      final tempDir = await getTemporaryDirectory();
+      if (await tempDir.exists()) {
+        await for (final entity in tempDir.list(recursive: false, followLinks: false)) {
+          if (entity is File && _isAppVoiceTempFileName(entity.path)) {
+            try {
+              total += await entity.length();
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  /// Deletes ONLY app-owned chat files (`chat_media/`), streamed cache (`vesec_chat_cache/`),
+  /// and app-recorded voice notes in temp. Never touches user personal folders or Downloads.
+  static Future<({int deletedCount, int freedBytes})> clearAllAppOwnedChatCache() async {
+    var count = 0;
+    var freed = 0;
+
+    Future<void> clearDir(Directory dir) async {
+      if (!await dir.exists()) return;
+      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+        if (entity is File) {
+          try {
+            final len = await entity.length();
+            await entity.delete();
+            freed += len;
+            count++;
+          } catch (_) {}
+        }
+      }
+    }
+
+    try {
+      await clearDir(await getCacheDirectory());
+    } catch (_) {}
+
+    try {
+      final supportDir = await getApplicationSupportDirectory();
+      await clearDir(Directory(p.join(supportDir.path, 'chat_media')));
+    } catch (_) {}
+
+    try {
+      final tempDir = await getTemporaryDirectory();
+      if (await tempDir.exists()) {
+        await for (final entity in tempDir.list(recursive: false, followLinks: false)) {
+          if (entity is File && _isAppVoiceTempFileName(entity.path)) {
+            try {
+              final len = await entity.length();
+              await entity.delete();
+              freed += len;
+              count++;
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+
+    instance._entries.clear();
+    return (deletedCount: count, freedBytes: freed);
+  }
 }

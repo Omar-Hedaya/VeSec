@@ -930,16 +930,12 @@ class _ChatTabState extends State<ChatTab> with Refena {
                   TextButton.icon(
                     style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
                     onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
                       Navigator.of(sheetCtx).pop();
-                      await ref.notifier(chatProvider).deleteMessage(peer.id, msg.id);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(ModStrings.messageDeleted), duration: const Duration(seconds: 1)),
-                        );
-                      }
+                      await _deleteSingleMessagePermanently(peer, msg, messenger: messenger);
                     },
                     icon: const Icon(Icons.delete_outline),
-                    label: Text(ModStrings.deleteMessage),
+                    label: Text(msg.attachmentName != null ? ModStrings.deletePermanently : ModStrings.deleteMessage),
                   ),
                 ],
               ),
@@ -948,6 +944,125 @@ class _ChatTabState extends State<ChatTab> with Refena {
         ),
       ),
     );
+  }
+
+  Future<bool> _confirmPermanentDelete({
+    required String title,
+    required String message,
+    String? extraLine,
+  }) async {
+    final persistence = ref.read(persistenceProvider);
+    if (!persistence.getConfirmBeforePermanentDelete()) {
+      return true;
+    }
+    var dontAskAgain = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dlgCtx) => StatefulBuilder(
+        builder: (dlgCtx, setDlgState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.amber),
+              const SizedBox(width: 8),
+              Expanded(child: Text(title)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message),
+              if (extraLine != null && extraLine.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  extraLine,
+                  style: Theme.of(dlgCtx).textTheme.bodySmall?.copyWith(color: Colors.grey),
+                ),
+              ],
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: dontAskAgain,
+                onChanged: (v) => setDlgState(() => dontAskAgain = v ?? false),
+                title: Text(ModStrings.dontAskMeAgain, style: const TextStyle(fontSize: 13)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dlgCtx).pop(false),
+              child: Text(t.general.cancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+              onPressed: () => Navigator.of(dlgCtx).pop(true),
+              child: Text(ModStrings.deletePermanently),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed == true && dontAskAgain) {
+      await persistence.setConfirmBeforePermanentDelete(false);
+    }
+    return confirmed == true;
+  }
+
+  Future<void> _deleteSingleMessagePermanently(
+    _ChatPeer peer,
+    ChatMessage msg, {
+    ScaffoldMessengerState? messenger,
+  }) async {
+    final activeMessenger = messenger ?? ScaffoldMessenger.of(context);
+    final isMedia = msg.attachmentName != null || msg.mediaStreamUrl != null;
+    if (isMedia) {
+      final isVoice = _isVoiceAttachment(msg.attachmentName);
+      final isAppOwned = await ChatMediaStreamServer.isAppOwnedChatFile(msg.attachmentPath);
+      if (!context.mounted) return;
+      final note = (!isVoice && msg.attachmentPath != null && !isAppOwned) ? ModStrings.deleteSinglePersonalFileNote : null;
+      final ok = await _confirmPermanentDelete(
+        title: ModStrings.deleteSingleMediaTitle,
+        message: ModStrings.deleteSingleMediaWarning,
+        extraLine: note,
+      );
+      if (!ok || !context.mounted) return;
+
+      // Safely removes ONLY app-owned cache / voice recording files (never personal gallery/folder files).
+      await ChatMediaStreamServer.deleteAppOwnedFileIfSafe(
+        path: msg.attachmentPath,
+        streamUrl: msg.mediaStreamUrl,
+        fileName: msg.attachmentName,
+      );
+    }
+
+    await ref.notifier(chatProvider).deleteMessage(peer.id, msg.id);
+    if (mounted) {
+      activeMessenger.showSnackBar(
+        SnackBar(content: Text(ModStrings.messageDeleted), duration: const Duration(seconds: 1)),
+      );
+    }
+  }
+
+  Future<void> _confirmClearAllChatMedia() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final bytes = await ChatMediaStreamServer.calculateAppOwnedChatCacheBytes();
+    if (!context.mounted) return;
+    final ok = await _confirmPermanentDelete(
+      title: ModStrings.clearAllChatMediaMenu,
+      message: ModStrings.clearAllChatMediaWarning,
+      extraLine: ModStrings.clearAllChatMediaSize(bytes.asReadableFileSize),
+    );
+    if (!ok || !context.mounted) return;
+
+    final result = await ChatMediaStreamServer.clearAllAppOwnedChatCache();
+    if (mounted) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(ModStrings.clearAllChatMediaDone(result.deletedCount, result.freedBytes.asReadableFileSize)),
+        ),
+      );
+    }
   }
 
   void _scrollToMessageIndex(int index) {
@@ -1793,6 +1908,12 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                       SnackBar(content: Text(ModStrings.chatHtmlExported(savedPath))),
                                     );
                                   }
+                                case 'clear_media':
+                                  await _confirmClearAllChatMedia();
+                                case 'toggle_confirm_delete':
+                                  final p = ref.read(persistenceProvider);
+                                  await p.setConfirmBeforePermanentDelete(!p.getConfirmBeforePermanentDelete());
+                                  if (mounted) setState(() {});
                                 case 'clear':
                                   await _confirmClearChat(peer);
                               }
@@ -1868,6 +1989,32 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   contentPadding: EdgeInsets.zero,
                                   leading: const Icon(Icons.html),
                                   title: Text(ModStrings.exportChatHtml),
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'toggle_confirm_delete',
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    ref.read(persistenceProvider).getConfirmBeforePermanentDelete() ? Icons.check_box : Icons.check_box_outline_blank,
+                                    color: ref.read(persistenceProvider).getConfirmBeforePermanentDelete()
+                                        ? Theme.of(context).colorScheme.primary
+                                        : null,
+                                  ),
+                                  title: Text(ModStrings.askBeforePermanentDelete),
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'clear_media',
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.cleaning_services_outlined, color: Colors.orangeAccent),
+                                  title: Text(
+                                    ModStrings.clearAllChatMediaMenu,
+                                    style: const TextStyle(color: Colors.orangeAccent),
+                                  ),
                                 ),
                               ),
                               PopupMenuItem(

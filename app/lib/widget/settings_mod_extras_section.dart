@@ -1291,6 +1291,16 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                                 if (mounted) setState(() {});
                               },
                             ),
+                            SwitchListTile(
+                              secondary: const Icon(Icons.warning_amber_rounded),
+                              title: Text(ModStrings.askBeforePermanentDelete),
+                              subtitle: Text(ModStrings.askBeforePermanentDeleteSub),
+                              value: persistence.getConfirmBeforePermanentDelete(),
+                              onChanged: (val) async {
+                                await persistence.setConfirmBeforePermanentDelete(val);
+                                if (mounted) setState(() {});
+                              },
+                            ),
                             // Distinct Notification Sounds: Chat Messages vs. File Transfers
                             SwitchListTile(
                               secondary: const Icon(Icons.chat_bubble_outline),
