@@ -32,6 +32,7 @@ import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_file.dart';
+import 'package:localsend_app/util/translation_service.dart';
 import 'package:localsend_app/widget/animations/staggered_entry.dart';
 import 'package:localsend_app/widget/chat_phase22_widgets.dart';
 import 'package:localsend_app/widget/chat_rich_widgets.dart';
@@ -408,22 +409,53 @@ class _ChatTabState extends State<ChatTab> with Refena {
     await ref.notifier(sendProvider).startSession(target: target, files: [crossFile], background: false);
   }
 
-  Future<void> _translateChatMessage(ChatMessage msg) async {
+  Future<void> _translateChatMessage(ChatMessage msg, {TranslationMode? modeOverride}) async {
     if (msg.text.trim().isEmpty || _translatingMsgIds.contains(msg.id)) return;
     final persistence = ref.read(persistenceProvider);
-    final kind = AiProviderKind.fromId(persistence.getAiProvider());
-    if (kind != AiProviderKind.local && persistence.getAiApiKey(kind.id).isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.translationNotConfigured)));
+    final mode = modeOverride ?? TranslationMode.fromId(persistence.getTranslationMode());
+    if (mode == TranslationMode.ai) {
+      final kind = AiProviderKind.fromId(persistence.getAiProvider());
+      if (kind != AiProviderKind.local && persistence.getAiApiKey(kind.id).isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.translationNotConfigured)));
+        }
+        return;
       }
-      return;
     }
     setState(() => _translatingMsgIds.add(msg.id));
     try {
       final targetLang = persistence.getTranslateTargetLang();
-      final translated = await AiAssistantService.translateText(persistence, text: msg.text, targetLang: targetLang);
-      if (mounted && translated.isNotEmpty) {
-        setState(() => _translationsByMsgId[msg.id] = translated);
+      final result = await TranslationService.translate(
+        persistence,
+        text: msg.text,
+        targetLang: targetLang,
+        modeOverride: mode,
+      );
+      if (!mounted) return;
+      switch (result.status) {
+        case TranslationStatus.translated:
+          setState(() => _translationsByMsgId[msg.id] = result.text);
+        case TranslationStatus.skippedCode:
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.translationSkippedCode)));
+        case TranslationStatus.alreadyTargetLang:
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.translationAlreadyTargetLang)));
+      }
+    } on TranslationOfflineException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ModStrings.translationNoInternet),
+            action: (Platform.isAndroid && mode != TranslationMode.offline)
+                ? SnackBarAction(
+                    label: ModStrings.translationTryOffline,
+                    onPressed: () {
+                      unawaited(persistence.setTranslationMode(TranslationMode.offline.id));
+                      unawaited(_translateChatMessage(msg, modeOverride: TranslationMode.offline));
+                    },
+                  )
+                : null,
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -3214,21 +3246,77 @@ class _LinkifiedChatTextState extends State<_LinkifiedChatText> {
       children: [
         textWidget,
         const SizedBox(height: 6),
-        AnyLinkPreview(
+        AnyLinkPreview.builder(
           link: previewUrl,
-          displayDirection: UIDirection.uiDirectionHorizontal,
           cache: const Duration(hours: 6),
-          showMultimedia: true,
-          bodyMaxLines: 2,
-          bodyTextOverflow: TextOverflow.ellipsis,
-          backgroundColor: colors.surfaceContainerHighest.withValues(alpha: 0.7),
-          borderRadius: 10,
-          removeElevation: true,
-          titleStyle: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w600, fontSize: 12.5),
-          bodyStyle: TextStyle(color: colors.onSurfaceVariant, fontSize: 11.5),
           placeholderWidget: const SizedBox.shrink(),
           errorWidget: const SizedBox.shrink(),
-          onTap: () => unawaited(_openUrl(previewUrl)),
+          itemBuilder: (context, metadata, imageProvider) {
+            final title = (metadata.title?.trim().isNotEmpty == true) ? metadata.title!.trim() : (Uri.tryParse(previewUrl)?.host ?? previewUrl);
+            final desc = metadata.desc?.trim();
+            final imageUrl = metadata.image?.trim();
+            final hasValidImage = imageUrl != null && (imageUrl.startsWith('http://') || imageUrl.startsWith('https://'));
+
+            return Material(
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(10),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => unawaited(_openUrl(previewUrl)),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: hasValidImage
+                              ? Image.network(
+                                  imageUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => ColoredBox(
+                                    color: colors.primary.withValues(alpha: 0.14),
+                                    child: Icon(Icons.link_rounded, size: 22, color: colors.primary),
+                                  ),
+                                )
+                              : ColoredBox(
+                                  color: colors.primary.withValues(alpha: 0.14),
+                                  child: Icon(Icons.link_rounded, size: 22, color: colors.primary),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w600, fontSize: 12.5),
+                            ),
+                            if (desc != null && desc.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                desc,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11.5),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );

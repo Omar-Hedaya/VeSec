@@ -882,6 +882,18 @@ class ModStrings {
   static String get translationNotConfigured =>
       _isAr ? 'قم بضبط مزود الذكاء الاصطناعي في الإعدادات لتفعيل الترجمة' : 'Configure an AI provider in Settings to enable translation';
   static String translationFailed(Object e) => _isAr ? 'تعذرت الترجمة: $e' : 'Translation failed: $e';
+  static String get translationModeLabel => _isAr ? 'وضع الترجمة' : 'Translation mode';
+  static String get translationModeOnline => _isAr ? 'ترجمة قياسية (أونلاين، بدون ذكاء اصطناعي)' : 'Standard Translation (Online, No AI)';
+  static String get translationModeOffline => _isAr ? 'ترجمة بدون إنترنت (على جهاز أندرويد)' : 'Offline Translation (Android On-Device)';
+  static String get translationModeAi => _isAr ? 'ترجمة بالذكاء الاصطناعي' : 'AI Translation';
+  static String get translationSkippedCode => _isAr ? 'تم تخطي الترجمة: النص يحتوي على كود أو أمر' : 'Skipped translation: text is code or a command';
+  static String get translationAlreadyTargetLang => _isAr ? 'النص مكتوب بالفعل باللغة المحددة' : 'Text is already in the selected language';
+  static String get translationNoInternet => _isAr ? 'لا يوجد اتصال بالإنترنت للترجمة' : 'No internet connection for translation';
+  static String get translationTryOffline => _isAr ? 'بدون إنترنت' : 'Try Offline';
+  static String get translationDownloadModel => _isAr ? 'تحميل نموذج الترجمة بدون إنترنت' : 'Download offline model';
+  static String get translationModelDownloading => _isAr ? 'جارٍ تحميل نموذج اللغة...' : 'Downloading language model...';
+  static String get translationModelReady => _isAr ? 'نموذج اللغة جاهز للاستخدام بدون إنترنت' : 'Offline language model is ready';
+  static String get translationModelDownloadFailed => _isAr ? 'تعذر تحميل نموذج اللغة' : 'Failed to download language model';
 
   // VeSec AI Assistant
   static String get aiAssistantTitle => _isAr ? 'مساعد VeSec الذكي' : 'VeSec AI Assistant';

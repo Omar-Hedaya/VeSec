@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/util/ai_assistant_service.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/translation_service.dart';
 import 'package:localsend_app/widget/ai_usage_cards.dart';
 import 'package:localsend_app/widget/dialogs/ai_assistant_dialog.dart';
 import 'package:refena_flutter/refena_flutter.dart';
@@ -22,6 +25,8 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
   bool _obscureKey = true;
   bool _testing = false;
   bool _fetchingModels = false;
+  bool _downloadingModel = false;
+  bool? _offlineModelReady;
   bool? _lastTestOk;
   String? _lastTestMessage;
 
@@ -433,9 +438,92 @@ class _AiSettingsCardState extends State<AiSettingsCard> with Refena {
                           onChanged: (val) async {
                             if (val == null) return;
                             await p.setTranslateTargetLang(val);
-                            if (mounted) setState(() {});
+                            if (mounted) {
+                              setState(() => _offlineModelReady = null);
+                            }
                           },
                         ),
+                        const SizedBox(height: 12),
+                        _fieldLabel(context, ModStrings.translationModeLabel),
+                        DropdownButtonFormField<String>(
+                          initialValue: (!Platform.isAndroid && p.getTranslationMode() == 'offline') ? 'online' : p.getTranslationMode(),
+                          isExpanded: true,
+                          decoration: _fieldDecoration(context),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'online',
+                              child: Text(ModStrings.translationModeOnline, overflow: TextOverflow.ellipsis),
+                            ),
+                            if (Platform.isAndroid)
+                              DropdownMenuItem(
+                                value: 'offline',
+                                child: Text(ModStrings.translationModeOffline, overflow: TextOverflow.ellipsis),
+                              ),
+                            DropdownMenuItem(
+                              value: 'ai',
+                              child: Text(ModStrings.translationModeAi, overflow: TextOverflow.ellipsis),
+                            ),
+                          ],
+                          onChanged: (val) async {
+                            if (val == null) return;
+                            await p.setTranslationMode(val);
+                            if (val == 'offline' && Platform.isAndroid) {
+                              final ready = await TranslationService.isOfflineModelDownloaded(p.getTranslateTargetLang());
+                              if (mounted) setState(() => _offlineModelReady = ready);
+                            } else if (mounted) {
+                              setState(() {});
+                            }
+                          },
+                        ),
+                        if (Platform.isAndroid && p.getTranslationMode() == 'offline') ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _downloadingModel
+                                      ? ModStrings.translationModelDownloading
+                                      : (_offlineModelReady == true ? ModStrings.translationModelReady : ModStrings.translationDownloadModel),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: _offlineModelReady == true ? Colors.greenAccent : null,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton.icon(
+                                onPressed: _downloadingModel
+                                    ? null
+                                    : () async {
+                                        final messenger = ScaffoldMessenger.of(context);
+                                        setState(() => _downloadingModel = true);
+                                        try {
+                                          final ok = await TranslationService.downloadOfflineModel(p.getTranslateTargetLang());
+                                          if (mounted) {
+                                            setState(() => _offlineModelReady = ok);
+                                          }
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(ok ? ModStrings.translationModelReady : ModStrings.translationModelDownloadFailed),
+                                            ),
+                                          );
+                                        } catch (_) {
+                                          if (mounted) setState(() => _offlineModelReady = false);
+                                          messenger.showSnackBar(
+                                            SnackBar(content: Text(ModStrings.translationModelDownloadFailed)),
+                                          );
+                                        } finally {
+                                          if (mounted) setState(() => _downloadingModel = false);
+                                        }
+                                      },
+                                icon: _downloadingModel
+                                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : Icon(_offlineModelReady == true ? Icons.check_circle_outline : Icons.download_rounded, size: 16),
+                                label: Text(_offlineModelReady == true ? 'OK' : ModStrings.chatDownloadMedia),
+                              ),
+                            ],
+                          ),
+                        ],
                         if (kind == AiProviderKind.local) ...[
                           const SizedBox(height: 10),
                           Text(

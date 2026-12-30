@@ -1685,6 +1685,12 @@ class PersistenceService {
     await _prefs.setString('ls_translate_target_lang_v1', lang);
   }
 
+  String getTranslationMode() => _prefs.getString('ls_translation_mode_v1') ?? 'online';
+
+  Future<void> setTranslationMode(String mode) async {
+    await _prefs.setString('ls_translation_mode_v1', mode);
+  }
+
   String getAiConversationsJson() => _prefs.getString('ls_ai_conversations_v1') ?? '';
 
   Future<void> setAiConversationsJson(String json) async {
