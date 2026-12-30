@@ -2,4 +2,5 @@
 <resources>
     <string name="shortcut_send_clipboard">Send Clipboard</string>
     <string name="shortcut_history">History</string>
+    <string name="vesec_accessibility_screenshot_desc">Allows VeSec Floating Bubble to take instant screenshots on Android 11+ without repeated screen-capture permission prompts.</string>
 </resources>

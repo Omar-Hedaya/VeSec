@@ -43,6 +43,7 @@ class FloatingCaptureService : Service() {
     companion object {
         const val ACTION_START_BUBBLE = "com.vesec.app.CAPTURE_START_BUBBLE"
         const val ACTION_STOP_SERVICE = "com.vesec.app.CAPTURE_STOP_SERVICE"
+        const val ACTION_STOP_RECORDING = "com.vesec.app.CAPTURE_STOP_RECORDING"
         const val ACTION_SET_PROJECTION = "com.vesec.app.CAPTURE_SET_PROJECTION"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_PROJECTION_DATA = "projection_data"
@@ -80,6 +81,7 @@ class FloatingCaptureService : Service() {
     private var recordingOutputPath: String? = null
     private var isRecording = false
     private var isCapturingScreenshot = false
+    private var isForegroundPromoted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -94,6 +96,13 @@ class FloatingCaptureService : Service() {
         when (intent?.action) {
             ACTION_STOP_SERVICE -> {
                 stopSelf()
+                return START_NOT_STICKY
+            }
+
+            ACTION_STOP_RECORDING -> {
+                if (isRecording) {
+                    stopScreenRecording(emitResult = true)
+                }
                 return START_NOT_STICKY
             }
 
@@ -158,19 +167,48 @@ class FloatingCaptureService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
         val openPending = PendingIntent.getActivity(this, 20, openIntent, piFlags)
 
+        val closeIntent = Intent(this, FloatingCaptureService::class.java).apply {
+            action = ACTION_STOP_SERVICE
+        }
+        val closePending = PendingIntent.getService(this, 21, closeIntent, piFlags)
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
         }
-        return builder
+        builder
             .setSmallIcon(applicationInfo.icon)
             .setContentTitle("VeSec Capture")
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(openPending)
-            .build()
+
+        if (isRecording) {
+            val stopRecIntent = Intent(this, FloatingCaptureService::class.java).apply {
+                action = ACTION_STOP_RECORDING
+            }
+            val stopRecPending = PendingIntent.getService(this, 22, stopRecIntent, piFlags)
+            builder.addAction(
+                Notification.Action.Builder(null, "Stop Recording", stopRecPending).build(),
+            )
+        }
+        builder.addAction(
+            Notification.Action.Builder(null, "Close Bubble", closePending).build(),
+        )
+        return builder.build()
+    }
+
+    private fun updateNotification() {
+        if (!isForegroundPromoted) return
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val text = if (isRecording) "Recording screen..." else "Screen capture active"
+            nm.notify(NOTIFICATION_ID, buildNotification(text))
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to update capture notification", e)
+        }
     }
 
     private fun promoteForegroundForMediaProjection(): Boolean {
@@ -185,6 +223,7 @@ class FloatingCaptureService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            isForegroundPromoted = true
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to promote foreground service for mediaProjection", e)
@@ -373,7 +412,30 @@ class FloatingCaptureService : Service() {
 
         val shotBtn = makeMenuActionButton("Screenshot") {
             hideMenu()
-            if (mediaProjection == null) {
+            val a11y = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                VeSecScreenshotAccessibilityService.instance
+            } else {
+                null
+            }
+            if (a11y != null) {
+                bubbleView?.visibility = View.INVISIBLE
+                mainHandler.postDelayed({
+                    a11y.takeInstantScreenshot { path, error ->
+                        bubbleView?.visibility = View.VISIBLE
+                        if (path != null) {
+                            notifyCaptureResult(path, "image")
+                            bringAppToFront()
+                        } else {
+                            Log.w(TAG, "Accessibility screenshot failed ($error), falling back to MediaProjection")
+                            if (mediaProjection == null) {
+                                MainActivity.requestMediaProjection(this, PENDING_SCREENSHOT)
+                            } else {
+                                captureScreenshot()
+                            }
+                        }
+                    }
+                }, 120L)
+            } else if (mediaProjection == null) {
                 MainActivity.requestMediaProjection(this, PENDING_SCREENSHOT)
             } else {
                 captureScreenshot()
@@ -648,6 +710,7 @@ class FloatingCaptureService : Service() {
         } finally {
             releaseCaptureObjects()
             updateBubbleRecordingStyle(false)
+            updateNotification()
         }
         if (emitResult && outPath != null && File(outPath).exists() && File(outPath).length() > 0L) {
             notifyCaptureResult(outPath, "video")

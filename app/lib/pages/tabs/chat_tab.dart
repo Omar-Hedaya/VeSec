@@ -3226,6 +3226,7 @@ class _LinkifiedChatTextState extends State<_LinkifiedChatText> {
           removeElevation: true,
           titleStyle: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w600, fontSize: 12.5),
           bodyStyle: TextStyle(color: colors.onSurfaceVariant, fontSize: 11.5),
+          placeholderWidget: const SizedBox.shrink(),
           errorWidget: const SizedBox.shrink(),
           onTap: () => unawaited(_openUrl(previewUrl)),
         ),

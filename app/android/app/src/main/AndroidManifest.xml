@@ -117,6 +117,19 @@
             android:foregroundServiceType="mediaProjection"
             android:exported="false" />
 
+        <service
+            android:name=".VeSecScreenshotAccessibilityService"
+            android:exported="false"
+            android:label="VeSec Instant Screenshot"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/vesec_accessibility_service" />
+        </service>
+
         <receiver
             android:name=".LocalSendWidgetProvider"
             android:exported="true"

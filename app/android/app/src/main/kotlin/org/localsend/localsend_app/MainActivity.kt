@@ -441,6 +441,24 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
+                "isAccessibilityScreenshotEnabled" -> {
+                    result.success(
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && VeSecScreenshotAccessibilityService.isEnabled(),
+                    )
+                }
+
+                "openAccessibilitySettings" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "Failed to open accessibility settings", e)
+                    }
+                    result.success(null)
+                }
+
                 "requestLocalNetworkPermission" -> {
                     if (hasLocalNetworkPermission()) {
                         result.success(true)
