@@ -3,15 +3,15 @@
 [![Release][release-badge]][releases]
 [![CI][ci-badge]][ci-workflow]
 
-[release-badge]: https://img.shields.io/github/v/release/Omar-Hedaya/localsend?label=VeSec&color=00E5FF
-[releases]: https://github.com/Omar-Hedaya/localsend/releases/latest
-[ci-badge]: https://github.com/Omar-Hedaya/localsend/actions/workflows/ci.yml/badge.svg
-[ci-workflow]: https://github.com/Omar-Hedaya/localsend/actions/workflows/ci.yml
+[release-badge]: https://img.shields.io/github/v/release/Omar-Hedaya/VeSec?label=VeSec&color=00E5FF
+[releases]: https://github.com/Omar-Hedaya/VeSec/releases/latest
+[ci-badge]: https://github.com/Omar-Hedaya/VeSec/actions/workflows/ci.yml/badge.svg
+[ci-workflow]: https://github.com/Omar-Hedaya/VeSec/actions/workflows/ci.yml
 
 [المستودع (GitHub)][github] • [أحدث إصدار (Releases)][releases] • [الإبلاغ عن مشكلة (Issues)][issues]
 
-[github]: https://github.com/Omar-Hedaya/localsend
-[issues]: https://github.com/Omar-Hedaya/localsend/issues
+[github]: https://github.com/Omar-Hedaya/VeSec
+[issues]: https://github.com/Omar-Hedaya/VeSec/issues
 
 **VeSec (Velocity • Security)** تطبيق مجاني ومفتوح المصدر لمشاركة الملفات والرسائل والدردشة الفورية بين أجهزتك القريبة عبر الشبكة المحلية (LAN) بسرعة عالية وتشفير كامل، **دون الحاجة إلى إنترنت أو خوادم خارجية**.
 
