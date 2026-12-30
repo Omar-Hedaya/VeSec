@@ -407,16 +407,23 @@ try {
         $Tag = $Release.tag_name
         Write-UpdateLog -Message "Latest release resolved: $Tag"
 
-        $Asset = $Release.assets | Where-Object { $_.name -like "VeSec-v*-Windows.zip" -or $_.name -like "vesec-*-windows-x64.zip" -or $_.name -eq "vesec-windows-x64.zip" } | Select-Object -First 1
+        $ZipAssets = @($Release.assets | Where-Object {
+            $_ -and $_.name -and ($_.name -match "(?i)\.zip$") -and ($_.name -notmatch "(?i)source\s*code")
+        })
+        $Asset = $ZipAssets | Where-Object {
+            ($_.name -match "(?i)windows") -and ($_.name -notmatch "(?i)rolling")
+        } | Select-Object -First 1
         if (-not $Asset) {
-            $Asset = $Release.assets | Where-Object { $_.name -eq "localsend-mod-windows-x64.zip" } | Select-Object -First 1
+            $Asset = $ZipAssets | Where-Object {
+                $_.name -match "(?i)(windows-x64|win)"
+            } | Select-Object -First 1
         }
         if (-not $Asset) {
-            $Asset = $Release.assets | Where-Object { $_.name -match "(?i)windows.*\.zip$" } | Select-Object -First 1
-        }
-        if (-not $Asset) {
+            $AvailableNames = ($Release.assets | ForEach-Object { $_.name }) -join ", "
+            Write-UpdateLog -Level "ERROR" -Message "No compatible Windows .zip asset in $Tag. Available: $AvailableNames"
             throw "No compatible Windows x64 .zip release asset found in $Tag."
         }
+        Write-UpdateLog -Message "Selected Windows asset: $($Asset.name)"
 
         Show-UpdaterStatus -Message "Downloading $($Asset.name)..." -Percent 20
         Invoke-WebRequest -Uri $Asset.browser_download_url -OutFile $DownloadedZip -Headers @{ "User-Agent" = "VeSec-Updater" }
