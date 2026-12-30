@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
@@ -1988,7 +1989,11 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                         ),
                                       ],
                                       ConstrainedBox(
-                                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (msg.isMe ? 0.78 : 0.70)),
+                                        constraints: BoxConstraints(
+                                          maxWidth: MediaQuery.sizeOf(context).width >= 600
+                                              ? math.min(MediaQuery.sizeOf(context).width * 0.68, 560)
+                                              : MediaQuery.sizeOf(context).width * 0.78,
+                                        ),
                                         child: GestureDetector(
                                           onDoubleTap: msg.isDeleted
                                               ? null

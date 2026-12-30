@@ -1043,4 +1043,13 @@ class ModStrings {
   static String chatMediaSaved(String path) => _isAr ? 'تم حفظ الملف: $path' : 'Saved to: $path';
   static String get chatMediaDownloadFailed => _isAr ? 'فشل التنزيل — تأكد من اتصال المرسل' : 'Download failed — sender may be offline';
   static String get chatOpenLinkFailed => _isAr ? 'تعذر فتح الرابط' : 'Could not open link';
+
+  // Windows PowerShell (Admin) updater button
+  static String get updateViaPowerShellAdmin => _isAr ? 'تحديث عبر PowerShell (كمسؤول)' : 'Update via PowerShell (Admin)';
+  static String get updateViaPowerShellAdminSub =>
+      _isAr ? 'يفتح نافذة PowerShell بصلاحيات المسؤول لتحديث VeSec مباشرة' : 'Opens an elevated PowerShell window ready to run the updater';
+  static String get updateViaPowerShellCopied =>
+      _isAr ? 'تم فتح PowerShell (كمسؤول) ونسخ الأمر للحافظة كنسخة احتياطية' : 'Opened PowerShell (Admin) and copied command to clipboard as backup';
+  static String get updateViaPowerShellFailed =>
+      _isAr ? 'تعذر فتح PowerShell — تم نسخ الأمر للحافظة لتشغيله يدوياً' : 'Could not launch PowerShell — command copied to clipboard';
 }

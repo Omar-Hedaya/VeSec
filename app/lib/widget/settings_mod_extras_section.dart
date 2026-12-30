@@ -232,6 +232,40 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                                   : const Icon(Icons.chevron_right),
                               onTap: _checkingUpdates ? null : _checkUpdates,
                             ),
+                            if (Platform.isWindows)
+                              ListTile(
+                                leading: const Icon(Icons.terminal_rounded),
+                                title: Text(ModStrings.updateViaPowerShellAdmin),
+                                subtitle: Text(ModStrings.updateViaPowerShellAdminSub),
+                                trailing: const Icon(Icons.open_in_new, size: 18),
+                                onTap: () async {
+                                  final exeDir = File(Platform.resolvedExecutable).parent.path;
+                                  final installDir = exeDir.isNotEmpty ? exeDir : r'C:\Program Files\vesec-rolling-main-windows-x64';
+                                  final cmd =
+                                      'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$installDir\\vesec-updater.ps1" -InstallDir "$installDir"';
+                                  await Clipboard.setData(ClipboardData(text: cmd));
+                                  final escapedCmd = cmd.replaceAll("'", "''");
+                                  final launcher = "Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoExit','-Command','$escapedCmd'";
+                                  try {
+                                    await Process.start(
+                                      'powershell.exe',
+                                      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', launcher],
+                                      mode: ProcessStartMode.detached,
+                                    );
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text(ModStrings.updateViaPowerShellCopied)),
+                                      );
+                                    }
+                                  } catch (_) {
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text(ModStrings.updateViaPowerShellFailed)),
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
                             const Divider(height: 1),
                             // Phase 6: Scheduled Quiet Hours
                             SwitchListTile(

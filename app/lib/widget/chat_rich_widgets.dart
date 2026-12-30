@@ -314,6 +314,7 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
     return Directionality(
       textDirection: detectLineDirection(raw),
       child: RichText(
+        softWrap: true,
         text: TextSpan(style: baseStyle, children: spans),
       ),
     );
