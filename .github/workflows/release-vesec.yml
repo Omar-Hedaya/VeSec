@@ -267,6 +267,19 @@ jobs:
             --dart-define=VESEC_BUILD_NUMBER="${VERSION_CODE}" \
             --dart-define=VESEC_BUILD_VERSION="${COMPUTED_VERSION}"
 
+      - name: Stage Windows updater scripts into Release
+        shell: pwsh
+        run: |
+          $releaseDir = "app/build/windows/x64/runner/Release"
+          $updater = "support/scripts/vesec-updater.ps1"
+          $bat = "support/scripts/Update-VeSec.bat"
+          if (Test-Path -Path $updater) {
+            Copy-Item -Path $updater -Destination "$releaseDir/vesec-updater.ps1" -Force
+          }
+          if (Test-Path -Path $bat) {
+            Copy-Item -Path $bat -Destination "$releaseDir/Update-VeSec.bat" -Force
+          }
+
       - name: Build Inno Setup installer (VeSec-Setup.exe)
         shell: pwsh
         run: |
@@ -295,10 +308,6 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          $updater = "support/scripts/vesec-updater.ps1"
-          if (Test-Path -Path $updater) {
-            Copy-Item -Path $updater -Destination "app/build/windows/x64/runner/Release/vesec-updater.ps1" -Force
-          }
           $tag = "${{ needs.prepare-tag.outputs.tag }}"
           Compress-Archive -Path "app/build/windows/x64/runner/Release/*" -DestinationPath "dist/vesec-$tag-windows-x64.zip" -Force
 

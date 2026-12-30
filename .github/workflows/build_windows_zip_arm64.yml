@@ -135,6 +135,7 @@ jobs:
         working-directory: app
         run: |
           Copy-Item -Path "../support/scripts/vesec-updater.ps1" -Destination "build/windows/arm64/runner/Release/vesec-updater.ps1" -Force
+          Copy-Item -Path "../support/scripts/Update-VeSec.bat" -Destination "build/windows/arm64/runner/Release/Update-VeSec.bat" -Force
           Compress-Archive -Path build/windows/arm64/runner/Release/* -DestinationPath "LocalSend-${{ needs.build.outputs.version }}-windows-arm-64.zip"
 
       - name: Upload signed zip

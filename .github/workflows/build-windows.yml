@@ -55,6 +55,7 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item -Path "support/scripts/vesec-updater.ps1" -Destination "app/build/windows/x64/runner/Release/vesec-updater.ps1" -Force
+          Copy-Item -Path "support/scripts/Update-VeSec.bat" -Destination "app/build/windows/x64/runner/Release/Update-VeSec.bat" -Force
           Compress-Archive -Path "app/build/windows/x64/runner/Release/*" -DestinationPath "vesec-windows-x64.zip" -Force
 
       - name: Upload Windows artifact

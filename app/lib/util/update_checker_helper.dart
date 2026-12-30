@@ -918,7 +918,15 @@ class UpdateCheckerHelper {
       return (ok: false, elevated: false, error: 'Unsupported platform');
     }
     try {
-      // Primary path: Inno Setup per-user installer (VeSec-Setup.exe) — zero UAC prompts.
+      final installDir = File(Platform.resolvedExecutable).parent.path;
+      final batPath = '$installDir\\Update-VeSec.bat';
+      if (await File(batPath).exists()) {
+        await _appendLauncherLog('Launching Update-VeSec.bat detached: $batPath');
+        await Process.start('cmd.exe', ['/c', batPath], mode: ProcessStartMode.detached);
+        return (ok: true, elevated: true, error: null);
+      }
+
+      // Fallback 1: Inno Setup per-user installer (VeSec-Setup.exe) — zero UAC prompts.
       if (zipPath.toLowerCase().endsWith('.exe')) {
         if (!await File(zipPath).exists()) {
           final msg = 'Installer not found: $zipPath';
@@ -934,7 +942,6 @@ class UpdateCheckerHelper {
         return (ok: true, elevated: false, error: null);
       }
 
-      final installDir = File(Platform.resolvedExecutable).parent.path;
       final candidates = [
         '$installDir\\vesec-updater.ps1',
         '${Directory.current.path}\\support\\scripts\\vesec-updater.ps1',
