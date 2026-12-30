@@ -26,6 +26,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -51,6 +52,7 @@ class FloatingCaptureService : Service() {
         const val PENDING_SCREENSHOT = "screenshot"
         const val PENDING_RECORD = "record"
 
+        private const val TAG = "FloatingCaptureService"
         private const val CHANNEL_ID = "vesec_floating_capture"
         private const val NOTIFICATION_ID = 4205
 
@@ -100,11 +102,15 @@ class FloatingCaptureService : Service() {
                 val data = getIntentExtraCompat(intent, EXTRA_PROJECTION_DATA)
                 val pending = intent.getStringExtra(EXTRA_PENDING_ACTION) ?: PENDING_NONE
                 if (resultCode == Activity.RESULT_OK && data != null) {
-                    promoteForegroundForMediaProjection()
+                    if (!promoteForegroundForMediaProjection()) {
+                        return START_NOT_STICKY
+                    }
                     initMediaProjection(resultCode, data)
-                    when (pending) {
-                        PENDING_SCREENSHOT -> mainHandler.postDelayed({ captureScreenshot() }, 200L)
-                        PENDING_RECORD -> mainHandler.postDelayed({ startScreenRecording() }, 200L)
+                    if (mediaProjection != null) {
+                        when (pending) {
+                            PENDING_SCREENSHOT -> mainHandler.postDelayed({ captureScreenshot() }, 400L)
+                            PENDING_RECORD -> mainHandler.postDelayed({ startScreenRecording() }, 400L)
+                        }
                     }
                 }
             }
@@ -167,9 +173,9 @@ class FloatingCaptureService : Service() {
             .build()
     }
 
-    private fun promoteForegroundForMediaProjection() {
+    private fun promoteForegroundForMediaProjection(): Boolean {
         val notification = buildNotification(if (isRecording) "Recording screen..." else "Screen capture active")
-        try {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -179,32 +185,50 @@ class FloatingCaptureService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        } catch (_: Exception) {
-            try {
-                startForeground(NOTIFICATION_ID, notification)
-            } catch (_: Exception) {
-            }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to promote foreground service for mediaProjection", e)
+            Toast.makeText(
+                this,
+                "Capture service failed: ${e.javaClass.simpleName}: ${e.message ?: "unknown"}",
+                Toast.LENGTH_LONG,
+            ).show()
+            false
         }
     }
 
     private fun initMediaProjection(resultCode: Int, data: Intent) {
         releaseProjection()
-        val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val projection = mgr.getMediaProjection(resultCode, data) ?: return
-        val callback = object : MediaProjection.Callback() {
-            override fun onStop() {
-                mainHandler.post {
-                    if (isRecording) {
-                        stopScreenRecording(emitResult = true)
+        try {
+            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val projection = mgr.getMediaProjection(resultCode, data) ?: run {
+                Log.e(TAG, "getMediaProjection returned null")
+                Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val callback = object : MediaProjection.Callback() {
+                override fun onStop() {
+                    mainHandler.post {
+                        if (isRecording) {
+                            stopScreenRecording(emitResult = true)
+                        }
+                        releaseCaptureObjects()
+                        mediaProjection = null
                     }
-                    releaseCaptureObjects()
-                    mediaProjection = null
                 }
             }
+            projection.registerCallback(callback, mainHandler)
+            projectionCallback = callback
+            mediaProjection = projection
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initialize MediaProjection", e)
+            Toast.makeText(
+                this,
+                "Capture init failed: ${e.javaClass.simpleName}: ${e.message ?: "unknown"}",
+                Toast.LENGTH_LONG,
+            ).show()
+            mediaProjection = null
         }
-        projection.registerCallback(callback, mainHandler)
-        projectionCallback = callback
-        mediaProjection = projection
     }
 
     private fun dp(value: Int): Int {
@@ -476,6 +500,7 @@ class FloatingCaptureService : Service() {
 
                 mainHandler.postDelayed({
                     var outPath: String? = null
+                    var errorDetail: String? = null
                     try {
                         val image = reader.acquireLatestImage()
                         if (image != null) {
@@ -501,8 +526,16 @@ class FloatingCaptureService : Service() {
                             }
                             cropped.recycle()
                             outPath = outFile.absolutePath
+                        } else {
+                            Log.w(TAG, "Screenshot failed: acquireLatestImage() returned null")
+                            errorDetail = "no frame available"
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Screenshot failed during image capture/save", e)
+                        errorDetail = "${e.javaClass.simpleName}: ${e.message ?: "unknown"}"
+                        if (e is SecurityException) {
+                            releaseProjection()
+                        }
                         outPath = null
                     } finally {
                         releaseCaptureObjects()
@@ -514,14 +547,23 @@ class FloatingCaptureService : Service() {
                         notifyCaptureResult(outPath, "image")
                         bringAppToFront()
                     } else {
-                        Toast.makeText(this, "Screenshot failed", Toast.LENGTH_SHORT).show()
+                        val msg = if (errorDetail != null) "Screenshot failed: $errorDetail" else "Screenshot failed"
+                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                     }
                 }, 260L)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e(TAG, "Screenshot failed while creating virtual display", e)
+                if (e is SecurityException) {
+                    releaseProjection()
+                }
                 releaseCaptureObjects()
                 bubbleView?.visibility = View.VISIBLE
                 isCapturingScreenshot = false
-                Toast.makeText(this, "Screenshot failed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    "Screenshot failed: ${e.javaClass.simpleName}: ${e.message ?: "unknown"}",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }, 120L)
     }
@@ -577,12 +619,21 @@ class FloatingCaptureService : Service() {
             isRecording = true
             updateBubbleRecordingStyle(true)
             promoteForegroundForMediaProjection()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start screen recording", e)
             isRecording = false
             recordingOutputPath = null
-            releaseCaptureObjects()
+            if (e is SecurityException) {
+                releaseProjection()
+            } else {
+                releaseCaptureObjects()
+            }
             updateBubbleRecordingStyle(false)
-            Toast.makeText(this, "Could not start recording", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "Could not start recording: ${e.javaClass.simpleName}: ${e.message ?: "unknown"}",
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 

@@ -28,6 +28,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -420,13 +421,10 @@ class MainActivity : FlutterActivity() {
                             val serviceIntent = Intent(this, FloatingCaptureService::class.java).apply {
                                 action = FloatingCaptureService.ACTION_START_BUBBLE
                             }
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                startForegroundService(serviceIntent)
-                            } else {
-                                startService(serviceIntent)
-                            }
+                            startService(serviceIntent)
                             result.success(true)
-                        } catch (_: Exception) {
+                        } catch (e: Exception) {
+                            Log.e("MainActivity", "Failed to start FloatingCaptureService bubble", e)
                             result.success(false)
                         }
                     }
@@ -1170,7 +1168,11 @@ class MainActivity : FlutterActivity() {
                     } else {
                         startService(serviceIntent)
                     }
-                } catch (_: Exception) {
+                    if (action == FloatingCaptureService.PENDING_SCREENSHOT || action == FloatingCaptureService.PENDING_RECORD) {
+                        moveTaskToBack(true)
+                    }
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "Failed to pass MediaProjection to FloatingCaptureService", e)
                 }
             }
             return
