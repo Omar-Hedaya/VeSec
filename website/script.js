@@ -161,6 +161,7 @@ async function loadLatestRelease() {
     if (notesMoreLink) {
       notesMoreLink.href = releasePage;
     }
+    setHref('trust-release-link', releasePage);
 
     const androidAsset = pickAndroidAsset(release.assets);
     const windowsAsset = pickWindowsAsset(release.assets);
@@ -203,14 +204,95 @@ async function loadLatestRelease() {
       versionLabel.textContent = 'VeSec';
     }
     if (downloadMeta) {
-      downloadMeta.textContent = 'يمكنك تحميل أحدث إصدار مباشرة من صفحة الإصدارات على GitHub.';
+      downloadMeta.textContent = 'تعذر الاتصال بخدمة GitHub حاليًا.';
+    }
+    const fallbackLink = document.getElementById('download-fallback-link');
+    if (fallbackLink) {
+      fallbackLink.hidden = false;
     }
     setHref('hero-android-btn', FALLBACK_URL);
     setHref('dl-android-btn', FALLBACK_URL);
     setHref('hero-windows-btn', FALLBACK_URL);
     setHref('dl-windows-btn', FALLBACK_URL);
     setHref('release-notes-link', FALLBACK_URL);
+    setHref('trust-release-link', FALLBACK_URL);
   }
+}
+
+function initInlineCopyButtons() {
+  document.querySelectorAll('[data-copy-text]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = btn.dataset.copyText || '';
+      if (!text) return;
+      const original = btn.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = 'تم النسخ';
+      } catch (_) {
+        btn.textContent = 'تعذر النسخ';
+      }
+      window.setTimeout(() => {
+        btn.textContent = original;
+      }, 1800);
+    });
+  });
+}
+
+function initChangelogModal() {
+  const openBtn = document.getElementById('open-changelog-btn');
+  const closeBtn = document.getElementById('close-changelog-btn');
+  const modal = document.getElementById('changelog-modal');
+  const content = document.getElementById('changelog-content');
+  if (!openBtn || !closeBtn || !modal || !content) return;
+
+  let loaded = false;
+  const openModal = async () => {
+    if (typeof modal.showModal === 'function') {
+      modal.showModal();
+    } else {
+      window.open('https://github.com/Omar-Hedaya/VeSec/blob/main/CHANGELOG.md', '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (loaded) return;
+    try {
+      const res = await fetch('https://raw.githubusercontent.com/Omar-Hedaya/VeSec/main/CHANGELOG.md');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      content.textContent = await res.text();
+      loaded = true;
+    } catch (_) {
+      content.textContent = 'تعذر تحميل سجل التغييرات الآن. يمكنك عرضه مباشرة عبر الرابط أدناه على GitHub.';
+    }
+  };
+
+  openBtn.addEventListener('click', () => {
+    void openModal();
+  });
+  closeBtn.addEventListener('click', () => modal.close());
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.close();
+  });
+}
+
+function initKeyboardShortcuts() {
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+
+    if (e.key === 'd' || e.key === 'D') {
+      const el = document.getElementById('download');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    } else if (e.key === '/') {
+      const faq = document.getElementById('faq');
+      if (!faq) return;
+      e.preventDefault();
+      faq.scrollIntoView({ behavior: 'smooth' });
+      const firstSummary = faq.querySelector('details > summary');
+      if (firstSummary) {
+        firstSummary.focus({ preventScroll: true });
+      }
+    }
+  });
 }
 
 function initSmartOsHighlight() {
@@ -302,6 +384,9 @@ document.addEventListener('DOMContentLoaded', () => {
   initQuickStartTabs();
   initSpeedEstimator();
   initCopyCommand();
+  initInlineCopyButtons();
+  initChangelogModal();
+  initKeyboardShortcuts();
   initShareSite();
   void loadLatestRelease();
 });

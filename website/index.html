@@ -35,8 +35,8 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=5" />
-    <script src="script.js?v=5" defer></script>
+    <link rel="stylesheet" href="style.css?v=6" />
+    <script src="script.js?v=6" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
@@ -450,8 +450,29 @@
                 من صفحة الإصدارات الرسمية على GitHub.
               </p>
               <p class="download-meta" id="download-meta">جارٍ التحقق من أحدث إصدار...</p>
+              <a
+                id="download-fallback-link"
+                class="download-fallback-link"
+                href="https://github.com/Omar-Hedaya/VeSec/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+              >
+                اضغط هنا لفتح صفحة الإصدارات مباشرة على GitHub
+              </a>
               <p class="download-sizes" id="download-sizes" hidden></p>
-              <p class="download-req">Android 7.0+ (arm64-v8a) • Windows 10/11 (64-bit)</p>
+              <p class="download-req">Android 7.0+ arm64-v8a • Windows 10/11 64-bit</p>
+              <p class="download-trust">
+                مفتوح المصدر بالكامل — يمكنك التحقق من سلامة الملفات عبر <code>SHA256SUMS.txt</code> من
+                <a
+                  id="trust-release-link"
+                  href="https://github.com/Omar-Hedaya/VeSec/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  صفحة الإصدارات على GitHub
+                </a>.
+              </p>
             </div>
 
             <div class="download-buttons">
@@ -504,6 +525,17 @@
             <p>إجابات سريعة حول الاستخدام والأمان وإعداد الشبكة.</p>
           </div>
 
+          <div class="update-compare-grid" aria-label="مقارنة التحديثات بين Android وWindows">
+            <article class="card update-compare-card">
+              <strong>Android</strong>
+              <p>تحديث مباشر من داخل التطبيق عبر مدير الحزم مع التحقق من التوقيع و<code>SHA-256</code>.</p>
+            </article>
+            <article class="card update-compare-card">
+              <strong>Windows</strong>
+              <p>عبر ملف <code>Update-VeSec.bat</code> بجانب <code>VeSec.exe</code> (لأن ويندوز يقفل الملف التنفيذي أثناء التشغيل).</p>
+            </article>
+          </div>
+
           <div class="accordion">
             <details>
               <summary>هل يعمل VeSec بدون إنترنت؟</summary>
@@ -551,8 +583,12 @@ netsh advfirewall firewall add rule name="VeSec Chat TCP 53318" dir=in action=al
               <div class="faq-body">
                 <p>
                   نعم. أنشئ ملفًا باسم <code>settings.json</code> (يمكن أن يكون فارغًا) في نفس مجلد
-                  <code>VeSec.exe</code> ليتم حفظ إعداداتك محليًا بجانب البرنامج.
+                  <code>VeSec.exe</code> ليتم حفظ إعداداتك محليًا بجانب البرنامج، ويمكنك تشغيله في الخلفية باستخدام <code>--hidden</code>.
                 </p>
+                <div class="inline-copy-row">
+                  <button class="cmd-copy-btn" type="button" data-copy-text="settings.json">نسخ settings.json</button>
+                  <button class="cmd-copy-btn" type="button" data-copy-text="--hidden">نسخ --hidden</button>
+                </div>
               </div>
             </details>
 
@@ -599,11 +635,32 @@ netsh advfirewall firewall add rule name="VeSec Chat TCP 53318" dir=in action=al
         <div class="footer-links">
           <a href="https://github.com/Omar-Hedaya/VeSec" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://github.com/Omar-Hedaya/VeSec/releases/latest" target="_blank" rel="noopener noreferrer">الإصدارات</a>
+          <button id="open-changelog-btn" class="share-site-btn" type="button">سجل التغييرات</button>
           <a href="https://github.com/Omar-Hedaya/VeSec/issues/new" target="_blank" rel="noopener noreferrer">الإبلاغ عن مشكلة</a>
           <button id="share-site-btn" class="share-site-btn" type="button">مشاركة الموقع</button>
         </div>
         <p class="copyright">© <span id="year">2026</span> VeSec Project</p>
       </div>
     </footer>
+
+    <dialog id="changelog-modal" class="changelog-modal" aria-labelledby="changelog-modal-title">
+      <div class="changelog-modal-head">
+        <h2 id="changelog-modal-title">سجل التغييرات</h2>
+        <button id="close-changelog-btn" class="cmd-copy-btn" type="button" aria-label="إغلاق">إغلاق</button>
+      </div>
+      <div class="changelog-modal-body">
+        <pre id="changelog-content" class="changelog-pre">جارٍ تحميل سجل التغييرات...</pre>
+      </div>
+      <div class="changelog-modal-foot">
+        <a
+          class="release-notes-more"
+          href="https://github.com/Omar-Hedaya/VeSec/blob/main/CHANGELOG.md"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          عرض CHANGELOG.md كاملًا على GitHub
+        </a>
+      </div>
+    </dialog>
   </body>
 </html>
