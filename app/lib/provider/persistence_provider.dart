@@ -1265,6 +1265,13 @@ class PersistenceService {
     vesecChatAppearanceVersion.value++;
   }
 
+  /// When false (default), chat images/videos use on-demand preview & streaming without auto-saving to Downloads.
+  bool getChatMediaAutoDownload() => _prefs.getBool('ls_chat_media_auto_download_v1') ?? false;
+
+  Future<void> setChatMediaAutoDownload(bool value) async {
+    await _prefs.setBool('ls_chat_media_auto_download_v1', value);
+  }
+
   // Custom chat bubble colors (null = theme default)
   int? getChatSentBubbleColor() => _prefs.getInt('ls_chat_sent_color_v1');
 

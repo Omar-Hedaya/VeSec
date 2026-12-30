@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -21,6 +22,7 @@ import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/chat_export_helper.dart';
 import 'package:localsend_app/util/chat_html_export_helper.dart';
 import 'package:localsend_app/util/chat_media_storage.dart';
+import 'package:localsend_app/util/chat_media_stream_server.dart';
 import 'package:localsend_app/util/haptics_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
@@ -46,6 +48,7 @@ import 'package:localsend_isolates/model/file_type.dart' as ls;
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -151,6 +154,171 @@ class _ChatTabState extends State<ChatTab> with Refena {
     );
   }
 
+  final Set<String> _downloadingMediaIds = {};
+
+  Future<bool> _sendStreamableMediaIfEnabled(_ChatPeer peer, Device target, CrossFile crossFile) async {
+    if (ref.read(persistenceProvider).getChatMediaAutoDownload()) return false;
+    final path = crossFile.path;
+    if (path == null || path.isEmpty || !ChatMediaStreamServer.isStreamableMediaName(crossFile.name)) {
+      return false;
+    }
+    final file = File(path);
+    if (!await file.exists()) return false;
+
+    final meta = await ChatMediaStreamServer.instance.registerMedia(
+      file: file,
+      fileName: crossFile.name,
+      peerIp: target.ip,
+    );
+    await ref
+        .notifier(chatProvider)
+        .addMessage(
+          peerId: peer.id,
+          peerAlias: peer.alias,
+          isMe: true,
+          text: '',
+          attachmentName: crossFile.name,
+          attachmentPath: crossFile.path,
+          attachmentSize: crossFile.size,
+          mediaId: meta.mediaId,
+          mediaMimeType: meta.mimeType,
+          mediaThumbnailBase64: meta.thumbnailBase64,
+        );
+    _scrollToBottom();
+
+    final encoded = utf8.encode('$chatMediaMessagePrefix${jsonEncode(meta.toJson())}');
+    final metaFile = CrossFile(
+      name: 'media.json',
+      fileType: ls.FileType.text,
+      size: encoded.length,
+      thumbnail: null,
+      asset: null,
+      path: null,
+      bytes: encoded,
+      lastModified: null,
+      lastAccessed: null,
+    );
+    await ref.notifier(sendProvider).startSession(target: target, files: [metaFile], background: true);
+    return true;
+  }
+
+  Future<void> _downloadRemoteMedia(ChatMessage msg) async {
+    final url = msg.mediaStreamUrl;
+    final name = msg.attachmentName ?? 'media';
+    if (url == null || url.isEmpty || _downloadingMediaIds.contains(msg.id)) return;
+    setState(() => _downloadingMediaIds.add(msg.id));
+    try {
+      final saved = await ChatMediaStreamServer.downloadToDownloads(url, name);
+      if (!mounted) return;
+      if (saved == null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.chatMediaDownloadFailed)));
+        return;
+      }
+      await ref.notifier(chatProvider).updateMessageAttachmentPath(msg.peerId, msg.id, saved.path);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.chatMediaSaved(saved.path))));
+      }
+    } finally {
+      if (mounted) setState(() => _downloadingMediaIds.remove(msg.id));
+    }
+  }
+
+  Future<void> _streamRemoteVideo(ChatMessage msg) async {
+    final url = msg.mediaStreamUrl;
+    if (url == null || url.isEmpty) return;
+    final reachable = await ChatMediaStreamServer.isStreamReachable(url);
+    if (!mounted) return;
+    if (!reachable) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.chatMediaUnavailable)));
+      return;
+    }
+    final uri = Uri.tryParse(url);
+    if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.chatMediaUnavailable)));
+      }
+    }
+  }
+
+  Future<void> _openRemoteImageViewer(ChatMessage msg) async {
+    final url = msg.mediaStreamUrl;
+    if (url == null || url.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black,
+      builder: (dlgCtx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Center(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4,
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (_, child, progress) {
+                      if (progress == null) return child;
+                      return const Center(child: CircularProgressIndicator(color: Colors.white));
+                    },
+                    errorBuilder: (_, _, _) => Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.cloud_off, color: Colors.white70, size: 48),
+                          const SizedBox(height: 12),
+                          Text(
+                            ModStrings.chatMediaUnavailable,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                left: 8,
+                right: 8,
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.of(dlgCtx).pop(),
+                    ),
+                    Expanded(
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          msg.attachmentName ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: ModStrings.chatDownloadMedia,
+                      icon: const Icon(Icons.download_rounded, color: Colors.white),
+                      onPressed: () {
+                        Navigator.of(dlgCtx).pop();
+                        unawaited(_downloadRemoteMedia(msg));
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _sendSingleCrossFile(_ChatPeer peer, CrossFile crossFile) async {
     final target = peer.onlineDevice;
     if (target == null) {
@@ -175,6 +343,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
       }
       return;
     }
+    if (await _sendStreamableMediaIfEnabled(peer, target, crossFile)) return;
     await ref
         .notifier(chatProvider)
         .addMessage(
@@ -1084,6 +1253,8 @@ class _ChatTabState extends State<ChatTab> with Refena {
       return;
     }
 
+    if (await _sendStreamableMediaIfEnabled(peer, target, crossFile)) return;
+
     await ref
         .notifier(chatProvider)
         .addMessage(
@@ -1860,6 +2031,186 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                         onPlay: msg.attachmentPath == null ? null : openOther,
                                                                       ),
                                                                     )
+                                                                  : (msg.attachmentPath == null &&
+                                                                        msg.mediaStreamUrl != null &&
+                                                                        ChatMediaStreamServer.isImageName(msg.attachmentName))
+                                                                  ? Padding(
+                                                                      padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                                                      child: Column(
+                                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                                        mainAxisSize: MainAxisSize.min,
+                                                                        children: [
+                                                                          InkWell(
+                                                                            borderRadius: BorderRadius.circular(10),
+                                                                            onTap: () => unawaited(_openRemoteImageViewer(msg)),
+                                                                            child: ClipRRect(
+                                                                              borderRadius: BorderRadius.circular(10),
+                                                                              child: ConstrainedBox(
+                                                                                constraints: const BoxConstraints(maxHeight: 220, maxWidth: 260),
+                                                                                child:
+                                                                                    msg.mediaThumbnailBase64 != null &&
+                                                                                        msg.mediaThumbnailBase64!.isNotEmpty
+                                                                                    ? Image.memory(
+                                                                                        base64Decode(msg.mediaThumbnailBase64!),
+                                                                                        fit: BoxFit.cover,
+                                                                                        errorBuilder: (_, _, _) => Container(
+                                                                                          width: 180,
+                                                                                          height: 120,
+                                                                                          color: Colors.black26,
+                                                                                          alignment: Alignment.center,
+                                                                                          child: const Icon(Icons.image_outlined, size: 32),
+                                                                                        ),
+                                                                                      )
+                                                                                    : Container(
+                                                                                        width: 200,
+                                                                                        height: 110,
+                                                                                        color: Colors.black26,
+                                                                                        alignment: Alignment.center,
+                                                                                        child: const Icon(Icons.image_outlined, size: 34),
+                                                                                      ),
+                                                                              ),
+                                                                            ),
+                                                                          ),
+                                                                          const SizedBox(height: 6),
+                                                                          Row(
+                                                                            mainAxisSize: MainAxisSize.min,
+                                                                            children: [
+                                                                              Flexible(
+                                                                                child: Directionality(
+                                                                                  textDirection: TextDirection.ltr,
+                                                                                  child: Text(
+                                                                                    attachmentLabel,
+                                                                                    maxLines: 1,
+                                                                                    overflow: TextOverflow.ellipsis,
+                                                                                    style: attachmentMetaStyle,
+                                                                                  ),
+                                                                                ),
+                                                                              ),
+                                                                              const SizedBox(width: 8),
+                                                                              TextButton.icon(
+                                                                                style: TextButton.styleFrom(
+                                                                                  visualDensity: VisualDensity.compact,
+                                                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                                                ),
+                                                                                onPressed: _downloadingMediaIds.contains(msg.id)
+                                                                                    ? null
+                                                                                    : () => unawaited(_downloadRemoteMedia(msg)),
+                                                                                icon: _downloadingMediaIds.contains(msg.id)
+                                                                                    ? const SizedBox(
+                                                                                        width: 12,
+                                                                                        height: 12,
+                                                                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                                                                      )
+                                                                                    : const Icon(Icons.download_rounded, size: 15),
+                                                                                label: Text(
+                                                                                  _downloadingMediaIds.contains(msg.id)
+                                                                                      ? ModStrings.chatDownloadingMedia
+                                                                                      : ModStrings.chatDownloadMedia,
+                                                                                  style: const TextStyle(fontSize: 12),
+                                                                                ),
+                                                                              ),
+                                                                            ],
+                                                                          ),
+                                                                        ],
+                                                                      ),
+                                                                    )
+                                                                  : (msg.attachmentPath == null &&
+                                                                        msg.mediaStreamUrl != null &&
+                                                                        ChatMediaStreamServer.isVideoName(msg.attachmentName))
+                                                                  ? Container(
+                                                                      margin: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 0),
+                                                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                                                      decoration: BoxDecoration(
+                                                                        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.45),
+                                                                        borderRadius: BorderRadius.circular(10),
+                                                                        border: Border.all(
+                                                                          color: Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                                                                        ),
+                                                                      ),
+                                                                      child: Column(
+                                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                                        mainAxisSize: MainAxisSize.min,
+                                                                        children: [
+                                                                          Row(
+                                                                            mainAxisSize: MainAxisSize.min,
+                                                                            children: [
+                                                                              Icon(Icons.play_circle_fill, size: 28, color: colors.primary),
+                                                                              const SizedBox(width: 8),
+                                                                              Flexible(
+                                                                                child: Column(
+                                                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                                                  mainAxisSize: MainAxisSize.min,
+                                                                                  children: [
+                                                                                    Directionality(
+                                                                                      textDirection: TextDirection.ltr,
+                                                                                      child: Text(
+                                                                                        msg.attachmentName!,
+                                                                                        maxLines: 1,
+                                                                                        overflow: TextOverflow.ellipsis,
+                                                                                        style: const TextStyle(
+                                                                                          fontWeight: FontWeight.w600,
+                                                                                          fontSize: 13,
+                                                                                        ),
+                                                                                      ),
+                                                                                    ),
+                                                                                    if (msg.attachmentSize != null)
+                                                                                      Directionality(
+                                                                                        textDirection: TextDirection.ltr,
+                                                                                        child: Text(
+                                                                                          msg.attachmentSize!.asReadableFileSize,
+                                                                                          maxLines: 1,
+                                                                                          overflow: TextOverflow.ellipsis,
+                                                                                          style: attachmentMetaStyle,
+                                                                                        ),
+                                                                                      ),
+                                                                                  ],
+                                                                                ),
+                                                                              ),
+                                                                            ],
+                                                                          ),
+                                                                          const SizedBox(height: 6),
+                                                                          Wrap(
+                                                                            spacing: 6,
+                                                                            children: [
+                                                                              FilledButton.tonalIcon(
+                                                                                style: FilledButton.styleFrom(
+                                                                                  visualDensity: VisualDensity.compact,
+                                                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                                                ),
+                                                                                onPressed: () => unawaited(_streamRemoteVideo(msg)),
+                                                                                icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                                                                                label: Text(
+                                                                                  ModStrings.chatStreamVideo,
+                                                                                  style: const TextStyle(fontSize: 12),
+                                                                                ),
+                                                                              ),
+                                                                              OutlinedButton.icon(
+                                                                                style: OutlinedButton.styleFrom(
+                                                                                  visualDensity: VisualDensity.compact,
+                                                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                                                ),
+                                                                                onPressed: _downloadingMediaIds.contains(msg.id)
+                                                                                    ? null
+                                                                                    : () => unawaited(_downloadRemoteMedia(msg)),
+                                                                                icon: _downloadingMediaIds.contains(msg.id)
+                                                                                    ? const SizedBox(
+                                                                                        width: 12,
+                                                                                        height: 12,
+                                                                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                                                                      )
+                                                                                    : const Icon(Icons.download_rounded, size: 15),
+                                                                                label: Text(
+                                                                                  _downloadingMediaIds.contains(msg.id)
+                                                                                      ? ModStrings.chatDownloadingMedia
+                                                                                      : ModStrings.chatDownloadMedia,
+                                                                                  style: const TextStyle(fontSize: 12),
+                                                                                ),
+                                                                              ),
+                                                                            ],
+                                                                          ),
+                                                                        ],
+                                                                      ),
+                                                                    )
                                                                   : showInlineImage
                                                                   ? InkWell(
                                                                       borderRadius: BorderRadius.circular(10),
@@ -2015,21 +2366,19 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                 textDirection: isUrl ? TextDirection.ltr : detectLineDirection(msg.text),
                                                                 child: msg.isSpoiler
                                                                     ? SpoilerBlurText(
-                                                                        child: LightweightMarkdownText(
-                                                                          msg.text,
-                                                                          style: TextStyle(
-                                                                            decoration: isUrl ? TextDecoration.underline : null,
-                                                                            color: isUrl ? colors.primary : null,
-                                                                          ),
-                                                                        ),
+                                                                        child: _hasInlineUrl(msg.text)
+                                                                            ? _LinkifiedChatText(
+                                                                                text: msg.text,
+                                                                                linkColor: colors.primary,
+                                                                              )
+                                                                            : LightweightMarkdownText(msg.text),
                                                                       )
-                                                                    : LightweightMarkdownText(
-                                                                        msg.text,
-                                                                        style: TextStyle(
-                                                                          decoration: isUrl ? TextDecoration.underline : null,
-                                                                          color: isUrl ? colors.primary : null,
-                                                                        ),
-                                                                      ),
+                                                                    : (_hasInlineUrl(msg.text)
+                                                                          ? _LinkifiedChatText(
+                                                                              text: msg.text,
+                                                                              linkColor: colors.primary,
+                                                                            )
+                                                                          : LightweightMarkdownText(msg.text)),
                                                               ),
                                                             if (_translatingMsgIds.contains(msg.id))
                                                               Padding(
@@ -2388,5 +2737,100 @@ class _ChatTabState extends State<ChatTab> with Refena {
         ],
       ),
     );
+  }
+}
+
+final RegExp _inlineUrlRegex = RegExp(r'https?://[^\s<>]+', caseSensitive: false);
+
+bool _hasInlineUrl(String text) => _inlineUrlRegex.hasMatch(text);
+
+/// Renders chat text with clickable `http://` / `https://` links while keeping selection & copy working.
+class _LinkifiedChatText extends StatefulWidget {
+  final String text;
+  final Color linkColor;
+
+  const _LinkifiedChatText({
+    required this.text,
+    required this.linkColor,
+  });
+
+  @override
+  State<_LinkifiedChatText> createState() => _LinkifiedChatTextState();
+}
+
+class _LinkifiedChatTextState extends State<_LinkifiedChatText> {
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+    super.dispose();
+  }
+
+  Future<void> _openUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return;
+    try {
+      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.chatOpenLinkFailed)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.chatOpenLinkFailed)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+
+    final baseStyle = DefaultTextStyle.of(context).style;
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+
+    for (final match in _inlineUrlRegex.allMatches(widget.text)) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: widget.text.substring(cursor, match.start), style: baseStyle));
+      }
+      var urlText = match.group(0)!;
+      var trailing = '';
+      while (urlText.isNotEmpty && '.,;:!?)]}'.contains(urlText[urlText.length - 1])) {
+        trailing = '${urlText[urlText.length - 1]}$trailing';
+        urlText = urlText.substring(0, urlText.length - 1);
+      }
+
+      if (urlText.isNotEmpty) {
+        final recognizer = TapGestureRecognizer()..onTap = () => unawaited(_openUrl(urlText));
+        _recognizers.add(recognizer);
+        spans.add(
+          TextSpan(
+            text: urlText,
+            style: baseStyle.copyWith(
+              color: widget.linkColor,
+              decoration: TextDecoration.underline,
+            ),
+            recognizer: recognizer,
+          ),
+        );
+      }
+      if (trailing.isNotEmpty) {
+        spans.add(TextSpan(text: trailing, style: baseStyle));
+      }
+      cursor = match.end;
+    }
+
+    if (cursor < widget.text.length) {
+      spans.add(TextSpan(text: widget.text.substring(cursor), style: baseStyle));
+    }
+
+    return SelectableText.rich(TextSpan(children: spans));
   }
 }

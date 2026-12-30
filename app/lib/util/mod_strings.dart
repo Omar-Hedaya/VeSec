@@ -1030,4 +1030,17 @@ class ModStrings {
       _isAr ? 'يرجى تفعيل إذن "العرض فوق التطبيقات الأخرى" ثم إعادة المحاولة.' : 'Please allow "Display over other apps" permission, then try again.';
   static String get floatingBubbleStarted => _isAr ? 'تم تشغيل أيقونة VeSec العائمة' : 'VeSec floating bubble started';
   static String get floatingBubbleStopped => _isAr ? 'تم إيقاف أيقونة VeSec العائمة' : 'VeSec floating bubble stopped';
+
+  // On-demand chat media preview & streaming
+  static String get chatMediaAutoDownloadLabel => _isAr ? 'تنزيل وسائط الدردشة تلقائياً' : 'Chat Media Auto-Download';
+  static String get chatMediaAutoDownloadSub => _isAr
+      ? 'إيقاف (افتراضي): معاينة وبث مباشر بدون حفظ تلقائي. تشغيل: حفظ في التنزيلات.'
+      : 'Off (default): Preview & stream only. On: Auto-save to Downloads.';
+  static String get chatMediaUnavailable => _isAr ? 'الجهاز المرسل غير متصل / الوسائط غير متاحة' : 'Sender offline / Media unavailable';
+  static String get chatStreamVideo => _isAr ? 'بث مباشر' : 'Stream';
+  static String get chatDownloadMedia => _isAr ? 'تنزيل' : 'Download';
+  static String get chatDownloadingMedia => _isAr ? 'جارٍ التنزيل...' : 'Downloading...';
+  static String chatMediaSaved(String path) => _isAr ? 'تم حفظ الملف: $path' : 'Saved to: $path';
+  static String get chatMediaDownloadFailed => _isAr ? 'فشل التنزيل — تأكد من اتصال المرسل' : 'Download failed — sender may be offline';
+  static String get chatOpenLinkFailed => _isAr ? 'تعذر فتح الرابط' : 'Could not open link';
 }

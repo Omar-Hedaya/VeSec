@@ -24,6 +24,10 @@ class ChatMessage {
   final String? attachmentName;
   final String? attachmentPath;
   final int? attachmentSize;
+  final String? mediaId;
+  final String? mediaMimeType;
+  final String? mediaStreamUrl;
+  final String? mediaThumbnailBase64;
   final List<String> reactions;
   final String? replyToText;
   final String? replyToId;
@@ -45,6 +49,10 @@ class ChatMessage {
     this.attachmentName,
     this.attachmentPath,
     this.attachmentSize,
+    this.mediaId,
+    this.mediaMimeType,
+    this.mediaStreamUrl,
+    this.mediaThumbnailBase64,
     this.reactions = const [],
     this.replyToText,
     this.replyToId,
@@ -60,6 +68,10 @@ class ChatMessage {
     String? attachmentName,
     String? attachmentPath,
     int? attachmentSize,
+    String? mediaId,
+    String? mediaMimeType,
+    String? mediaStreamUrl,
+    String? mediaThumbnailBase64,
     List<String>? reactions,
     bool? isEdited,
     bool? isSpoiler,
@@ -75,6 +87,10 @@ class ChatMessage {
     attachmentName: attachmentName ?? this.attachmentName,
     attachmentPath: attachmentPath ?? this.attachmentPath,
     attachmentSize: attachmentSize ?? this.attachmentSize,
+    mediaId: mediaId ?? this.mediaId,
+    mediaMimeType: mediaMimeType ?? this.mediaMimeType,
+    mediaStreamUrl: mediaStreamUrl ?? this.mediaStreamUrl,
+    mediaThumbnailBase64: mediaThumbnailBase64 ?? this.mediaThumbnailBase64,
     reactions: reactions ?? this.reactions,
     replyToText: replyToText,
     replyToId: replyToId,
@@ -95,6 +111,10 @@ class ChatMessage {
     'attachmentName': attachmentName,
     'attachmentPath': attachmentPath,
     'attachmentSize': attachmentSize,
+    'mediaId': mediaId,
+    'mediaMimeType': mediaMimeType,
+    'mediaStreamUrl': mediaStreamUrl,
+    'mediaThumbnailBase64': mediaThumbnailBase64,
     'reactions': reactions,
     'replyToText': replyToText,
     'replyToId': replyToId,
@@ -115,6 +135,10 @@ class ChatMessage {
     attachmentName: json['attachmentName'] as String?,
     attachmentPath: json['attachmentPath'] as String?,
     attachmentSize: json['attachmentSize'] as int?,
+    mediaId: json['mediaId'] as String?,
+    mediaMimeType: json['mediaMimeType'] as String?,
+    mediaStreamUrl: json['mediaStreamUrl'] as String?,
+    mediaThumbnailBase64: json['mediaThumbnailBase64'] as String?,
     reactions: (json['reactions'] as List?)?.whereType<String>().toList() ?? const [],
     replyToText: json['replyToText'] as String?,
     replyToId: json['replyToId'] as String?,
@@ -251,6 +275,10 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
     String? attachmentName,
     String? attachmentPath,
     int? attachmentSize,
+    String? mediaId,
+    String? mediaMimeType,
+    String? mediaStreamUrl,
+    String? mediaThumbnailBase64,
     String? replyToText,
     String? replyToId,
     String? transferId,
@@ -270,6 +298,10 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
       attachmentName: attachmentName,
       attachmentPath: persistedPath,
       attachmentSize: attachmentSize,
+      mediaId: mediaId,
+      mediaMimeType: mediaMimeType,
+      mediaStreamUrl: mediaStreamUrl,
+      mediaThumbnailBase64: mediaThumbnailBase64,
       replyToText: replyToText,
       replyToId: replyToId,
       transferId: transferId,
@@ -289,6 +321,38 @@ class ChatService extends PureNotifier<Map<String, List<ChatMessage>>> {
         unawaited(SystemSound.play(SystemSoundType.click));
       }
     }
+  }
+
+  /// Updates a chat message's local [attachmentPath] after the user downloads streamed media on demand.
+  Future<void> updateMessageAttachmentPath(String peerId, String messageId, String localPath) async {
+    final thread = state[peerId];
+    if (thread == null) return;
+    final idx = thread.indexWhere((m) => m.id == messageId);
+    if (idx == -1) return;
+    final nextThread = List<ChatMessage>.from(thread);
+    nextThread[idx] = nextThread[idx].copyWith(attachmentPath: localPath);
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({
+      ...state,
+      peerId: List<ChatMessage>.unmodifiable(nextThread),
+    });
+    await _save(updated);
+    state = updated;
+  }
+
+  /// Updates a message by [mediaId] with a newly downloaded local file path.
+  Future<void> updateMessageAttachmentByMediaId(String peerId, String mediaId, String localPath) async {
+    final thread = state[peerId];
+    if (thread == null) return;
+    final idx = thread.indexWhere((m) => m.mediaId == mediaId);
+    if (idx == -1) return;
+    final nextThread = List<ChatMessage>.from(thread);
+    nextThread[idx] = nextThread[idx].copyWith(attachmentPath: localPath);
+    final updated = Map<String, List<ChatMessage>>.unmodifiable({
+      ...state,
+      peerId: List<ChatMessage>.unmodifiable(nextThread),
+    });
+    await _save(updated);
+    state = updated;
   }
 
   /// Records or reconciles a completed incoming/outgoing file transfer inside the peer's chat thread.

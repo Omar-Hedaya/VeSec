@@ -1246,6 +1246,16 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                                 }
                               },
                             ),
+                            SwitchListTile(
+                              secondary: const Icon(Icons.cloud_download_outlined),
+                              title: Text(ModStrings.chatMediaAutoDownloadLabel),
+                              subtitle: Text(ModStrings.chatMediaAutoDownloadSub),
+                              value: persistence.getChatMediaAutoDownload(),
+                              onChanged: (val) async {
+                                await persistence.setChatMediaAutoDownload(val);
+                                if (mounted) setState(() {});
+                              },
+                            ),
                             // Distinct Notification Sounds: Chat Messages vs. File Transfers
                             SwitchListTile(
                               secondary: const Icon(Icons.chat_bubble_outline),

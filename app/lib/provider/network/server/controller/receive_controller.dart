@@ -25,6 +25,7 @@ import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/chat_media_stream_server.dart';
 import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/haptics_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
@@ -247,6 +248,41 @@ class ReceiveController {
         final b64 = message.substring(avatarMessagePrefix.length);
         unawaited(server.ref.notifier(avatarProvider).setPeerAvatarFromBase64(chatPeerId, b64));
       }
+      return;
+    }
+    if (message != null && message.startsWith(chatMediaMessagePrefix)) {
+      if (chatPeerId != null && chatSession != null) {
+        try {
+          final rawJson = message.substring(chatMediaMessagePrefix.length);
+          final parsed = jsonDecode(rawJson) as Map<String, dynamic>;
+          final meta = ChatMediaMetadata.fromJson(parsed);
+          final peerIp = chatSession.sender.ip.isNotEmpty ? chatSession.sender.ip : null;
+          final streamUrl = meta.buildStreamUrl(overrideIp: peerIp);
+          await server.ref
+              .notifier(chatProvider)
+              .addMessage(
+                peerId: chatPeerId,
+                peerAlias: chatSession.senderAlias,
+                isMe: false,
+                text: '',
+                attachmentName: meta.fileName,
+                attachmentSize: meta.fileSize,
+                mediaId: meta.mediaId,
+                mediaMimeType: meta.mimeType,
+                mediaStreamUrl: streamUrl,
+                mediaThumbnailBase64: meta.thumbnailBase64,
+              );
+          if (server.ref.read(persistenceProvider).getChatMediaAutoDownload()) {
+            unawaited(() async {
+              final saved = await ChatMediaStreamServer.downloadToDownloads(streamUrl, meta.fileName);
+              if (saved != null) {
+                await server.ref.notifier(chatProvider).updateMessageAttachmentByMediaId(chatPeerId, meta.mediaId, saved.path);
+              }
+            }());
+          }
+        } catch (_) {}
+      }
+      await server.ref.notifier(serverProvider).acceptFileRequest({});
       return;
     }
     final isChatMessage = message != null && message.startsWith(chatMessagePrefix);
