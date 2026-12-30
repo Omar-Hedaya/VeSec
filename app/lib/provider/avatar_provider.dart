@@ -58,6 +58,7 @@ final avatarProvider = NotifierProvider<AvatarService, AvatarState>((ref) {
 class AvatarService extends PureNotifier<AvatarState> {
   final PersistenceService _persistence;
   final Set<String> _fetchAttemptedKeys = {};
+  final Set<String> _fetchInFlightKeys = {};
 
   AvatarService(this._persistence);
 
@@ -169,7 +170,7 @@ class AvatarService extends PureNotifier<AvatarState> {
   }
 
   /// Fetches a peer's avatar from their embedded `GET /api/chat/avatar` endpoint and caches it locally.
-  /// Deduplicated per `(peerId, peerIp)` per session unless [force] is `true`.
+  /// Deduplicated per `(peerId, peerIp)` per session after a successful fetch unless [force] is `true`.
   Future<bool> fetchAndCachePeerAvatar({
     required String peerId,
     required String peerIp,
@@ -178,14 +179,19 @@ class AvatarService extends PureNotifier<AvatarState> {
     if (peerId.isEmpty || peerIp.isEmpty) return false;
     final dedupeKey = '$peerId@$peerIp';
     if (!force && _fetchAttemptedKeys.contains(dedupeKey)) return false;
-    _fetchAttemptedKeys.add(dedupeKey);
+    if (!_fetchInFlightKeys.add(dedupeKey)) return false;
 
-    final raw = await ChatMediaStreamServer.fetchPeerAvatar(peerIp);
-    if (raw == null || raw.isEmpty) return false;
-    final compressed = compressToAvatarBytes(raw);
-    if (compressed == null) return false;
-    await _storePeerAvatar(peerId, compressed);
-    return true;
+    try {
+      final raw = await ChatMediaStreamServer.fetchPeerAvatar(peerIp);
+      if (raw == null || raw.isEmpty) return false;
+      final compressed = compressToAvatarBytes(raw);
+      if (compressed == null) return false;
+      await _storePeerAvatar(peerId, compressed);
+      _fetchAttemptedKeys.add(dedupeKey);
+      return true;
+    } finally {
+      _fetchInFlightKeys.remove(dedupeKey);
+    }
   }
 
   Future<bool> pickAndSetPeerAvatar(String peerId) async {

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:collection/collection.dart';
@@ -19,8 +18,10 @@ import 'package:localsend_app/provider/last_devices.provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/scan_facade.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/chat_media_stream_server.dart';
 import 'package:localsend_app/util/favorites.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
@@ -42,7 +43,6 @@ import 'package:localsend_app/widget/rotating_widget.dart';
 import 'package:localsend_app/widget/send_tab_mod_bar.dart';
 import 'package:localsend_app/widget/tv_focus_ring.dart';
 import 'package:localsend_isolates/model/device.dart';
-import 'package:localsend_isolates/model/file_type.dart';
 import 'package:localsend_isolates/model/session_status.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:refena_flutter/refena_flutter.dart';
@@ -317,20 +317,20 @@ class SendTab extends StatelessWidget {
                                         }
                                       }
                                       if (files.isEmpty && item.message != null) {
-                                        final bytes = utf8.encode(item.message!);
-                                        files.add(
-                                          CrossFile(
-                                            name: 'message.txt',
-                                            fileType: FileType.text,
-                                            size: bytes.length,
-                                            thumbnail: null,
-                                            asset: null,
-                                            path: null,
-                                            bytes: bytes,
-                                            lastModified: null,
-                                            lastAccessed: null,
-                                          ),
-                                        );
+                                        final targetIp = targetDevice.ip;
+                                        if (targetIp != null && targetIp.isNotEmpty) {
+                                          await ChatMediaStreamServer.sendJsonChatMessage(
+                                            peerIp: targetIp,
+                                            payload: {
+                                              'id': item.id,
+                                              'type': 'text',
+                                              'text': item.message!,
+                                              'timestamp': DateTime.now().millisecondsSinceEpoch,
+                                              'senderId': ref.read(securityProvider).certificateHash,
+                                              'senderAlias': ref.read(settingsProvider).alias,
+                                            },
+                                          );
+                                        }
                                       }
                                       if (files.isNotEmpty) {
                                         await ref.notifier(sendProvider).startSession(target: targetDevice, files: files, background: false);

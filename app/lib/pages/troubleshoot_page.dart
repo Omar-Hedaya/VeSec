@@ -39,6 +39,7 @@ class TroubleshootPage extends StatelessWidget {
                     commands: [
                       'netsh advfirewall firewall add rule name="VeSec" dir=in action=allow protocol=TCP localport=${settings.port}',
                       'netsh advfirewall firewall add rule name="VeSec" dir=in action=allow protocol=UDP localport=${settings.port}',
+                      'netsh advfirewall firewall add rule name="VeSec Chat" dir=in action=allow protocol=TCP localport=53318',
                     ],
                   ),
                 },
