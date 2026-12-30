@@ -239,6 +239,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                                 subtitle: Text(ModStrings.updateViaPowerShellAdminSub),
                                 trailing: const Icon(Icons.open_in_new, size: 18),
                                 onTap: () async {
+                                  final messenger = ScaffoldMessenger.of(context);
                                   final exeDir = File(Platform.resolvedExecutable).parent.path;
                                   final installDir = exeDir.isNotEmpty ? exeDir : r'C:\Program Files\vesec-rolling-main-windows-x64';
                                   final cmd =
@@ -253,13 +254,13 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                                       mode: ProcessStartMode.detached,
                                     );
                                     if (mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      messenger.showSnackBar(
                                         SnackBar(content: Text(ModStrings.updateViaPowerShellCopied)),
                                       );
                                     }
                                   } catch (_) {
                                     if (mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      messenger.showSnackBar(
                                         SnackBar(content: Text(ModStrings.updateViaPowerShellFailed)),
                                       );
                                     }
