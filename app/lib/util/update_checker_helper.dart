@@ -131,11 +131,12 @@ class UpdateCheckerHelper {
     String? sha256SumsUrl;
     String? manifestUrl;
     final sha256Assets = <String, String>{};
+    final apkCandidates = <({String rawName, String name, String url})>[];
     final assets = json['assets'];
     if (assets is List) {
       final platformTag = detectTargetPlatformTag();
-      final targetExt = Platform.isAndroid ? '.apk' : (Platform.isWindows ? '.zip' : '');
-      final otherArch = platformTag.endsWith('-arm64') ? 'x64' : (platformTag.endsWith('-x64') ? 'arm64' : '');
+      final arch = platformTag.contains('-') ? platformTag.split('-').last : '';
+      final otherArch = arch == 'arm64' ? 'x64' : (arch == 'x64' ? 'arm64' : '');
       for (final item in assets.whereType<Map<String, dynamic>>()) {
         final rawName = item['name'] as String? ?? '';
         final name = rawName.toLowerCase();
@@ -155,11 +156,13 @@ class UpdateCheckerHelper {
         }
         if (Platform.isWindows) {
           if (name == 'vesec-setup.exe' || (name.endsWith('.exe') && name.contains('vesec') && name.contains('setup'))) {
-            assetUrl = url;
-            assetName = rawName;
+            if (assetUrl == null || (!name.contains('rolling') && (assetName?.toLowerCase().contains('rolling') ?? false))) {
+              assetUrl = url;
+              assetName = rawName;
+            }
             continue;
           }
-          if (name.endsWith('.zip')) {
+          if (name.endsWith('.zip') && !name.contains('rolling')) {
             if (platformTag.isNotEmpty && name.contains(platformTag)) {
               fallbackUrl = url;
               fallbackName = rawName;
@@ -168,14 +171,22 @@ class UpdateCheckerHelper {
               fallbackName ??= rawName;
             }
           }
-        } else if (targetExt.isNotEmpty && name.endsWith(targetExt)) {
-          if (platformTag.isNotEmpty && name.contains(platformTag)) {
-            assetUrl = url;
-            assetName = rawName;
-          } else if (Platform.isAndroid && (otherArch.isEmpty || !name.contains(otherArch)) && name.contains('android')) {
-            fallbackUrl ??= url;
-            fallbackName ??= rawName;
-          }
+        } else if (Platform.isAndroid && name.endsWith('.apk')) {
+          apkCandidates.add((rawName: rawName, name: name, url: url));
+        }
+      }
+      if (Platform.isAndroid && apkCandidates.isNotEmpty) {
+        bool archOk(String n) => otherArch.isEmpty || !n.contains(otherArch);
+        final nonRolling = apkCandidates.where((a) => !a.name.contains('rolling') && archOk(a.name)).toList();
+        final pool = nonRolling.isNotEmpty ? nonRolling : apkCandidates.where((a) => archOk(a.name)).toList();
+        final picked =
+            pool.where((a) => platformTag.isNotEmpty && a.name.contains(platformTag)).firstOrNull ??
+            pool.where((a) => arch.isNotEmpty && a.name.contains(arch)).firstOrNull ??
+            pool.where((a) => a.name.contains('android')).firstOrNull ??
+            pool.firstOrNull;
+        if (picked != null) {
+          assetUrl = picked.url;
+          assetName = picked.rawName;
         }
       }
     }
