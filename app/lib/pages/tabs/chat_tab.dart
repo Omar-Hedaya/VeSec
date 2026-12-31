@@ -40,6 +40,7 @@ import 'package:localsend_app/widget/dialogs/ai_assistant_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_attachment_sheet.dart';
 import 'package:localsend_app/widget/dialogs/chat_peer_info_sheet.dart';
 import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
+import 'package:localsend_app/widget/dialogs/chat_shared_media_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_theme_sheet.dart';
 import 'package:localsend_app/widget/dialogs/immersive_image_viewer.dart';
 import 'package:localsend_app/widget/dialogs/pair_invite_dialog.dart';
@@ -109,9 +110,25 @@ class _ChatTabState extends State<ChatTab> with Refena {
   bool _dragHovering = false;
   final Map<String, TranslationResult> _translationsByMsgId = {};
   final Set<String> _translatingMsgIds = {};
+  static const String _savedMessagesPeerId = 'vesec_saved_messages';
+  static const String _savedMessagesAlias = 'الرسائل المحفوظة';
   final Map<String, List<String>> _pinnedIdsByPeer = {};
   final Set<String> _loadedPinnedPeers = {};
   int _pinnedBannerIndex = 0;
+  String? _highlightedMsgId;
+  Timer? _highlightTimer;
+
+  void _highlightMessage(String msgId) {
+    _highlightTimer?.cancel();
+    if (mounted) {
+      setState(() => _highlightedMsgId = msgId);
+    }
+    _highlightTimer = Timer(const Duration(milliseconds: 1100), () {
+      if (mounted && _highlightedMsgId == msgId) {
+        setState(() => _highlightedMsgId = null);
+      }
+    });
+  }
 
   bool _isMessagePinned(String peerId, String msgId) => _pinnedIdsByPeer[peerId]?.contains(msgId) ?? false;
 
@@ -996,6 +1013,44 @@ class _ChatTabState extends State<ChatTab> with Refena {
     }
   }
 
+  Future<void> _showEditMessageDialog(_ChatPeer peer, ChatMessage msg) async {
+    final controller = TextEditingController(text: msg.text);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        title: Text(ModStrings.editMessage),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 1,
+          maxLines: 8,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dlgCtx).pop(),
+            child: Text(t.general.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              final next = controller.text.trim();
+              if (next.isEmpty) {
+                Navigator.of(dlgCtx).pop();
+                return;
+              }
+              Navigator.of(dlgCtx).pop(next);
+            },
+            child: Text(t.general.confirm),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (updated != null && updated != msg.text && mounted) {
+      await ref.notifier(chatProvider).editMessage(peer.id, msg.id, updated);
+    }
+  }
+
   Future<void> _showReactionPicker(_ChatPeer peer, ChatMessage msg) async {
     const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
     await showModalBottomSheet<void>(
@@ -1038,6 +1093,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
                     icon: const Icon(Icons.reply),
                     label: Text(ModStrings.chatReplyTo),
                   ),
+                  if (msg.isMe && msg.text.isNotEmpty && !msg.isDeleted)
+                    TextButton.icon(
+                      onPressed: () async {
+                        Navigator.of(sheetCtx).pop();
+                        await _showEditMessageDialog(peer, msg);
+                      },
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: Text(ModStrings.editMessage),
+                    ),
                   if (msg.text.isNotEmpty)
                     TextButton.icon(
                       onPressed: () async {
@@ -1176,6 +1240,17 @@ class _ChatTabState extends State<ChatTab> with Refena {
             ],
           ),
         ),
+        if (msg.isMe && msg.text.isNotEmpty && !msg.isDeleted)
+          PopupMenuItem<String>(
+            value: 'edit',
+            child: Row(
+              children: [
+                const Icon(Icons.edit_outlined, size: 18),
+                const SizedBox(width: 8),
+                Text(ModStrings.editMessage),
+              ],
+            ),
+          ),
         if (!msg.isDeleted)
           PopupMenuItem<String>(
             value: 'pin',
@@ -1242,6 +1317,8 @@ class _ChatTabState extends State<ChatTab> with Refena {
       await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji);
     } else if (selected == 'reply') {
       setState(() => _replyingTo = msg);
+    } else if (selected == 'edit') {
+      await _showEditMessageDialog(peer, msg);
     } else if (selected == 'pin') {
       await _togglePinMessage(peer.id, msg.id);
     } else if (selected == 'copy') {
@@ -1534,6 +1611,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
     if (_isRecording) {
       unawaited(cancelVoiceRecording());
       unawaited(WakelockPlus.disable().catchError((_) {}));
@@ -1662,7 +1740,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
       );
     }
 
-    final list = map.values.toList();
+    final list = map.values.where((peer) => peer.id != _savedMessagesPeerId).toList();
     list.sort((a, b) {
       final ta = a.lastMessage?.timestampMs ?? 0;
       final tb = b.lastMessage?.timestampMs ?? 0;
@@ -1672,6 +1750,16 @@ class _ChatTabState extends State<ChatTab> with Refena {
       }
       return a.alias.toLowerCase().compareTo(b.alias.toLowerCase());
     });
+    final savedMsgs = threads[_savedMessagesPeerId];
+    list.insert(
+      0,
+      _ChatPeer(
+        id: _savedMessagesPeerId,
+        alias: _savedMessagesAlias,
+        onlineDevice: null,
+        lastMessage: (savedMsgs != null && savedMsgs.isNotEmpty) ? savedMsgs.last : null,
+      ),
+    );
     return list;
   }
 
@@ -1686,6 +1774,21 @@ class _ChatTabState extends State<ChatTab> with Refena {
     if (mounted && _replyingTo != null) {
       setState(() => _replyingTo = null);
     }
+    if (peer.id == _savedMessagesPeerId) {
+      await ref
+          .notifier(chatProvider)
+          .addMessage(
+            peerId: peer.id,
+            peerAlias: peer.alias,
+            isMe: true,
+            text: text,
+            replyToText: replySnippet,
+            replyToId: replyMsg?.id,
+          );
+      _scrollToBottom();
+      return;
+    }
+
     ModHaptics.light(ref);
 
     if (target == null) {
@@ -1773,6 +1876,22 @@ class _ChatTabState extends State<ChatTab> with Refena {
     if (filePath == null) return;
 
     final crossFile = await CrossFileConverters.convertFile(File(filePath));
+    if (peer.id == _savedMessagesPeerId) {
+      await ref
+          .notifier(chatProvider)
+          .addMessage(
+            peerId: peer.id,
+            peerAlias: peer.alias,
+            isMe: true,
+            text: '',
+            attachmentName: crossFile.name,
+            attachmentPath: crossFile.path,
+            attachmentSize: crossFile.size,
+          );
+      _scrollToBottom();
+      return;
+    }
+
     ModHaptics.light(ref);
 
     if (target == null) {
@@ -1959,16 +2078,26 @@ class _ChatTabState extends State<ChatTab> with Refena {
               child: Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
-                  leading: VesecAvatar(
-                    peerId: peer.id,
-                    alias: peer.alias,
-                    radius: 20,
-                    showOnlineDot: true,
-                    isOnline: isOnline,
-                  ),
+                  leading: peer.id == _savedMessagesPeerId
+                      ? CircleAvatar(
+                          radius: 20,
+                          backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
+                          child: Icon(Icons.bookmark_rounded, color: Theme.of(context).colorScheme.primary, size: 22),
+                        )
+                      : VesecAvatar(
+                          peerId: peer.id,
+                          alias: peer.alias,
+                          radius: 20,
+                          showOnlineDot: true,
+                          isOnline: isOnline,
+                        ),
                   title: Row(
                     children: [
                       Expanded(child: Text(peer.alias, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      if (peer.id == _savedMessagesPeerId) ...[
+                        const SizedBox(width: 4),
+                        Icon(Icons.push_pin_rounded, size: 13, color: Theme.of(context).colorScheme.primary),
+                      ],
                       if (isLocked) ...[
                         const SizedBox(width: 4),
                         const Icon(Icons.lock, size: 13, color: Colors.grey),
@@ -2300,6 +2429,14 @@ class _ChatTabState extends State<ChatTab> with Refena {
                             ),
                             onSelected: (action) async {
                               switch (action) {
+                                case 'shared_media':
+                                  if (context.mounted) {
+                                    await ChatSharedMediaDialog.open(
+                                      context,
+                                      peerAlias: peer.alias,
+                                      messages: messages,
+                                    );
+                                  }
                                 case 'filter':
                                   await _showMessageFilterSheet();
                                 case 'theme':
@@ -2346,6 +2483,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
                               }
                             },
                             itemBuilder: (_) => [
+                              const PopupMenuItem(
+                                value: 'shared_media',
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(Icons.perm_media_outlined),
+                                  title: Text('الوسائط والملفات المشتركة'),
+                                ),
+                              ),
                               PopupMenuItem(
                                 value: 'filter',
                                 child: ListTile(
@@ -2648,9 +2794,23 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                               ? (details) => unawaited(_showDesktopMessageContextMenu(peer, msg, details.globalPosition))
                                               : null,
                                           onLongPress: (!isDesktop && !msg.isDeleted) ? () async => _showReactionPicker(peer, msg) : null,
-                                          child: Container(
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 220),
                                             margin: EdgeInsets.symmetric(vertical: bubbleMarginV),
-                                            decoration: bubbleDecoration,
+                                            decoration: _highlightedMsgId == msg.id
+                                                ? bubbleDecoration.copyWith(
+                                                    border: Border.all(
+                                                      color: colors.primary,
+                                                      width: 1.8,
+                                                    ),
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: colors.primary.withValues(alpha: 0.28),
+                                                        blurRadius: 10,
+                                                      ),
+                                                    ],
+                                                  )
+                                                : bubbleDecoration,
                                             clipBehavior: Clip.antiAlias,
                                             child: Material(
                                               color: Colors.transparent,
@@ -2719,8 +2879,12 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                 onTap: msg.replyToId == null
                                                                     ? null
                                                                     : () {
-                                                                        final targetIdx = messages.indexWhere((m) => m.id == msg.replyToId);
-                                                                        _scrollToMessageIndex(targetIdx);
+                                                                        final targetId = msg.replyToId!;
+                                                                        final targetIdx = filteredMessages.indexWhere((m) => m.id == targetId);
+                                                                        if (targetIdx >= 0) {
+                                                                          _scrollToMessageIndex(targetIdx);
+                                                                          _highlightMessage(targetId);
+                                                                        }
                                                                       },
                                                                 child: Container(
                                                                   margin: const EdgeInsets.only(bottom: 6),
