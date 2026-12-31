@@ -22,6 +22,8 @@ class VideoTrimResult {
   });
 }
 
+enum _VideoQualityPreset { original, balanced, small }
+
 /// Phase 1 Video Range Trimmer UI.
 /// Uses `ffmpeg` (lossless `-c copy`) when available on desktop PATH; otherwise safely
 /// falls back to queuing the original video + a `.trim.json` metadata sidecar inside
@@ -51,6 +53,7 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
 
   double _maxSeconds = 60;
   RangeValues _range = const RangeValues(0, 30);
+  _VideoQualityPreset _qualityPreset = _VideoQualityPreset.original;
 
   @override
   void initState() {
@@ -126,10 +129,38 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
       'startSeconds': _range.start.round(),
       'endSeconds': _range.end.round(),
       'durationSeconds': (_range.end - _range.start).round(),
+      'qualityPreset': _qualityPreset.name,
       'createdAt': DateTime.now().toIso8601String(),
     };
     await metaFile.writeAsString(const JsonEncoder.withIndent('  ').convert(payload), flush: true);
     return metaFile;
+  }
+
+  List<String> _buildFfmpegArgs(File source, File outFile, String startArg, String endArg) {
+    final base = <String>['-y', '-i', source.path, '-ss', startArg, '-to', endArg];
+    switch (_qualityPreset) {
+      case _VideoQualityPreset.original:
+        return [...base, '-c', 'copy', outFile.path];
+      case _VideoQualityPreset.balanced:
+        return [...base, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-c:a', 'aac', '-b:a', '128k', outFile.path];
+      case _VideoQualityPreset.small:
+        return [
+          ...base,
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-crf',
+          '30',
+          '-vf',
+          "scale='min(720,iw)':-2",
+          '-c:a',
+          'aac',
+          '-b:a',
+          '96k',
+          outFile.path,
+        ];
+    }
   }
 
   Future<void> _exportClipOrMetadata() async {
@@ -140,16 +171,20 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
     try {
       if (_ffmpegAvailable && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
         final tempDir = await getTemporaryDirectory();
-        final ext = p.extension(source.path).isNotEmpty ? p.extension(source.path) : '.mp4';
+        final ext = _qualityPreset == _VideoQualityPreset.original
+            ? (p.extension(source.path).isNotEmpty ? p.extension(source.path) : '.mp4')
+            : '.mp4';
         final stem = p.basenameWithoutExtension(source.path);
         final outFile = File('${tempDir.path}${Platform.pathSeparator}vesec_trim_${stem}_${DateTime.now().millisecondsSinceEpoch}$ext');
 
         final startArg = _range.start.round().toString();
         final endArg = _range.end.round().toString();
-        final proc = await Process.run(
-          'ffmpeg',
-          ['-y', '-i', source.path, '-ss', startArg, '-to', endArg, '-c', 'copy', outFile.path],
-        );
+        var proc = await Process.run('ffmpeg', _buildFfmpegArgs(source, outFile, startArg, endArg));
+        if ((proc.exitCode != 0 || !await outFile.exists() || await outFile.length() == 0) &&
+            _qualityPreset != _VideoQualityPreset.original) {
+          // If libx264/aac encoding failed, retry lossless stream-copy.
+          proc = await Process.run('ffmpeg', ['-y', '-i', source.path, '-ss', startArg, '-to', endArg, '-c', 'copy', outFile.path]);
+        }
         if (proc.exitCode == 0 && await outFile.exists() && await outFile.length() > 0) {
           if (mounted) {
             Navigator.of(context).pop(
@@ -309,6 +344,26 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
                   values: _range,
                   labels: RangeLabels(_fmtSec(_range.start), _fmtSec(_range.end)),
                   onChanged: _processing ? null : (v) => setState(() => _range = v),
+                ),
+                const SizedBox(height: 8),
+                Text(ModStrings.videoQualityPresetLabel, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final preset in <(String, _VideoQualityPreset)>[
+                      (ModStrings.videoQualityOriginal, _VideoQualityPreset.original),
+                      (ModStrings.videoQualityBalanced, _VideoQualityPreset.balanced),
+                      (ModStrings.videoQualitySmall, _VideoQualityPreset.small),
+                    ])
+                      ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(preset.$1, style: const TextStyle(fontSize: 12)),
+                        selected: _qualityPreset == preset.$2,
+                        onSelected: _processing ? null : (_) => setState(() => _qualityPreset = preset.$2),
+                      ),
+                  ],
                 ),
               ],
             ],

@@ -14,6 +14,7 @@ import 'package:localsend_app/util/images_to_pdf_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/native/windows_screenshot_helper.dart';
 import 'package:localsend_app/util/screenshot_helper.dart';
 import 'package:localsend_app/util/vpn_detector_helper.dart';
 import 'package:localsend_app/widget/dialogs/batch_rename_dialog.dart';
@@ -340,6 +341,43 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                       await stopFloatingCaptureBubble();
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.floatingBubbleStopped)));
+                      }
+                    },
+                  ),
+                  const Divider(height: 12),
+                ],
+                if (Platform.isWindows) ...[
+                  ListTile(
+                    leading: const Icon(Icons.screenshot_monitor_rounded, color: Color(0xFF00E5FF)),
+                    title: Text(ModStrings.windowsCaptureFullScreen),
+                    onTap: () async {
+                      Navigator.of(sheetCtx).pop();
+                      await Future<void>.delayed(const Duration(milliseconds: 280));
+                      final shot = await WindowsScreenshotHelper.captureFullScreen();
+                      if (shot == null || !mounted) return;
+                      final edited = await MediaImageEditorDialog.open(context, shot);
+                      if (edited == null || !mounted) return;
+                      final cross = await CrossFileConverters.convertFile(edited);
+                      await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
+                      }
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.crop_rounded, color: Color(0xFF00E5FF)),
+                    title: Text(ModStrings.windowsCaptureRegion),
+                    onTap: () async {
+                      Navigator.of(sheetCtx).pop();
+                      await Future<void>.delayed(const Duration(milliseconds: 280));
+                      final shot = await WindowsScreenshotHelper.captureRegion();
+                      if (shot == null || !mounted) return;
+                      final edited = await MediaImageEditorDialog.open(context, shot);
+                      if (edited == null || !mounted) return;
+                      final cross = await CrossFileConverters.convertFile(edited);
+                      await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
                       }
                     },
                   ),

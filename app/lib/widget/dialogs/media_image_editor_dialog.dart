@@ -1,13 +1,19 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/windows_screenshot_helper.dart';
+import 'package:pasteboard/pasteboard.dart';
 import 'package:path_provider/path_provider.dart';
 
-enum _EditorTool { draw, highlight, redact }
+enum _EditorTool { draw, highlight, arrow, rect, circle, redact }
+
+enum _ShapeKind { arrow, rect, circle }
 
 class _StrokeEntry {
   final List<Offset> points;
@@ -23,9 +29,27 @@ class _StrokeEntry {
   });
 }
 
+class _ShapeEntry {
+  final _ShapeKind kind;
+  final Offset start;
+  final Offset end;
+  final Color color;
+  final double strokeWidth;
+
+  const _ShapeEntry({
+    required this.kind,
+    required this.start,
+    required this.end,
+    required this.color,
+    required this.strokeWidth,
+  });
+}
+
 class _RedactBox {
   final Rect rect;
-  const _RedactBox(this.rect);
+  final double blurSigma;
+
+  const _RedactBox(this.rect, {this.blurSigma = 16.0});
 
   Rect get normalized => Rect.fromLTRB(
     rect.left < rect.right ? rect.left : rect.right,
@@ -47,11 +71,22 @@ class _TextStamp {
   });
 }
 
-enum _UndoKind { stroke, redact, text }
+class _HistoryItem {
+  final _StrokeEntry? stroke;
+  final _ShapeEntry? shape;
+  final _RedactBox? redact;
+  final _TextStamp? text;
+
+  const _HistoryItem.stroke(this.stroke) : shape = null, redact = null, text = null;
+  const _HistoryItem.shape(this.shape) : stroke = null, redact = null, text = null;
+  const _HistoryItem.redact(this.redact) : stroke = null, shape = null, text = null;
+  const _HistoryItem.text(this.text) : stroke = null, shape = null, redact = null;
+}
 
 /// Pure-Flutter lightweight image editor supporting aspect framing/crop,
-/// freehand draw, translucent highlighter, real Gaussian blur redaction,
-/// text annotations, Save Only export, and Save & Queue for sending.
+/// freehand draw, translucent highlighter, arrow/rect/circle shapes,
+/// real Gaussian blur redaction with adjustable intensity, text annotations,
+/// undo/redo/reset, clipboard copy, Save Only export, and Save & Queue for sending.
 class MediaImageEditorDialog extends StatefulWidget {
   final File imageFile;
 
@@ -75,15 +110,23 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
   Color _selectedColor = const Color(0xFF00E5FF);
   double? _aspectRatio; // null = original
 
+  double _strokeWidth = 4.0;
+  double _highlightWidth = 22.0;
+  double _blurSigma = 16.0;
+
   final _strokes = <_StrokeEntry>[];
+  final _shapes = <_ShapeEntry>[];
   final _redacts = <_RedactBox>[];
   final _texts = <_TextStamp>[];
-  final _history = <_UndoKind>[];
+  final _undoStack = <_HistoryItem>[];
+  final _redoStack = <_HistoryItem>[];
 
   List<Offset>? _activeStroke;
   Offset? _dragStart;
+  Offset? _dragCurrent;
   Rect? _activeRedact;
   bool _saving = false;
+  bool _copying = false;
 
   static const _palette = <Color>[
     Color(0xFF00E5FF),
@@ -94,12 +137,37 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     Colors.black,
   ];
 
+  bool get _isShapeTool => _tool == _EditorTool.arrow || _tool == _EditorTool.rect || _tool == _EditorTool.circle;
+
+  _ShapeKind? get _activeShapeKind {
+    switch (_tool) {
+      case _EditorTool.arrow:
+        return _ShapeKind.arrow;
+      case _EditorTool.rect:
+        return _ShapeKind.rect;
+      case _EditorTool.circle:
+        return _ShapeKind.circle;
+      default:
+        return null;
+    }
+  }
+
+  void _record(_HistoryItem item) {
+    _undoStack.add(item);
+    _redoStack.clear();
+  }
+
   void _onPanStart(DragStartDetails details) {
     final pos = details.localPosition;
     if (_tool == _EditorTool.redact) {
       setState(() {
         _dragStart = pos;
         _activeRedact = Rect.fromPoints(pos, pos);
+      });
+    } else if (_isShapeTool) {
+      setState(() {
+        _dragStart = pos;
+        _dragCurrent = pos;
       });
     } else {
       setState(() {
@@ -112,6 +180,8 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     final pos = details.localPosition;
     if (_tool == _EditorTool.redact && _dragStart != null) {
       setState(() => _activeRedact = Rect.fromPoints(_dragStart!, pos));
+    } else if (_isShapeTool && _dragStart != null) {
+      setState(() => _dragCurrent = pos);
     } else if (_activeStroke != null) {
       setState(() => _activeStroke!.add(pos));
     }
@@ -121,9 +191,10 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     if (_tool == _EditorTool.redact && _activeRedact != null) {
       final r = _activeRedact!;
       if (r.width.abs() > 6 && r.height.abs() > 6) {
+        final box = _RedactBox(r, blurSigma: _blurSigma);
         setState(() {
-          _redacts.add(_RedactBox(r));
-          _history.add(_UndoKind.redact);
+          _redacts.add(box);
+          _record(_HistoryItem.redact(box));
         });
       }
       setState(() {
@@ -133,33 +204,74 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
       return;
     }
 
+    if (_isShapeTool && _dragStart != null && _dragCurrent != null) {
+      final kind = _activeShapeKind!;
+      if ((_dragCurrent! - _dragStart!).distance > 6) {
+        final entry = _ShapeEntry(
+          kind: kind,
+          start: _dragStart!,
+          end: _dragCurrent!,
+          color: _selectedColor,
+          strokeWidth: _strokeWidth,
+        );
+        setState(() {
+          _shapes.add(entry);
+          _record(_HistoryItem.shape(entry));
+        });
+      }
+      setState(() {
+        _dragStart = null;
+        _dragCurrent = null;
+      });
+      return;
+    }
+
     if (_activeStroke != null && _activeStroke!.isNotEmpty) {
       final isHighlight = _tool == _EditorTool.highlight;
       final stroke = _StrokeEntry(
         points: List<Offset>.from(_activeStroke!),
         color: isHighlight ? _selectedColor.withValues(alpha: 0.40) : _selectedColor,
-        strokeWidth: isHighlight ? 22.0 : 3.8,
+        strokeWidth: isHighlight ? _highlightWidth : _strokeWidth,
         isHighlight: isHighlight,
       );
       setState(() {
         _strokes.add(stroke);
-        _history.add(_UndoKind.stroke);
+        _record(_HistoryItem.stroke(stroke));
         _activeStroke = null;
       });
     }
   }
 
   void _undo() {
-    if (_history.isEmpty) return;
+    if (_undoStack.isEmpty) return;
     setState(() {
-      final last = _history.removeLast();
-      switch (last) {
-        case _UndoKind.stroke:
-          if (_strokes.isNotEmpty) _strokes.removeLast();
-        case _UndoKind.redact:
-          if (_redacts.isNotEmpty) _redacts.removeLast();
-        case _UndoKind.text:
-          if (_texts.isNotEmpty) _texts.removeLast();
+      final item = _undoStack.removeLast();
+      _redoStack.add(item);
+      if (item.stroke != null && _strokes.isNotEmpty) {
+        _strokes.removeLast();
+      } else if (item.shape != null && _shapes.isNotEmpty) {
+        _shapes.removeLast();
+      } else if (item.redact != null && _redacts.isNotEmpty) {
+        _redacts.removeLast();
+      } else if (item.text != null && _texts.isNotEmpty) {
+        _texts.removeLast();
+      }
+    });
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    setState(() {
+      final item = _redoStack.removeLast();
+      _undoStack.add(item);
+      if (item.stroke != null) {
+        _strokes.add(item.stroke!);
+      } else if (item.shape != null) {
+        _shapes.add(item.shape!);
+      } else if (item.redact != null) {
+        _redacts.add(item.redact!);
+      } else if (item.text != null) {
+        _texts.add(item.text!);
       }
     });
   }
@@ -167,9 +279,11 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
   void _clearAll() {
     setState(() {
       _strokes.clear();
+      _shapes.clear();
       _redacts.clear();
       _texts.clear();
-      _history.clear();
+      _undoStack.clear();
+      _redoStack.clear();
       _aspectRatio = null;
     });
   }
@@ -196,20 +310,19 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     );
     ctrl.dispose();
     if (value != null && value.isNotEmpty && mounted) {
+      final stamp = _TextStamp(
+        text: value,
+        position: Offset(24.0 + (_texts.length * 14.0) % 80, 24.0 + (_texts.length * 24.0) % 120),
+        color: _selectedColor,
+      );
       setState(() {
-        _texts.add(
-          _TextStamp(
-            text: value,
-            position: Offset(24.0 + (_texts.length * 14.0) % 80, 24.0 + (_texts.length * 24.0) % 120),
-            color: _selectedColor,
-          ),
-        );
-        _history.add(_UndoKind.text);
+        _texts.add(stamp);
+        _record(_HistoryItem.text(stamp));
       });
     }
   }
 
-  Future<List<int>> _renderEditedPngBytes() async {
+  Future<Uint8List> _renderEditedPngBytes() async {
     final boundary = _repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) {
       throw StateError('Render boundary unavailable');
@@ -220,6 +333,35 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
       throw StateError('PNG encoding returned empty bytes');
     }
     return byteData.buffer.asUint8List();
+  }
+
+  Future<void> _copyToClipboard() async {
+    setState(() => _copying = true);
+    try {
+      final bytes = await _renderEditedPngBytes();
+      bool ok;
+      if (Platform.isWindows) {
+        ok = await WindowsScreenshotHelper.copyImageToClipboard(bytes);
+      } else {
+        try {
+          await Pasteboard.writeImage(bytes);
+          ok = true;
+        } catch (_) {
+          ok = false;
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ok ? ModStrings.editorCopiedClipboard : ModStrings.editorCopyFailed)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorCopyFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => _copying = false);
+    }
   }
 
   Future<void> _saveEditedImage({bool queueForSend = true}) async {
@@ -279,7 +421,7 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(4),
         child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          filter: ui.ImageFilter.blur(sigmaX: box.blurSigma, sigmaY: box.blurSigma),
           child: Container(
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.08),
@@ -295,6 +437,41 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     );
   }
 
+  Widget _buildIntensitySlider(ColorScheme colors) {
+    final bool isRedact = _tool == _EditorTool.redact;
+    final bool isHighlight = _tool == _EditorTool.highlight;
+    final String label = isRedact ? ModStrings.editorBlurIntensityLabel : ModStrings.editorStrokeWidthLabel;
+    final double value = isRedact ? _blurSigma : (isHighlight ? _highlightWidth : _strokeWidth);
+    final double min = isRedact ? 6.0 : (isHighlight ? 10.0 : 2.0);
+    final double max = isRedact ? 36.0 : (isHighlight ? 42.0 : 18.0);
+
+    return Row(
+      children: [
+        Icon(isRedact ? Icons.blur_on_rounded : Icons.line_weight_rounded, size: 16, color: colors.primary),
+        const SizedBox(width: 6),
+        Text('$label: ${value.round()}', style: const TextStyle(fontSize: 12)),
+        Expanded(
+          child: Slider(
+            value: value,
+            min: min,
+            max: max,
+            onChanged: (v) {
+              setState(() {
+                if (isRedact) {
+                  _blurSigma = v;
+                } else if (isHighlight) {
+                  _highlightWidth = v;
+                } else {
+                  _strokeWidth = v;
+                }
+              });
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -304,12 +481,21 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
         : _StrokeEntry(
             points: _activeStroke!,
             color: activeIsHighlight ? _selectedColor.withValues(alpha: 0.40) : _selectedColor,
-            strokeWidth: activeIsHighlight ? 22.0 : 3.8,
+            strokeWidth: activeIsHighlight ? _highlightWidth : _strokeWidth,
             isHighlight: activeIsHighlight,
           );
+    final activePreviewShape = (_isShapeTool && _dragStart != null && _dragCurrent != null)
+        ? _ShapeEntry(
+            kind: _activeShapeKind!,
+            start: _dragStart!,
+            end: _dragCurrent!,
+            color: _selectedColor,
+            strokeWidth: _strokeWidth,
+          )
+        : null;
     final allRedacts = <_RedactBox>[
       ..._redacts,
-      if (_activeRedact != null) _RedactBox(_activeRedact!),
+      if (_activeRedact != null) _RedactBox(_activeRedact!, blurSigma: _blurSigma),
     ];
 
     Widget canvasContent = Stack(
@@ -326,6 +512,7 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
           child: CustomPaint(
             painter: _EditorOverlayPainter(
               strokes: [..._strokes, ?activePreviewStroke],
+              shapes: [..._shapes, ?activePreviewShape],
             ),
           ),
         ),
@@ -367,6 +554,8 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
       );
     }
 
+    final busy = _saving || _copying;
+
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
       contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -380,24 +569,29 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
           IconButton(
             tooltip: ModStrings.editorUndo,
             icon: const Icon(Icons.undo_rounded, size: 20),
-            onPressed: _history.isEmpty ? null : _undo,
+            onPressed: _undoStack.isEmpty ? null : _undo,
+          ),
+          IconButton(
+            tooltip: ModStrings.editorRedo,
+            icon: const Icon(Icons.redo_rounded, size: 20),
+            onPressed: _redoStack.isEmpty ? null : _redo,
           ),
           IconButton(
             tooltip: ModStrings.editorClear,
             icon: const Icon(Icons.restart_alt_rounded, size: 20),
-            onPressed: _clearAll,
+            onPressed: (_undoStack.isEmpty && _aspectRatio == null) ? null : _clearAll,
           ),
         ],
       ),
       content: SizedBox(
-        width: 520,
+        width: 560,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.48),
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.45),
                 child: Center(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
@@ -413,37 +607,32 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  ChoiceChip(
-                    avatar: const Icon(Icons.brush_rounded, size: 15),
-                    label: Text(ModStrings.editorToolDraw),
-                    selected: _tool == _EditorTool.draw,
-                    onSelected: (_) => setState(() => _tool = _EditorTool.draw),
-                  ),
-                  ChoiceChip(
-                    avatar: const Icon(Icons.highlight_rounded, size: 15),
-                    label: Text(ModStrings.editorToolHighlight),
-                    selected: _tool == _EditorTool.highlight,
-                    onSelected: (_) => setState(() => _tool = _EditorTool.highlight),
-                  ),
-                  ChoiceChip(
-                    avatar: const Icon(Icons.blur_on_rounded, size: 15),
-                    label: Text(ModStrings.editorToolRedact),
-                    selected: _tool == _EditorTool.redact,
-                    onSelected: (_) => setState(() => _tool = _EditorTool.redact),
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.text_fields_rounded, size: 15),
-                    label: Text(ModStrings.editorToolText),
-                    onPressed: () => unawaited(_addTextAnnotation()),
-                  ),
-                ],
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _toolChip(Icons.brush_rounded, ModStrings.editorToolDraw, _EditorTool.draw),
+                    _toolChip(Icons.highlight_rounded, ModStrings.editorToolHighlight, _EditorTool.highlight),
+                    _toolChip(Icons.arrow_outward_rounded, ModStrings.editorToolArrow, _EditorTool.arrow),
+                    _toolChip(Icons.crop_square_rounded, ModStrings.editorToolRect, _EditorTool.rect),
+                    _toolChip(Icons.circle_outlined, ModStrings.editorToolCircle, _EditorTool.circle),
+                    _toolChip(Icons.blur_on_rounded, ModStrings.editorToolRedact, _EditorTool.redact),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.text_fields_rounded, size: 15),
+                        label: Text(ModStrings.editorToolText, style: const TextStyle(fontSize: 12)),
+                        onPressed: () => unawaited(_addTextAnnotation()),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
+              _buildIntensitySlider(colors),
+              const SizedBox(height: 4),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -498,14 +687,21 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: Text(ModStrings.cancel)),
+        TextButton(onPressed: busy ? null : () => Navigator.of(context).pop(), child: Text(ModStrings.cancel)),
+        OutlinedButton.icon(
+          onPressed: busy ? null : () => unawaited(_copyToClipboard()),
+          icon: _copying
+              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.copy_rounded, size: 16),
+          label: Text(ModStrings.editorCopyClipboard),
+        ),
         FilledButton.tonalIcon(
-          onPressed: _saving ? null : () => unawaited(_saveEditedImage(queueForSend: false)),
+          onPressed: busy ? null : () => unawaited(_saveEditedImage(queueForSend: false)),
           icon: const Icon(Icons.save_alt_rounded, size: 16),
           label: const Text('حفظ فقط'),
         ),
         FilledButton.icon(
-          onPressed: _saving ? null : () => unawaited(_saveEditedImage(queueForSend: true)),
+          onPressed: busy ? null : () => unawaited(_saveEditedImage(queueForSend: true)),
           icon: _saving
               ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.send_rounded, size: 16),
@@ -514,12 +710,29 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
       ],
     );
   }
+
+  Widget _toolChip(IconData icon, String label, _EditorTool tool) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 6),
+      child: ChoiceChip(
+        visualDensity: VisualDensity.compact,
+        avatar: Icon(icon, size: 15),
+        label: Text(label, style: const TextStyle(fontSize: 12)),
+        selected: _tool == tool,
+        onSelected: (_) => setState(() => _tool = tool),
+      ),
+    );
+  }
 }
 
 class _EditorOverlayPainter extends CustomPainter {
   final List<_StrokeEntry> strokes;
+  final List<_ShapeEntry> shapes;
 
-  const _EditorOverlayPainter({required this.strokes});
+  const _EditorOverlayPainter({
+    required this.strokes,
+    required this.shapes,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -554,6 +767,44 @@ class _EditorOverlayPainter extends CustomPainter {
         canvas.restore();
       }
     }
+
+    for (final sh in shapes) {
+      final paint = Paint()
+        ..color = sh.color
+        ..strokeWidth = sh.strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke;
+
+      switch (sh.kind) {
+        case _ShapeKind.rect:
+          canvas.drawRect(Rect.fromPoints(sh.start, sh.end), paint);
+        case _ShapeKind.circle:
+          canvas.drawOval(Rect.fromPoints(sh.start, sh.end), paint);
+        case _ShapeKind.arrow:
+          _drawArrow(canvas, sh.start, sh.end, paint, sh.strokeWidth);
+      }
+    }
+  }
+
+  void _drawArrow(Canvas canvas, Offset start, Offset end, Paint paint, double strokeWidth) {
+    canvas.drawLine(start, end, paint);
+    final angle = math.atan2(end.dy - start.dy, end.dx - start.dx);
+    final headLen = (strokeWidth * 3.8).clamp(12.0, 32.0);
+    const spread = math.pi / 6;
+    final p1 = Offset(end.dx - headLen * math.cos(angle - spread), end.dy - headLen * math.sin(angle - spread));
+    final p2 = Offset(end.dx - headLen * math.cos(angle + spread), end.dy - headLen * math.sin(angle + spread));
+    final head = Path()
+      ..moveTo(end.dx, end.dy)
+      ..lineTo(p1.dx, p1.dy)
+      ..lineTo(p2.dx, p2.dy)
+      ..close();
+    canvas.drawPath(
+      head,
+      Paint()
+        ..color = paint.color
+        ..style = PaintingStyle.fill,
+    );
   }
 
   @override

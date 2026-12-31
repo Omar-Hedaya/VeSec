@@ -1026,6 +1026,8 @@ class ModStrings {
   // Phase 1: Floating Capture, Image Editor & Video Range Trimmer
   static String get floatingCapture => _isAr ? 'أيقونة عائمة' : 'Floating Capture';
   static String get mediaCaptureSheetTitle => _isAr ? 'التقاط وتحرير الوسائط' : 'Media Capture & Editor';
+  static String get windowsCaptureFullScreen => _isAr ? 'التقاط لقطة شاشة (كامل الشاشة)' : 'Take Screenshot (Full Screen)';
+  static String get windowsCaptureRegion => _isAr ? 'التقاط منطقة من الشاشة' : 'Capture Screen Region';
   static String get pickImageToEdit => _isAr ? 'اختيار صورة للتحرير' : 'Pick image to edit';
   static String get captureImageToEdit => _isAr ? 'التقاط صورة وتحريرها' : 'Capture photo to edit';
   static String get trimVideoOption => _isAr ? 'قص مقطع فيديو (تحديد النطاق)' : 'Trim video range';
@@ -1036,12 +1038,21 @@ class ModStrings {
   static String get editorToolDraw => _isAr ? 'رسم' : 'Draw';
   static String get editorToolHighlight => _isAr ? 'تظليل' : 'Highlight';
   static String get editorToolRedact => _isAr ? 'إخفاء / طمس' : 'Redact';
+  static String get editorToolArrow => _isAr ? 'سهم' : 'Arrow';
+  static String get editorToolRect => _isAr ? 'مستطيل' : 'Rect';
+  static String get editorToolCircle => _isAr ? 'دائرة' : 'Circle';
   static String get editorToolText => _isAr ? 'نص' : 'Text';
   static String get editorAddTextHint => _isAr ? 'اكتب النص...' : 'Enter text...';
+  static String get editorStrokeWidthLabel => _isAr ? 'السُمك' : 'Width';
+  static String get editorBlurIntensityLabel => _isAr ? 'قوة الطمس' : 'Blur';
   static String get editorAspectOriginal => _isAr ? 'أصلي' : 'Original';
   static String get editorSaveAndQueue => _isAr ? 'حفظ وإضافة للإرسال' : 'Save & Queue';
+  static String get editorCopyClipboard => _isAr ? 'نسخ للحافظة' : 'Copy';
+  static String get editorCopiedClipboard => _isAr ? 'تم نسخ الصورة إلى الحافظة' : 'Image copied to clipboard';
+  static String get editorCopyFailed => _isAr ? 'تعذر نسخ الصورة إلى الحافظة على هذا الجهاز' : 'Could not copy image to clipboard on this device';
   static String get editorUndo => _isAr ? 'تراجع' : 'Undo';
-  static String get editorClear => _isAr ? 'مسح الكل' : 'Reset';
+  static String get editorRedo => _isAr ? 'إعادة' : 'Redo';
+  static String get editorClear => _isAr ? 'مسح الكل' : 'Reset All';
   static String get editorQueuedSuccess => _isAr ? 'تم حفظ الصورة وإضافتها لقائمة الإرسال' : 'Edited image saved and added to send queue';
   static String get editorSaveFailed => _isAr ? 'تعذر حفظ الصورة المعدّلة' : 'Could not save edited image';
   static String get videoTrimmerTitle => _isAr ? 'قص نطاق الفيديو' : 'Video Range Trimmer';
@@ -1056,6 +1067,10 @@ class ModStrings {
   static String get videoQueueOriginal => _isAr ? 'إضافة الفيديو الأصلي' : 'Queue Original';
   static String get videoTrimRangeLabel => _isAr ? 'نطاق القص' : 'Trim range';
   static String get videoMaxDurationLabel => _isAr ? 'أقصى مدة' : 'Max duration';
+  static String get videoQualityPresetLabel => _isAr ? 'الجودة / الحجم' : 'Quality / Size';
+  static String get videoQualityOriginal => _isAr ? 'الأصلي' : 'Original';
+  static String get videoQualityBalanced => _isAr ? 'متوسط' : 'Balanced';
+  static String get videoQualitySmall => _isAr ? 'خفيف' : 'Small';
   static String get videoTrimmedSuccess => _isAr ? 'تم قص الفيديو وإضافته لقائمة الإرسال' : 'Trimmed video queued for sending';
   static String get videoMetaQueuedSuccess => _isAr ? 'تم حفظ بيانات نطاق القص وإضافتها للإرسال' : 'Trim metadata queued for sending';
   static String get videoTrimFallbackError =>
