@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/open_file.dart';
+import 'package:localsend_isolates/model/file_type.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -38,6 +40,16 @@ class VideoTrimmerDialog extends StatefulWidget {
       context: context,
       builder: (_) => VideoTrimmerDialog(initialVideoFile: initialVideoFile),
     );
+  }
+
+  /// Formats a recorded/saved file path cleanly as `Download/VeSec/<filename>` when applicable.
+  static String formatShortPath(String fullPath) {
+    final normalized = fullPath.replaceAll('\\', '/');
+    final idx = normalized.indexOf('Download/VeSec/');
+    if (idx != -1) {
+      return normalized.substring(idx);
+    }
+    return p.basename(fullPath);
   }
 
   @override
@@ -237,6 +249,50 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
     }
   }
 
+  Future<void> _saveOnly() async {
+    final source = _videoFile;
+    if (source == null) return;
+    setState(() => _processing = true);
+    try {
+      String savedPath = source.path;
+      final normalized = source.path.replaceAll('\\', '/');
+      if (!normalized.contains('Download/VeSec/') && !source.path.startsWith('content://') && await source.exists()) {
+        Directory targetDir;
+        if (Platform.isAndroid) {
+          final publicDownloads = Directory('/storage/emulated/0/Download/VeSec');
+          if (!await publicDownloads.exists()) {
+            try {
+              await publicDownloads.create(recursive: true);
+            } catch (_) {}
+          }
+          targetDir = await publicDownloads.exists()
+              ? publicDownloads
+              : (await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory());
+        } else {
+          targetDir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
+        }
+        final destFile = File('${targetDir.path}${Platform.pathSeparator}${p.basename(source.path)}');
+        if (destFile.path != source.path) {
+          await source.copy(destFile.path);
+          savedPath = destFile.path;
+        }
+      }
+      if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.of(context).pop();
+        messenger.showSnackBar(
+          SnackBar(content: Text('تم حفظ الفيديو في: ${VideoTrimmerDialog.formatShortPath(savedPath)}')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر حفظ الفيديو')));
+      }
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -304,7 +360,7 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
                       Directionality(
                         textDirection: TextDirection.ltr,
                         child: Text(
-                          _videoFile!.path,
+                          VideoTrimmerDialog.formatShortPath(_videoFile!.path),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11, color: Colors.grey),
@@ -326,15 +382,36 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
                         selected: _maxSeconds == secs,
                         onSelected: (_) => setState(() {
                           _maxSeconds = secs;
-                          _range = RangeValues(_range.start.clamp(0, secs - 1), _range.end.clamp(1, secs));
+                          final newStart = _range.start.clamp(0.0, secs - 1.0);
+                          final newEnd = _range.end.clamp(newStart + 1.0, secs);
+                          _range = RangeValues(newStart, newEnd);
                         }),
                       ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  '${ModStrings.videoTrimRangeLabel}: ${_fmtSec(_range.start)} - ${_fmtSec(_range.end)} (${_fmtSec(_range.end - _range.start)})',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      '${ModStrings.videoTrimRangeLabel}:',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '${_fmtSec(_range.start)} → ${_fmtSec(_range.end)}  •  ${_fmtSec(_range.end - _range.start)}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.primary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 RangeSlider(
                   min: 0,
@@ -342,7 +419,13 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
                   divisions: _maxSeconds.round(),
                   values: _range,
                   labels: RangeLabels(_fmtSec(_range.start), _fmtSec(_range.end)),
-                  onChanged: _processing ? null : (v) => setState(() => _range = v),
+                  onChanged: _processing
+                      ? null
+                      : (v) => setState(() {
+                          final start = v.start.clamp(0.0, _maxSeconds);
+                          final end = v.end.clamp(start, _maxSeconds);
+                          _range = RangeValues(start, end);
+                        }),
                 ),
                 const SizedBox(height: 8),
                 Text(ModStrings.videoQualityPresetLabel, style: Theme.of(context).textTheme.bodySmall),
@@ -371,7 +454,17 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
       ),
       actions: [
         TextButton(onPressed: _processing ? null : () => Navigator.of(context).pop(), child: Text(ModStrings.cancel)),
-        if (hasVideo)
+        if (hasVideo) ...[
+          TextButton.icon(
+            onPressed: _processing ? null : () => unawaited(openFile(context, ls_file_type.FileType.video, _videoFile!.path)),
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: const Text('فتح'),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: _processing ? null : () => unawaited(_saveOnly()),
+            icon: const Icon(Icons.save_alt_rounded, size: 16),
+            label: const Text('حفظ فقط'),
+          ),
           TextButton(
             onPressed: _processing
                 ? null
@@ -380,6 +473,7 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
                   ),
             child: Text(ModStrings.videoQueueOriginal),
           ),
+        ],
         FilledButton.icon(
           onPressed: (!hasVideo || _processing) ? null : () => unawaited(_exportClipOrMetadata()),
           icon: _processing

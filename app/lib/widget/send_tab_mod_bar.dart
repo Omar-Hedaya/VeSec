@@ -16,9 +16,11 @@ import 'package:localsend_app/util/images_to_pdf_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_app/util/native/windows_screenshot_helper.dart';
 import 'package:localsend_app/util/screenshot_helper.dart';
 import 'package:localsend_app/util/vpn_detector_helper.dart';
+import 'package:localsend_isolates/model/file_type.dart' as ls_file_type;
 import 'package:localsend_app/widget/dialogs/batch_rename_dialog.dart';
 import 'package:localsend_app/widget/dialogs/batch_url_dialog.dart';
 import 'package:localsend_app/widget/dialogs/bookmarks_dialog.dart';
@@ -138,12 +140,14 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
   }
 
   Future<void> _handleFloatingCaptureResult(String path, String type) async {
+    final isContentUri = path.startsWith('content://');
     final file = File(path);
-    if (!await file.exists() || !mounted) return;
+    if ((!isContentUri && !await file.exists()) || !mounted) return;
     if (type == 'video') {
-      final sizeBytes = await file.length();
+      final sizeBytes = isContentUri ? 0 : await file.length();
       if (!mounted) return;
-      final sizeLabel = sizeBytes.asReadableFileSize;
+      final shortPath = VideoTrimmerDialog.formatShortPath(path);
+      final subtitle = sizeBytes > 0 ? '$shortPath • ${sizeBytes.asReadableFileSize}' : shortPath;
       await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
@@ -162,7 +166,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                 Directionality(
                   textDirection: TextDirection.ltr,
                   child: Text(
-                    '${p.basename(file.path)} • $sizeLabel',
+                    subtitle,
                     style: Theme.of(sheetCtx).textTheme.bodySmall?.copyWith(color: Colors.grey),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -170,20 +174,9 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                 ),
                 const SizedBox(height: 12),
                 ListTile(
-                  leading: const Icon(Icons.send_rounded, color: Color(0xFF00E5FF)),
-                  title: const Text('إرسال الفيديو الأصلي'),
-                  onTap: () async {
-                    Navigator.of(sheetCtx).pop();
-                    final cross = await CrossFileConverters.convertFile(file);
-                    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت إضافة الفيديو إلى قائمة الإرسال')));
-                    }
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.content_cut_rounded),
-                  title: const Text('قص الفيديو (اختياري)'),
+                  leading: const Icon(Icons.play_circle_outline_rounded, color: Color(0xFF00E5FF)),
+                  title: const Text('فتح داخل VeSec'),
+                  subtitle: const Text('معاينة أو قص الفيديو قبل الإرسال'),
                   onTap: () async {
                     Navigator.of(sheetCtx).pop();
                     final result = await VideoTrimmerDialog.open(context, initialVideoFile: file);
@@ -197,9 +190,38 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.close_rounded, color: Colors.grey),
-                  title: const Text('إلغاء'),
-                  onTap: () => Navigator.of(sheetCtx).pop(),
+                  leading: const Icon(Icons.open_in_new_rounded),
+                  title: const Text('فتح بمشغّل خارجي'),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    if (!mounted) return;
+                    await openFile(context, ls_file_type.FileType.video, path);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.send_rounded),
+                  title: const Text('إرسال الفيديو الأصلي'),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    if (isContentUri) return;
+                    final cross = await CrossFileConverters.convertFile(file);
+                    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت إضافة الفيديو إلى قائمة الإرسال')));
+                    }
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.check_circle_outline_rounded, color: Colors.green),
+                  title: const Text('حفظ فقط'),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('تم حفظ الفيديو في: $shortPath')),
+                      );
+                    }
+                  },
                 ),
               ],
             ),

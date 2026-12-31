@@ -26,13 +26,16 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.MediaRecorder
+import android.media.MediaScannerConnection
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -129,6 +132,9 @@ class FloatingCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var mediaRecorder: MediaRecorder? = null
     private var recordingOutputPath: String? = null
+    private var recordingMediaStoreUri: Uri? = null
+    private var recordingPfd: ParcelFileDescriptor? = null
+    private var recordingIsTempCache: Boolean = false
     private var isRecording = false
     private var isRecordingPaused = false
     private var isCapturingScreenshot = false
@@ -1630,7 +1636,74 @@ class FloatingCaptureService : Service() {
                 else -> false
             }
 
-            val outFile = File(cacheDir, "vesec_rec_${System.currentTimeMillis()}.mp4")
+            val fileName = "vesec_rec_${System.currentTimeMillis()}.mp4"
+            val downloadsDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "VeSec",
+            )
+            var pendingUri: Uri? = null
+            var pfd: ParcelFileDescriptor? = null
+            var resolvedPath: String
+            var isTempCache = false
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, "video/mp4")
+                        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/VeSec")
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        val descriptor = contentResolver.openFileDescriptor(uri, "rw")
+                        if (descriptor != null) {
+                            pendingUri = uri
+                            pfd = descriptor
+                            resolvedPath = File(downloadsDir, fileName).absolutePath
+                        } else {
+                            try {
+                                contentResolver.delete(uri, null, null)
+                            } catch (_: Exception) {
+                            }
+                            resolvedPath = ""
+                        }
+                    } else {
+                        resolvedPath = ""
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "MediaStore recording output unavailable, falling back", e)
+                    pendingUri?.let { uri ->
+                        try {
+                            contentResolver.delete(uri, null, null)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    pendingUri = null
+                    pfd = null
+                    resolvedPath = ""
+                }
+            } else {
+                resolvedPath = ""
+            }
+
+            if (resolvedPath.isEmpty()) {
+                try {
+                    if (!downloadsDir.exists()) {
+                        downloadsDir.mkdirs()
+                    }
+                    if (downloadsDir.exists() && downloadsDir.canWrite()) {
+                        resolvedPath = File(downloadsDir, fileName).absolutePath
+                    }
+                } catch (_: Exception) {
+                }
+            }
+
+            if (resolvedPath.isEmpty()) {
+                resolvedPath = File(cacheDir, fileName).absolutePath
+                isTempCache = true
+            }
+
             val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(this)
             } else {
@@ -1652,12 +1725,19 @@ class FloatingCaptureService : Service() {
                     setAudioEncodingBitRate(128_000)
                     setAudioSamplingRate(44_100)
                 }
-                setOutputFile(outFile.absolutePath)
+                if (pfd != null) {
+                    setOutputFile(pfd.fileDescriptor)
+                } else {
+                    setOutputFile(resolvedPath)
+                }
                 prepare()
             }
 
             mediaRecorder = recorder
-            recordingOutputPath = outFile.absolutePath
+            recordingOutputPath = resolvedPath
+            recordingMediaStoreUri = pendingUri
+            recordingPfd = pfd
+            recordingIsTempCache = isTempCache
             virtualDisplay = projection.createVirtualDisplay(
                 "VeSecScreenRecord",
                 width,
@@ -1678,7 +1758,7 @@ class FloatingCaptureService : Service() {
             Log.e(TAG, "Could not start screen recording", e)
             isRecording = false
             isRecordingPaused = false
-            recordingOutputPath = null
+            cleanupRecordingTarget(deletePendingUri = true)
             if (e is SecurityException) {
                 releaseProjection()
             } else {
@@ -1691,6 +1771,76 @@ class FloatingCaptureService : Service() {
                 "Could not start recording: ${e.javaClass.simpleName}: ${e.message ?: "unknown"}",
                 Toast.LENGTH_LONG,
             ).show()
+        }
+    }
+
+    private fun cleanupRecordingTarget(deletePendingUri: Boolean) {
+        try {
+            recordingPfd?.close()
+        } catch (_: Exception) {
+        }
+        recordingPfd = null
+        val uri = recordingMediaStoreUri
+        recordingMediaStoreUri = null
+        if (deletePendingUri && uri != null) {
+            try {
+                contentResolver.delete(uri, null, null)
+            } catch (_: Exception) {
+            }
+        }
+        recordingOutputPath = null
+        recordingIsTempCache = false
+    }
+
+    private fun moveTempCacheVideoToDownloads(tempFile: File): String? {
+        if (!tempFile.exists() || tempFile.length() <= 0L) return null
+        val fileName = tempFile.name
+        val downloadsDir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "VeSec",
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/VeSec")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        tempFile.inputStream().use { input -> input.copyTo(out) }
+                    }
+                    val finishValues = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    contentResolver.update(uri, finishValues, null, null)
+                    tempFile.delete()
+                    val publicPath = File(downloadsDir, fileName).absolutePath
+                    MediaScannerConnection.scanFile(this, arrayOf(publicPath), arrayOf("video/mp4"), null)
+                    return if (File(publicPath).exists() && File(publicPath).length() > 0L) publicPath else uri.toString()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed moving temp recording to MediaStore Downloads", e)
+            }
+        }
+        return try {
+            if (!downloadsDir.exists()) downloadsDir.mkdirs()
+            val destFile = File(downloadsDir, fileName)
+            tempFile.inputStream().use { input ->
+                FileOutputStream(destFile).use { output -> input.copyTo(output) }
+            }
+            if (destFile.exists() && destFile.length() > 0L) {
+                tempFile.delete()
+                MediaScannerConnection.scanFile(this, arrayOf(destFile.absolutePath), arrayOf("video/mp4"), null)
+                destFile.absolutePath
+            } else {
+                tempFile.absolutePath
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed moving temp recording to Downloads/VeSec", e)
+            tempFile.absolutePath
         }
     }
 
@@ -1719,19 +1869,69 @@ class FloatingCaptureService : Service() {
         isRecording = false
         isRecordingPaused = false
         val outPath = recordingOutputPath
+        val pendingUri = recordingMediaStoreUri
+        val pfd = recordingPfd
+        val isTempCache = recordingIsTempCache
         recordingOutputPath = null
+        recordingMediaStoreUri = null
+        recordingPfd = null
+        recordingIsTempCache = false
         try {
             mediaRecorder?.stop()
         } catch (_: Exception) {
         } finally {
             releaseCaptureObjects()
+            try {
+                pfd?.close()
+            } catch (_: Exception) {
+            }
             hideRecordingBar()
             updateBubbleRecordingStyle(false)
             updateNotification()
         }
-        if (emitResult && outPath != null && File(outPath).exists() && File(outPath).length() > 0L) {
-            notifyCaptureResult(outPath, "video")
-            bringAppToFront()
+
+        if (pendingUri != null) {
+            if (emitResult && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    val finishValues = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    contentResolver.update(pendingUri, finishValues, null, null)
+                } catch (_: Exception) {
+                }
+                val resolvedPath = if (outPath != null && File(outPath).exists() && File(outPath).length() > 0L) {
+                    MediaScannerConnection.scanFile(this, arrayOf(outPath), arrayOf("video/mp4"), null)
+                    outPath
+                } else {
+                    pendingUri.toString()
+                }
+                notifyCaptureResult(resolvedPath, "video")
+                bringAppToFront()
+            } else {
+                try {
+                    contentResolver.delete(pendingUri, null, null)
+                } catch (_: Exception) {
+                }
+            }
+            return
+        }
+
+        if (emitResult && outPath != null) {
+            val finalPath = if (isTempCache) {
+                moveTempCacheVideoToDownloads(File(outPath))
+            } else {
+                val f = File(outPath)
+                if (f.exists() && f.length() > 0L) {
+                    MediaScannerConnection.scanFile(this, arrayOf(f.absolutePath), arrayOf("video/mp4"), null)
+                    f.absolutePath
+                } else {
+                    null
+                }
+            }
+            if (finalPath != null) {
+                notifyCaptureResult(finalPath, "video")
+                bringAppToFront()
+            }
         }
     }
 
