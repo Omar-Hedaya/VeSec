@@ -19,6 +19,7 @@ import 'package:localsend_app/util/image_privacy_helper.dart';
 import 'package:localsend_app/util/message_preview.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cache_helper.dart';
+import 'package:localsend_app/util/native/transfer_progress_notifier.dart';
 import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
 import 'package:localsend_isolates/isolate.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -512,6 +513,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     // Keep the process alive for the whole transfer. Started here, while the app is still in the
     // foreground, because Android 12+ rejects starting a foreground service from the background.
     TransferNotification.start(sessionId: sessionId, receiving: false);
+    TransferProgressNotifier.registerSession(sessionId, () => cancelSession(sessionId));
 
     await _sendLoop(sessionId, sendingFiles);
   }
@@ -545,11 +547,6 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
   /// Reports the total session progress to the foreground service notification,
   /// so that it stays up to date while the app is minimized.
   void _updateForegroundServiceProgress(String sessionId) {
-    if (!TransferNotification.shouldUpdate) {
-      // Checked before the sum below because progress events arrive several times per second per file.
-      return;
-    }
-
     final session = state[sessionId];
     if (session == null) {
       return;
@@ -566,6 +563,17 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
       final size = sendingFile.file.size;
       totalBytes += size;
       currentBytes += (transferNotifier.getProgress(sessionId: sessionId, fileId: sendingFile.file.id) * size).round();
+    }
+
+    TransferProgressNotifier.updateProgress(
+      sessionId: sessionId,
+      receiving: false,
+      currentBytes: currentBytes,
+      totalBytes: totalBytes,
+    );
+
+    if (!TransferNotification.shouldUpdate) {
+      return;
     }
 
     TransferNotification.update(
@@ -599,6 +607,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
 
     // The transfer is over, the process no longer needs to be kept alive for it.
     TransferNotification.stop(sessionId);
+    TransferProgressNotifier.cancel(sessionId);
     unawaited(releaseWifiLock());
 
     // Clean temporary cache files once no other send transfer is active.

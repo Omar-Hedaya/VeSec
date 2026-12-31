@@ -48,10 +48,14 @@ private const val ACTION_DIRECT_SEND = "org.localsend.omar_mod.DIRECT_SEND"
 private const val ACTION_INCOMING_ACCEPT = "org.localsend.omar_mod.INCOMING_ACCEPT"
 private const val ACTION_INCOMING_DECLINE = "org.localsend.omar_mod.INCOMING_DECLINE"
 private const val ACTION_DISMISS_UPDATE = "com.vesec.app.DISMISS_UPDATE"
+private const val ACTION_TRANSFER_CANCEL = "com.vesec.app.TRANSFER_CANCEL"
+private const val ACTION_TRANSFER_OPEN = "com.vesec.app.TRANSFER_OPEN"
 private const val INCOMING_CHANNEL_ID = "localsend_mod_incoming_requests"
 private const val INCOMING_NOTIFICATION_ID = 4201
 private const val UPDATE_CHANNEL_ID = "vesec_updates"
 private const val UPDATE_NOTIFICATION_ID = 4202
+private const val TRANSFER_CHANNEL_ID = "vesec_transfer_progress"
+private const val TRANSFER_NOTIFICATION_ID = 4203
 private const val REQUEST_CODE_PICK_DIRECTORY = 1
 private const val REQUEST_CODE_PICK_DIRECTORY_PATH = 2
 private const val REQUEST_CODE_PICK_FILE = 3
@@ -315,6 +319,31 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
+                "showTransferProgressNotification" -> {
+                    val sessionId = call.argument<String>("sessionId") ?: ""
+                    val title = call.argument<String>("title") ?: "VeSec"
+                    val body = call.argument<String>("body") ?: ""
+                    val progress = (call.argument<Int>("progress") ?: 0).coerceIn(0, 100)
+                    val cancelLabel = call.argument<String>("cancelLabel") ?: "إلغاء"
+                    showTransferProgressNotification(sessionId, title, body, progress, cancelLabel)
+                    result.success(null)
+                }
+
+                "showTransferCompleteNotification" -> {
+                    val title = call.argument<String>("title") ?: "VeSec"
+                    val body = call.argument<String>("body") ?: ""
+                    val openLabel = call.argument<String>("openLabel") ?: "فتح الملف"
+                    val path = call.argument<String>("path") ?: ""
+                    val isFolder = call.argument<Boolean>("isFolder") ?: false
+                    showTransferCompleteNotification(title, body, openLabel, path, isFolder)
+                    result.success(null)
+                }
+
+                "cancelTransferNotification" -> {
+                    cancelTransferNotification()
+                    result.success(null)
+                }
+
                 "canRequestPackageInstalls" -> {
                     val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         packageManager.canRequestPackageInstalls()
@@ -575,6 +604,23 @@ class MainActivity : FlutterActivity() {
                             mapOf("action" to "dismiss", "version" to version),
                         )
                     }
+                    ACTION_TRANSFER_CANCEL -> {
+                        val sessionId = intent.getStringExtra("sessionId") ?: ""
+                        cancelTransferNotification()
+                        modMethodChannel?.invokeMethod(
+                            "onTransferNotificationAction",
+                            mapOf("action" to "cancel", "sessionId" to sessionId),
+                        )
+                    }
+                    ACTION_TRANSFER_OPEN -> {
+                        val path = intent.getStringExtra("path") ?: ""
+                        val isFolder = intent.getBooleanExtra("isFolder", false)
+                        cancelTransferNotification()
+                        modMethodChannel?.invokeMethod(
+                            "onTransferNotificationAction",
+                            mapOf("action" to "open", "path" to path, "isFolder" to isFolder),
+                        )
+                    }
                 }
             }
         }
@@ -582,6 +628,8 @@ class MainActivity : FlutterActivity() {
             addAction(ACTION_INCOMING_ACCEPT)
             addAction(ACTION_INCOMING_DECLINE)
             addAction(ACTION_DISMISS_UPDATE)
+            addAction(ACTION_TRANSFER_CANCEL)
+            addAction(ACTION_TRANSFER_OPEN)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -717,6 +765,140 @@ class MainActivity : FlutterActivity() {
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(INCOMING_NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun ensureTransferChannel(nm: NotificationManager) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                TRANSFER_CHANNEL_ID,
+                "VeSec Transfers",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
+            nm.createNotificationChannel(channel)
+        }
+    }
+
+    private fun showTransferProgressNotification(
+        sessionId: String,
+        title: String,
+        body: String,
+        progress: Int,
+        cancelLabel: String,
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            ensureTransferChannel(nm)
+
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openPending = PendingIntent.getActivity(this, 30, openIntent, flags)
+
+            val cancelIntent = Intent(ACTION_TRANSFER_CANCEL).setPackage(packageName).apply {
+                putExtra("sessionId", sessionId)
+            }
+            val cancelPending = PendingIntent.getBroadcast(this, 31, cancelIntent, flags)
+
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, TRANSFER_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
+            }
+
+            val notification = builder
+                .setSmallIcon(applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setProgress(100, progress, false)
+                .setContentIntent(openPending)
+                .addAction(Notification.Action.Builder(null, cancelLabel, cancelPending).build())
+                .build()
+
+            nm.notify(TRANSFER_NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showTransferCompleteNotification(
+        title: String,
+        body: String,
+        openLabel: String,
+        path: String,
+        isFolder: Boolean,
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            ensureTransferChannel(nm)
+
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+
+            val openAppIntent = Intent(this, MainActivity::class.java).apply {
+                this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openAppPending = PendingIntent.getActivity(this, 32, openAppIntent, flags)
+
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, TRANSFER_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
+            }
+
+            builder
+                .setSmallIcon(applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setOngoing(false)
+                .setAutoCancel(true)
+                .setProgress(0, 0, false)
+                .setContentIntent(openAppPending)
+
+            if (path.isNotEmpty()) {
+                val actionIntent = Intent(ACTION_TRANSFER_OPEN).setPackage(packageName).apply {
+                    putExtra("path", path)
+                    putExtra("isFolder", isFolder)
+                }
+                val actionPending = PendingIntent.getBroadcast(this, 33, actionIntent, flags)
+                builder.addAction(Notification.Action.Builder(null, openLabel, actionPending).build())
+            }
+
+            nm.notify(TRANSFER_NOTIFICATION_ID, builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun cancelTransferNotification() {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(TRANSFER_NOTIFICATION_ID)
         } catch (_: Exception) {
         }
     }

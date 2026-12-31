@@ -33,6 +33,7 @@ import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cache_helper.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/util/native/transfer_progress_notifier.dart';
 import 'package:localsend_app/util/native/tray_helper.dart';
 import 'package:localsend_app/widget/dialogs/open_file_dialog.dart';
 import 'package:localsend_isolates/isolate.dart';
@@ -459,11 +460,6 @@ class ReceiveController {
   /// Reports the total session progress to the foreground service notification,
   /// so that it stays up to date while the app is minimized.
   void _updateForegroundServiceProgress(ReceiveSessionState session) {
-    if (!TransferNotification.shouldUpdate) {
-      // Checked before the sum below because progress events arrive several times per second per file.
-      return;
-    }
-
     final transferNotifier = server.ref.read(fileTransferProvider);
     int currentBytes = 0;
     int totalBytes = 0;
@@ -475,6 +471,17 @@ class ReceiveController {
       final size = receivingFile.file.size;
       totalBytes += size;
       currentBytes += (transferNotifier.getProgress(sessionId: session.sessionId, fileId: receivingFile.file.id) * size).round();
+    }
+
+    TransferProgressNotifier.updateProgress(
+      sessionId: session.sessionId,
+      receiving: true,
+      currentBytes: currentBytes,
+      totalBytes: totalBytes,
+    );
+
+    if (!TransferNotification.shouldUpdate) {
+      return;
     }
 
     TransferNotification.update(
@@ -582,6 +589,27 @@ class ReceiveController {
     if (allowedStates.contains(session.status) && statuses.isFinishedOrError) {
       // The transfer is over, the process no longer needs to be kept alive for it.
       TransferNotification.stop(session.sessionId);
+      final receivedFiles = session.files.values.where((f) => f.path != null && f.path!.isNotEmpty).toList();
+      if (receivedFiles.length == 1) {
+        final single = receivedFiles.first;
+        TransferProgressNotifier.showComplete(
+          sessionId: session.sessionId,
+          receiving: true,
+          targetPath: single.path!,
+          isFolder: false,
+          summary: single.desiredName ?? single.file.fileName,
+        );
+      } else if (receivedFiles.length > 1) {
+        TransferProgressNotifier.showComplete(
+          sessionId: session.sessionId,
+          receiving: true,
+          targetPath: session.destinationDirectory,
+          isFolder: true,
+          summary: 'تم استقبال ${receivedFiles.length} ملفات',
+        );
+      } else {
+        TransferProgressNotifier.cancel(session.sessionId);
+      }
       unawaited(releaseWifiLock());
 
       // Clean temporary cache files once no other transfer is active.
@@ -792,6 +820,7 @@ class ReceiveController {
     // - the service may ask for the notification permission, which Android cancels when it overlaps
     //   with the storage permission requests above.
     TransferNotification.start(sessionId: session.sessionId, receiving: true);
+    TransferProgressNotifier.registerSession(session.sessionId, () => cancelSession());
     unawaited(cancelIncomingRequestNotification());
     unawaited(acquireWifiLock());
 
@@ -902,6 +931,7 @@ class ReceiveController {
     }
 
     TransferNotification.stop(sessionId);
+    TransferProgressNotifier.unregisterSession(sessionId);
 
     server.setState(
       (oldState) => oldState?.copyWith(
@@ -919,6 +949,7 @@ void _cancelBySender(ServerUtils server) {
   }
 
   TransferNotification.stop(receiveSession.sessionId);
+  TransferProgressNotifier.cancel(receiveSession.sessionId);
 
   if (receiveSession.status == SessionStatus.waiting) {
     // received cancel during accept/decline

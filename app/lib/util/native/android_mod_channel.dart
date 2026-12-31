@@ -141,6 +141,7 @@ Future<void> cancelIncomingRequestNotification() async {
 void Function(String action)? _incomingRequestHandler;
 void Function(String action, String version)? _updateNotificationHandler;
 void Function(String path, String type)? _floatingCaptureResultHandler;
+void Function(String action, Map<String, dynamic> data)? _transferNotificationHandler;
 bool _methodCallHandlerRegistered = false;
 
 void _ensureMethodCallHandler() {
@@ -159,6 +160,14 @@ void _ensureMethodCallHandler() {
         final version = (args['version'] as String?) ?? '';
         if (action != null) {
           _updateNotificationHandler?.call(action, version);
+        }
+      }
+    } else if (call.method == 'onTransferNotificationAction') {
+      final args = call.arguments;
+      if (args is Map) {
+        final action = args['action'] as String?;
+        if (action != null) {
+          _transferNotificationHandler?.call(action, Map<String, dynamic>.from(args));
         }
       }
     } else if (call.method == 'onFloatingCaptureResult') {
@@ -256,6 +265,61 @@ Future<void> cancelUpdateNotification() async {
 void setUpdateNotificationActionHandler(void Function(String action, String version) onAction) {
   if (!Platform.isAndroid) return;
   _updateNotificationHandler = onAction;
+  _ensureMethodCallHandler();
+}
+
+/// Displays or updates the silent Android transfer progress bar notification with a Cancel action.
+Future<void> showTransferProgressNotification({
+  required String sessionId,
+  required String title,
+  required String body,
+  required int progress,
+  String cancelLabel = 'إلغاء',
+}) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('showTransferProgressNotification', {
+      'sessionId': sessionId,
+      'title': title,
+      'body': body,
+      'progress': progress.clamp(0, 100),
+      'cancelLabel': cancelLabel,
+    });
+  } catch (_) {}
+}
+
+/// Replaces the transfer notification with a completion notification and an Open File/Folder button.
+Future<void> showTransferCompleteNotification({
+  required String title,
+  required String body,
+  String openLabel = 'فتح الملف',
+  required String path,
+  bool isFolder = false,
+}) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('showTransferCompleteNotification', {
+      'title': title,
+      'body': body,
+      'openLabel': openLabel,
+      'path': path,
+      'isFolder': isFolder,
+    });
+  } catch (_) {}
+}
+
+/// Cancels the transfer progress/completion notification if visible.
+Future<void> cancelTransferNotification() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('cancelTransferNotification');
+  } catch (_) {}
+}
+
+/// Registers a callback invoked when the user taps Cancel or Open File on the transfer notification.
+void setTransferNotificationActionHandler(void Function(String action, Map<String, dynamic> data) onAction) {
+  if (!Platform.isAndroid) return;
+  _transferNotificationHandler = onAction;
   _ensureMethodCallHandler();
 }
 

@@ -2453,13 +2453,53 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                     );
                                   }
                                 case 'export_txt':
+                                  if (!context.mounted) break;
+                                  final selectedExt = await showDialog<String>(
+                                    context: context,
+                                    builder: (dlgCtx) => SimpleDialog(
+                                      title: const Text('تصدير المحادثة'),
+                                      children: [
+                                        SimpleDialogOption(
+                                          onPressed: () => Navigator.of(dlgCtx).pop('.md'),
+                                          child: const ListTile(
+                                            dense: true,
+                                            contentPadding: EdgeInsets.zero,
+                                            leading: Icon(Icons.description_outlined),
+                                            title: Text('Markdown (.md)'),
+                                            subtitle: Text('يحفظ الأكواد والمعادلات والجداول'),
+                                          ),
+                                        ),
+                                        SimpleDialogOption(
+                                          onPressed: () => Navigator.of(dlgCtx).pop('.txt'),
+                                          child: const ListTile(
+                                            dense: true,
+                                            contentPadding: EdgeInsets.zero,
+                                            leading: Icon(Icons.text_snippet_outlined),
+                                            title: Text('Plain Text (.txt)'),
+                                            subtitle: Text('نص عادي قابل للفتح بأي محرر'),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (selectedExt == null) break;
+                                  final persistence = ref.read(persistenceProvider);
                                   final savedPath = await ChatExportHelper.saveMessagesToFile(
                                     peerAlias: peer.alias,
                                     messages: messages,
+                                    extension: selectedExt,
+                                    baseDownloadPath: persistence.getDestination(),
+                                    autoSort: persistence.isSortFilesByType(),
                                   );
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(ModStrings.chatExported(savedPath))),
+                                      SnackBar(
+                                        content: Text(ModStrings.chatExported(savedPath)),
+                                        action: SnackBarAction(
+                                          label: 'فتح الملف',
+                                          onPressed: () => unawaited(openFile(context, ls.FileType.other, savedPath)),
+                                        ),
+                                      ),
                                     );
                                   }
                                 case 'export_html':
@@ -2551,7 +2591,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   dense: true,
                                   contentPadding: EdgeInsets.zero,
                                   leading: const Icon(Icons.save_alt),
-                                  title: Text(ModStrings.exportChatToFile),
+                                  title: const Text('تصدير المحادثة'),
                                 ),
                               ),
                               PopupMenuItem(
