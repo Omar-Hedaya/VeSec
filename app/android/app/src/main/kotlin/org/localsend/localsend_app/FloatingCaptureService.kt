@@ -46,7 +46,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -75,9 +77,12 @@ class FloatingCaptureService : Service() {
         private const val CHANNEL_ID = "vesec_floating_capture"
         private const val NOTIFICATION_ID = 4205
         private const val PREFS_NAME = "vesec_capture_prefs"
-        private const val PREF_AUDIO_SOURCE = "audio_source" // none | mic | internal
-        private const val PREF_RESOLUTION = "resolution" // 720p | 1080p
+        private const val PREF_AUDIO_SOURCE = "audio_source" // none | mic | internal | both
+        private const val PREF_RESOLUTION = "resolution" // 720p | 1080p | 2k | native
+        private const val PREF_FPS = "fps" // 30 | 60
+        private const val PREF_BITRATE_QUALITY = "bitrate_quality" // normal | high
         private const val PREF_COUNTDOWN = "countdown_3s" // boolean
+        const val EXTRA_REQUEST_AUDIO_PERMISSION = "com.vesec.app.REQUEST_AUDIO_PERMISSION"
 
         @Volatile
         var captureListener: ((path: String, type: String) -> Unit)? = null
@@ -131,6 +136,7 @@ class FloatingCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var mediaRecorder: MediaRecorder? = null
+    private var screenMuxer: ScreenRecordMuxer? = null
     private var recordingOutputPath: String? = null
     private var recordingMediaStoreUri: Uri? = null
     private var recordingPfd: ParcelFileDescriptor? = null
@@ -947,7 +953,9 @@ class FloatingCaptureService : Service() {
         hideRecordingSettingsOverlay()
 
         var audio = prefs.getString(PREF_AUDIO_SOURCE, "none") ?: "none"
-        var resolution = prefs.getString(PREF_RESOLUTION, "720p") ?: "720p"
+        var resolution = prefs.getString(PREF_RESOLUTION, "1080p") ?: "1080p"
+        var fps = prefs.getInt(PREF_FPS, 30)
+        var bitrateQuality = prefs.getString(PREF_BITRATE_QUALITY, "normal") ?: "normal"
         var countdown = prefs.getBoolean(PREF_COUNTDOWN, true)
 
         val backdrop = FrameLayout(this).apply {
@@ -994,66 +1002,94 @@ class FloatingCaptureService : Service() {
             }
         }
 
+        fun makeSectionLabel(textStr: String): TextView = TextView(this).apply {
+            text = textStr
+            setTextColor(Color.parseColor("#B0BEC5"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, 0, 0, dp(6))
+        }
+
+        fun makeScrollRow(build: (LinearLayout) -> Unit): HorizontalScrollView {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            build(row)
+            return HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                setPadding(0, 0, 0, dp(12))
+                addView(row)
+            }
+        }
+
         val contentHolder = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        card.addView(contentHolder)
+        val scrollWrapper = ScrollView(this).apply {
+            addView(contentHolder)
+        }
+        card.addView(
+            scrollWrapper,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f,
+            ),
+        )
 
         lateinit var rebuildOptions: () -> Unit
         rebuildOptions = {
             contentHolder.removeAllViews()
 
-            val audioLabel = TextView(this).apply {
-                text = "مصدر الصوت"
-                setTextColor(Color.parseColor("#B0BEC5"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(0, 0, 0, dp(6))
-            }
-            contentHolder.addView(audioLabel)
-            val audioRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 0, 0, dp(12))
-            }
-            audioRow.addView(makeOptionPill("بدون صوت", audio == "none") { audio = "none"; rebuildOptions() })
-            audioRow.addView(makeOptionPill("مايك", audio == "mic") { audio = "mic"; rebuildOptions() })
-            audioRow.addView(makeOptionPill("صوت داخلي", audio == "internal") { audio = "internal"; rebuildOptions() })
-            contentHolder.addView(audioRow)
+            contentHolder.addView(makeSectionLabel("مصدر الصوت"))
+            contentHolder.addView(
+                makeScrollRow { row ->
+                    row.addView(makeOptionPill("بدون صوت", audio == "none") { audio = "none"; rebuildOptions() })
+                    row.addView(makeOptionPill("مايك", audio == "mic") { audio = "mic"; rebuildOptions() })
+                    row.addView(makeOptionPill("صوت داخلي", audio == "internal") { audio = "internal"; rebuildOptions() })
+                    row.addView(makeOptionPill("صوت داخلي + مايك", audio == "both") { audio = "both"; rebuildOptions() })
+                },
+            )
 
-            val resLabel = TextView(this).apply {
-                text = "الدقة"
-                setTextColor(Color.parseColor("#B0BEC5"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(0, 0, 0, dp(6))
-            }
-            contentHolder.addView(resLabel)
-            val resRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 0, 0, dp(12))
-            }
-            resRow.addView(makeOptionPill("720p", resolution == "720p") { resolution = "720p"; rebuildOptions() })
-            resRow.addView(makeOptionPill("1080p", resolution == "1080p") { resolution = "1080p"; rebuildOptions() })
-            contentHolder.addView(resRow)
+            contentHolder.addView(makeSectionLabel("الدقة"))
+            contentHolder.addView(
+                makeScrollRow { row ->
+                    row.addView(makeOptionPill("720p", resolution == "720p") { resolution = "720p"; rebuildOptions() })
+                    row.addView(makeOptionPill("1080p", resolution == "1080p") { resolution = "1080p"; rebuildOptions() })
+                    row.addView(makeOptionPill("2K (1440p)", resolution == "2k") { resolution = "2k"; rebuildOptions() })
+                    row.addView(makeOptionPill("أصلي", resolution == "native") { resolution = "native"; rebuildOptions() })
+                },
+            )
 
-            val cdLabel = TextView(this).apply {
-                text = "العد التنازلي قبل التسجيل"
-                setTextColor(Color.parseColor("#B0BEC5"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(0, 0, 0, dp(6))
-            }
-            contentHolder.addView(cdLabel)
-            val cdRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 0, 0, dp(14))
-            }
-            cdRow.addView(makeOptionPill("3 ثوانٍ", countdown) { countdown = true; rebuildOptions() })
-            cdRow.addView(makeOptionPill("بدون", !countdown) { countdown = false; rebuildOptions() })
-            contentHolder.addView(cdRow)
+            contentHolder.addView(makeSectionLabel("معدل الإطارات (FPS)"))
+            contentHolder.addView(
+                makeScrollRow { row ->
+                    row.addView(makeOptionPill("30 fps", fps == 30) { fps = 30; rebuildOptions() })
+                    row.addView(makeOptionPill("60 fps", fps == 60) { fps = 60; rebuildOptions() })
+                },
+            )
+
+            contentHolder.addView(makeSectionLabel("جودة الفيديو (Bitrate)"))
+            contentHolder.addView(
+                makeScrollRow { row ->
+                    row.addView(makeOptionPill("عادي", bitrateQuality == "normal") { bitrateQuality = "normal"; rebuildOptions() })
+                    row.addView(makeOptionPill("عالي", bitrateQuality == "high") { bitrateQuality = "high"; rebuildOptions() })
+                },
+            )
+
+            contentHolder.addView(makeSectionLabel("العد التنازلي قبل التسجيل"))
+            contentHolder.addView(
+                makeScrollRow { row ->
+                    row.addView(makeOptionPill("3 ثوانٍ", countdown) { countdown = true; rebuildOptions() })
+                    row.addView(makeOptionPill("بدون", !countdown) { countdown = false; rebuildOptions() })
+                },
+            )
         }
         rebuildOptions()
 
         val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
+            setPadding(0, dp(4), 0, 0)
         }
         val cancelBtn = TextView(this).apply {
             text = "إلغاء"
@@ -1076,10 +1112,22 @@ class FloatingCaptureService : Service() {
                 prefs.edit()
                     .putString(PREF_AUDIO_SOURCE, audio)
                     .putString(PREF_RESOLUTION, resolution)
+                    .putInt(PREF_FPS, fps)
+                    .putString(PREF_BITRATE_QUALITY, bitrateQuality)
                     .putBoolean(PREF_COUNTDOWN, countdown)
                     .apply()
                 hideRecordingSettingsOverlay()
-                Toast.makeText(this@FloatingCaptureService, "تم حفظ إعدادات التسجيل", Toast.LENGTH_SHORT).show()
+                val needsAudioPerm = audio == "mic" || audio == "internal" || audio == "both"
+                if (needsAudioPerm && !hasRecordAudioPermission()) {
+                    Toast.makeText(
+                        this@FloatingCaptureService,
+                        "تم الحفظ — يرجى منح صلاحية الميكروفون لتفعيل تسجيل الصوت",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    requestAudioPermissionViaMainActivity()
+                } else {
+                    Toast.makeText(this@FloatingCaptureService, "تم حفظ إعدادات التسجيل", Toast.LENGTH_SHORT).show()
+                }
             }
         }
         actionsRow.addView(cancelBtn)
@@ -1087,7 +1135,7 @@ class FloatingCaptureService : Service() {
         card.addView(actionsRow)
 
         val cardParams = FrameLayout.LayoutParams(
-            dp(300),
+            dp(320),
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.CENTER,
         )
@@ -1549,7 +1597,9 @@ class FloatingCaptureService : Service() {
             size,
             size,
             overlayLayoutType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.CENTER
@@ -1604,36 +1654,18 @@ class FloatingCaptureService : Service() {
 
         try {
             val dm = getScreenMetrics()
-            val resolution = prefs.getString(PREF_RESOLUTION, "720p") ?: "720p"
+            val resolution = prefs.getString(PREF_RESOLUTION, "1080p") ?: "1080p"
             val audioPref = prefs.getString(PREF_AUDIO_SOURCE, "none") ?: "none"
-            val targetMaxSide = if (resolution == "1080p") 1920 else 1280
-            val bitrate = if (resolution == "1080p") 8_000_000 else 4_000_000
+            val fpsPref = prefs.getInt(PREF_FPS, 30)
+            val bitrateQuality = prefs.getString(PREF_BITRATE_QUALITY, "normal") ?: "normal"
+            val audioPermGranted = hasRecordAudioPermission()
 
-            var width = dm.widthPixels.coerceAtLeast(360)
-            var height = dm.heightPixels.coerceAtLeast(640)
-            val maxSide = maxOf(width, height)
-            if (maxSide > targetMaxSide) {
-                val scale = targetMaxSide.toDouble() / maxSide.toDouble()
-                width = (width * scale).toInt()
-                height = (height * scale).toInt()
-            }
-            if (width % 2 != 0) width--
-            if (height % 2 != 0) height--
-
-            val useMic = when (audioPref) {
-                "mic" -> {
-                    if (hasRecordAudioPermission()) {
-                        true
-                    } else {
-                        Toast.makeText(this, "Mic permission missing — recording video only", Toast.LENGTH_SHORT).show()
-                        false
-                    }
-                }
-                "internal" -> {
-                    Toast.makeText(this, "Internal audio requires AudioPlaybackCapture — recording video only", Toast.LENGTH_SHORT).show()
-                    false
-                }
-                else -> false
+            if ((audioPref == "mic" || audioPref == "internal" || audioPref == "both") && !audioPermGranted) {
+                Toast.makeText(
+                    this,
+                    "صلاحية الميكروفون مفقودة — سيتم التسجيل بدون صوت",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
 
             val fileName = "vesec_rec_${System.currentTimeMillis()}.mp4"
@@ -1707,51 +1739,42 @@ class FloatingCaptureService : Service() {
                 isTempCache = true
             }
 
-            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(this)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
-            }
-            recorder.apply {
-                if (useMic) {
-                    setAudioSource(MediaRecorder.AudioSource.MIC)
-                }
-                setVideoSource(MediaRecorder.VideoSource.SURFACE)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-                setVideoEncodingBitRate(bitrate)
-                setVideoFrameRate(30)
-                setVideoSize(width, height)
-                if (useMic) {
-                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                    setAudioEncodingBitRate(128_000)
-                    setAudioSamplingRate(44_100)
-                }
-                if (pfd != null) {
-                    setOutputFile(pfd.fileDescriptor)
-                } else {
-                    setOutputFile(resolvedPath)
-                }
-                prepare()
-            }
+            val recordMuxer = ScreenRecordMuxer(
+                mediaProjection = projection,
+                outputPath = resolvedPath,
+                outputFd = pfd?.fileDescriptor,
+                screenWidth = dm.widthPixels,
+                screenHeight = dm.heightPixels,
+                resolutionPref = resolution,
+                fpsPref = fpsPref,
+                bitrateQuality = bitrateQuality,
+                audioMode = audioPref,
+                hasRecordAudioPermission = audioPermGranted,
+                onWarning = { msg ->
+                    mainHandler.post {
+                        Toast.makeText(this@FloatingCaptureService, msg, Toast.LENGTH_LONG).show()
+                    }
+                },
+            )
+            recordMuxer.prepare()
+            val cfg = recordMuxer.resolvedConfig
 
-            mediaRecorder = recorder
+            screenMuxer = recordMuxer
             recordingOutputPath = resolvedPath
             recordingMediaStoreUri = pendingUri
             recordingPfd = pfd
             recordingIsTempCache = isTempCache
             virtualDisplay = projection.createVirtualDisplay(
                 "VeSecScreenRecord",
-                width,
-                height,
+                cfg.width,
+                cfg.height,
                 dm.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                recorder.surface,
+                recordMuxer.getInputSurface(),
                 null,
                 mainHandler,
             )
-            recorder.start()
+            recordMuxer.start()
             isRecording = true
             isRecordingPaused = false
             updateBubbleRecordingStyle(true)
@@ -1851,14 +1874,14 @@ class FloatingCaptureService : Service() {
     }
 
     private fun togglePauseScreenRecording() {
-        if (!isRecording || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
-        val recorder = mediaRecorder ?: return
+        if (!isRecording) return
+        val muxer = screenMuxer ?: return
         try {
             if (isRecordingPaused) {
-                recorder.resume()
+                muxer.resume()
                 isRecordingPaused = false
             } else {
-                recorder.pause()
+                muxer.pause()
                 isRecordingPaused = true
             }
             updateBubbleRecordingStyle(true)
@@ -1878,12 +1901,14 @@ class FloatingCaptureService : Service() {
         val pendingUri = recordingMediaStoreUri
         val pfd = recordingPfd
         val isTempCache = recordingIsTempCache
+        val muxer = screenMuxer
+        screenMuxer = null
         recordingOutputPath = null
         recordingMediaStoreUri = null
         recordingPfd = null
         recordingIsTempCache = false
         try {
-            mediaRecorder?.stop()
+            muxer?.stopAndRelease()
         } catch (_: Exception) {
         } finally {
             releaseCaptureObjects()
@@ -1979,6 +2004,17 @@ class FloatingCaptureService : Service() {
         }
     }
 
+    private fun requestAudioPermissionViaMainActivity() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_REQUEST_AUDIO_PERMISSION, true)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun releaseCaptureObjects() {
         try {
             virtualDisplay?.release()
@@ -1990,6 +2026,11 @@ class FloatingCaptureService : Service() {
         } catch (_: Exception) {
         }
         imageReader = null
+        try {
+            screenMuxer?.stopAndRelease()
+        } catch (_: Exception) {
+        }
+        screenMuxer = null
         try {
             mediaRecorder?.reset()
             mediaRecorder?.release()

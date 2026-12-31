@@ -108,6 +108,14 @@ class MainActivity : FlutterActivity() {
             launchMediaProjectionIntent(projectionAction)
             return
         }
+        if (intent.getBooleanExtra(FloatingCaptureService.EXTRA_REQUEST_AUDIO_PERMISSION, false)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_CODE_RECORD_AUDIO)
+            }
+            return
+        }
         if (!shareIntentReady && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
             pendingShareIntents.add(intent)
             return
@@ -974,10 +982,12 @@ class MainActivity : FlutterActivity() {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             val cb = pendingAudioPermissionResult
             pendingAudioPermissionResult = null
-            if (granted) {
-                cb?.success(startVoiceRecordingInternal())
-            } else {
-                cb?.success(false)
+            if (cb != null) {
+                if (granted) {
+                    cb.success(startVoiceRecordingInternal())
+                } else {
+                    cb.success(false)
+                }
             }
         }
     }
