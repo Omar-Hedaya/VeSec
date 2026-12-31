@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
@@ -263,7 +262,10 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
                     children: [
                       Text(p.basename(_videoFile!.path), style: const TextStyle(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text(_fileSize.asReadableFileSize, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey)),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(_fileSize.asReadableFileSize, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey)),
+                      ),
                       const SizedBox(height: 2),
                       Directionality(
                         textDirection: TextDirection.ltr,
@@ -278,24 +280,21 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
+                Text(ModStrings.videoMaxDurationLabel, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    Text(ModStrings.videoMaxDurationLabel, style: Theme.of(context).textTheme.bodySmall),
-                    const Spacer(),
-                    Wrap(
-                      spacing: 4,
-                      children: [
-                        for (final secs in [30.0, 60.0, 180.0, 600.0])
-                          ChoiceChip(
-                            label: Text('${secs.round()}s', style: const TextStyle(fontSize: 11)),
-                            selected: _maxSeconds == secs,
-                            onSelected: (_) => setState(() {
-                              _maxSeconds = secs;
-                              _range = RangeValues(_range.start.clamp(0, secs - 1), _range.end.clamp(1, secs));
-                            }),
-                          ),
-                      ],
-                    ),
+                    for (final secs in [30.0, 60.0, 180.0, 600.0])
+                      ChoiceChip(
+                        label: Text('${secs.round()}s', style: const TextStyle(fontSize: 11)),
+                        selected: _maxSeconds == secs,
+                        onSelected: (_) => setState(() {
+                          _maxSeconds = secs;
+                          _range = RangeValues(_range.start.clamp(0, secs - 1), _range.end.clamp(1, secs));
+                        }),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -317,7 +316,7 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _processing ? null : () => Navigator.of(context).pop(), child: Text(t.general.cancel)),
+        TextButton(onPressed: _processing ? null : () => Navigator.of(context).pop(), child: Text(ModStrings.cancel)),
         if (hasVideo)
           TextButton(
             onPressed: _processing

@@ -74,12 +74,71 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     final file = File(path);
     if (!await file.exists() || !mounted) return;
     if (type == 'video') {
-      final result = await VideoTrimmerDialog.open(context, initialVideoFile: file);
-      if (result == null || !mounted) return;
-      await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: result.files, converter: CrossFileConverters.convertFile));
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message)));
-      }
+      final sizeBytes = await file.length();
+      if (!mounted) return;
+      final sizeLabel = sizeBytes.asReadableFileSize;
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetCtx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'تم تسجيل الفيديو',
+                  style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    '${p.basename(file.path)} • $sizeLabel',
+                    style: Theme.of(sheetCtx).textTheme.bodySmall?.copyWith(color: Colors.grey),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  leading: const Icon(Icons.send_rounded, color: Color(0xFF00E5FF)),
+                  title: const Text('إرسال الفيديو الأصلي'),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    final cross = await CrossFileConverters.convertFile(file);
+                    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت إضافة الفيديو إلى قائمة الإرسال')));
+                    }
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.content_cut_rounded),
+                  title: const Text('قص الفيديو (اختياري)'),
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    final result = await VideoTrimmerDialog.open(context, initialVideoFile: file);
+                    if (result == null || !mounted) return;
+                    await ref
+                        .redux(selectedSendingFilesProvider)
+                        .dispatchAsync(AddFilesAction(files: result.files, converter: CrossFileConverters.convertFile));
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message)));
+                    }
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.close_rounded, color: Colors.grey),
+                  title: const Text('إلغاء'),
+                  onTap: () => Navigator.of(sheetCtx).pop(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
       return;
     }
     final edited = await MediaImageEditorDialog.open(context, file);

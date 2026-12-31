@@ -98,7 +98,20 @@ class FloatingCaptureService : Service() {
     private var recordingBarView: LinearLayout? = null
     private var recordingBarParams: WindowManager.LayoutParams? = null
     private var recordingStatusLabel: TextView? = null
+    private var recordingTimerLabel: TextView? = null
     private var recordingPauseButton: TextView? = null
+    private var isRecordingBarCollapsed = false
+    private var recordingElapsedSeconds = 0
+    private val recordingTimerRunnable = object : Runnable {
+        override fun run() {
+            if (!isRecording) return
+            if (!isRecordingPaused) {
+                recordingElapsedSeconds++
+                updateRecordingTimerUI()
+            }
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
 
     // Settings dialog overlay & countdown overlay & crop overlay
     private var settingsOverlayView: View? = null
@@ -426,7 +439,11 @@ class FloatingCaptureService : Service() {
 
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        toggleMenu()
+                        if (isRecording && isRecordingBarCollapsed) {
+                            setRecordingBarCollapsed(false)
+                        } else {
+                            toggleMenu()
+                        }
                     }
                     true
                 }
@@ -456,9 +473,18 @@ class FloatingCaptureService : Service() {
         return TextView(this).apply {
             text = label
             setTextColor(textColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            setOnClickListener { onClick() }
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            minWidth = dp(168)
+            isClickable = true
+            isFocusable = false
+            var fired = false
+            setOnClickListener {
+                if (!fired) {
+                    fired = true
+                    onClick()
+                }
+            }
         }
     }
 
@@ -606,19 +632,68 @@ class FloatingCaptureService : Service() {
     }
 
     // -------------------------------------------------------------------------
-    // Floating red recording indicator bar (Pause / Resume + Stop)
+    // Floating red recording indicator bar (Timer + Pause/Resume + Stop + Collapse)
     // -------------------------------------------------------------------------
+    private fun formatElapsed(seconds: Int): String {
+        val m = seconds / 60
+        val s = seconds % 60
+        return String.format("%02d:%02d", m, s)
+    }
+
+    private fun updateRecordingTimerUI() {
+        recordingTimerLabel?.text = formatElapsed(recordingElapsedSeconds)
+    }
+
+    private fun setRecordingBarCollapsed(collapsed: Boolean) {
+        isRecordingBarCollapsed = collapsed
+        val bar = recordingBarView
+        val bubble = bubbleView
+        if (collapsed) {
+            bubble?.animate()?.alpha(0.45f)?.setDuration(180L)?.start()
+            if (bar != null) {
+                bar.animate()
+                    .alpha(0f)
+                    .translationX(-dp(16).toFloat())
+                    .setDuration(180L)
+                    .withEndAction {
+                        if (isRecordingBarCollapsed) {
+                            bar.visibility = View.GONE
+                        }
+                    }
+                    .start()
+            }
+        } else {
+            bubble?.animate()?.alpha(1.0f)?.setDuration(180L)?.start()
+            if (bar != null) {
+                bar.visibility = View.VISIBLE
+                bar.alpha = 0f
+                bar.translationX = -dp(16).toFloat()
+                bar.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(180L)
+                    .start()
+            }
+        }
+    }
+
     private fun showRecordingBar() {
         val wm = windowManager ?: return
         if (recordingBarView != null) {
+            setRecordingBarCollapsed(false)
             updateRecordingBarUI()
             return
         }
 
+        isRecordingBarCollapsed = false
+        recordingElapsedSeconds = 0
+        mainHandler.removeCallbacks(recordingTimerRunnable)
+        mainHandler.postDelayed(recordingTimerRunnable, 1000L)
+
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(6), dp(8), dp(6))
+            setPadding(dp(10), dp(6), dp(6), dp(6))
             background = GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
                 setColor(Color.parseColor("#E61A0E12"))
@@ -634,10 +709,20 @@ class FloatingCaptureService : Service() {
             setTextColor(Color.parseColor("#FF5252"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, dp(8), 0)
+            setPadding(0, 0, dp(6), 0)
         }
         recordingStatusLabel = status
         bar.addView(status)
+
+        val timerTv = TextView(this).apply {
+            text = formatElapsed(0)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.MONOSPACE
+            setPadding(0, 0, dp(8), 0)
+        }
+        recordingTimerLabel = timerTv
+        bar.addView(timerTv)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val pauseBtn = TextView(this).apply {
@@ -645,6 +730,8 @@ class FloatingCaptureService : Service() {
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 typeface = Typeface.DEFAULT_BOLD
+                isClickable = true
+                isFocusable = false
                 setPadding(dp(10), dp(4), dp(10), dp(4))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(12).toFloat()
@@ -666,6 +753,8 @@ class FloatingCaptureService : Service() {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.DEFAULT_BOLD
+            isClickable = true
+            isFocusable = false
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
@@ -674,6 +763,18 @@ class FloatingCaptureService : Service() {
             setOnClickListener { stopScreenRecording(emitResult = true) }
         }
         bar.addView(stopBtn)
+
+        val collapseBtn = TextView(this).apply {
+            text = "<"
+            setTextColor(Color.parseColor("#CFD8DC"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            isClickable = true
+            isFocusable = false
+            setPadding(dp(9), dp(3), dp(7), dp(3))
+            setOnClickListener { setRecordingBarCollapsed(true) }
+        }
+        bar.addView(collapseBtn)
 
         val bParams = bubbleParams
         val params = WindowManager.LayoutParams(
@@ -690,6 +791,7 @@ class FloatingCaptureService : Service() {
 
         recordingBarView = bar
         recordingBarParams = params
+        bubbleView?.alpha = 1.0f
         try {
             wm.addView(bar, params)
         } catch (_: Exception) {
@@ -717,9 +819,14 @@ class FloatingCaptureService : Service() {
             setTextColor(if (isRecordingPaused) Color.parseColor("#FFD54F") else Color.parseColor("#FF5252"))
         }
         recordingPauseButton?.text = if (isRecordingPaused) "Resume" else "Pause"
+        updateRecordingTimerUI()
     }
 
     private fun hideRecordingBar() {
+        mainHandler.removeCallbacks(recordingTimerRunnable)
+        isRecordingBarCollapsed = false
+        recordingElapsedSeconds = 0
+        bubbleView?.alpha = 1.0f
         val wm = windowManager
         val bar = recordingBarView
         if (wm != null && bar != null) {
@@ -731,6 +838,7 @@ class FloatingCaptureService : Service() {
         recordingBarView = null
         recordingBarParams = null
         recordingStatusLabel = null
+        recordingTimerLabel = null
         recordingPauseButton = null
     }
 
