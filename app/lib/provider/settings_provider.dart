@@ -7,6 +7,7 @@ import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/model/state/settings_state.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/window_dimensions_provider.dart';
+import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_isolates/isolate.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -180,9 +181,13 @@ class SettingsService extends PureNotifier<SettingsState> {
   }
 
   Future<void> setDestination(String? destination) async {
-    await _persistence.setDestination(destination);
+    final resolved = (destination != null && destination.trim().isNotEmpty) ? resolveVeSecRootPath(destination) : null;
+    if (resolved != null) {
+      await ensureVeSecSubfolders(resolved);
+    }
+    await _persistence.setDestination(resolved);
     state = state.copyWith(
-      destination: destination,
+      destination: resolved,
     );
   }
 

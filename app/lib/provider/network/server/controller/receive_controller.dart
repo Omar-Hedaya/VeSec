@@ -87,7 +87,9 @@ class ReceiveController {
     }
 
     final settings = server.ref.read(settingsProvider);
-    final destinationDir = settings.destination ?? await getDefaultDestinationDirectory();
+    final rawDestination = settings.destination ?? await getDefaultDestinationDirectory();
+    final destinationDir = resolveVeSecRootPath(rawDestination);
+    await ensureVeSecSubfolders(destinationDir);
     final cacheDir = await getCacheDirectory();
     final sessionId = event.sessionId;
     final files = {

@@ -7,10 +7,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/windows_screenshot_helper.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:refena_flutter/refena_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum _EditorTool { draw, highlight, arrow, rect, circle, redact }
@@ -623,6 +627,7 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
   Future<void> _saveEditedImage({bool queueForSend = true}) async {
     setState(() => _saving = true);
     try {
+      final settings = context.ref.read(settingsProvider);
       final format = _exportFormat;
       final ext = format == _ExportFormat.jpg ? 'jpg' : 'png';
       final bytes = await _renderEditedBytes(format: format);
@@ -634,21 +639,15 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
           Navigator.of(context).pop(outFile);
         }
       } else {
-        Directory targetDir;
-        if (Platform.isAndroid) {
-          final publicDownloads = Directory('/storage/emulated/0/Download/VeSec');
-          if (!await publicDownloads.exists()) {
-            try {
-              await publicDownloads.create(recursive: true);
-            } catch (_) {}
-          }
-          if (await publicDownloads.exists()) {
-            targetDir = publicDownloads;
-          } else {
-            targetDir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
-          }
-        } else {
-          targetDir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
+        final basePath = settings.destination ?? await getDefaultDestinationDirectory();
+        final resolvedDirPath = await resolveVeSecSaveDirectory(
+          basePath: basePath,
+          autoSort: settings.sortFilesByType,
+          category: 'Images',
+        );
+        Directory targetDir = Directory(resolvedDirPath);
+        if (!await targetDir.exists()) {
+          targetDir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
         }
         final outFile = File('${targetDir.path}${Platform.pathSeparator}VeSec_edited_${DateTime.now().millisecondsSinceEpoch}.$ext');
         await outFile.writeAsBytes(bytes, flush: true);

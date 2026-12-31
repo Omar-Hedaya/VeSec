@@ -17,11 +17,14 @@ import 'package:localsend_app/provider/tv_provider.dart';
 import 'package:localsend_app/provider/version_provider.dart';
 import 'package:localsend_app/util/alias_generator.dart';
 import 'package:localsend_app/util/device_type_ext.dart';
+import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/i18n.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/device_info_helper.dart';
+import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/macos_channel.dart';
+import 'package:localsend_app/util/native/open_folder.dart';
 import 'package:localsend_app/util/native/pick_directory_path.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/settings_backup_helper.dart';
@@ -382,14 +385,6 @@ class SettingsTab extends StatelessWidget {
                   },
                 ),
                 _BooleanEntry(
-                  label: ModStrings.sortFilesIntoSubfolders,
-                  description: ModStrings.descSortSubfolders,
-                  value: vm.settings.sortFilesByType,
-                  onChanged: (b) async {
-                    await ref.notifier(settingsProvider).setSortFilesByType(b);
-                  },
-                ),
-                _BooleanEntry(
                   label: ModStrings.warnBeforeAutoAcceptApk,
                   description: ModStrings.descWarnAutoAcceptApk,
                   value: vm.settings.warnBeforeAutoAcceptApk,
@@ -490,37 +485,75 @@ class SettingsTab extends StatelessWidget {
                 ),
                 if (checkPlatformWithFileSystem())
                   _SettingsEntry(
-                    label: t.settingsTab.receive.destination,
+                    label: ModStrings.downloadPathLabel,
                     description: ModStrings.descDestination,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        backgroundColor: Theme.of(context).inputDecorationTheme.fillColor,
-                        shape: RoundedRectangleBorder(borderRadius: Theme.of(context).inputDecorationTheme.borderRadius),
-                        foregroundColor: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      onPressed: () async {
-                        if (vm.settings.destination != null) {
-                          await ref.notifier(settingsProvider).setDestination(null);
-                          if (defaultTargetPlatform == TargetPlatform.macOS) {
-                            await removeExistingDestinationAccess();
-                          }
-                          return;
-                        }
-
-                        final directory = await pickDirectoryPath();
-                        if (directory != null) {
-                          if (defaultTargetPlatform == TargetPlatform.macOS) {
-                            await persistDestinationFolderAccess(directory);
-                          }
-                          await ref.notifier(settingsProvider).setDestination(directory);
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Text(vm.settings.destination ?? t.settingsTab.receive.downloads, style: Theme.of(context).textTheme.titleMedium),
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: TextButton(
+                            style: TextButton.styleFrom(
+                              backgroundColor: Theme.of(context).inputDecorationTheme.fillColor,
+                              shape: RoundedRectangleBorder(borderRadius: Theme.of(context).inputDecorationTheme.borderRadius),
+                              foregroundColor: Theme.of(context).colorScheme.onSurface,
+                            ),
+                            onPressed: () async {
+                              final directory = await pickDirectoryPath();
+                              if (directory != null) {
+                                final resolved = resolveVeSecRootPath(directory);
+                                if (defaultTargetPlatform == TargetPlatform.macOS) {
+                                  await persistDestinationFolderAccess(resolved);
+                                }
+                                await ref.notifier(settingsProvider).setDestination(resolved);
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  vm.settings.destination ?? '${t.settingsTab.receive.downloads}/VeSec',
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: ModStrings.openFolderLabel,
+                          icon: const Icon(Icons.folder_open_rounded, size: 20),
+                          onPressed: () async {
+                            final base = vm.settings.destination ?? await getDefaultDestinationDirectory();
+                            final vesecFolder = resolveVeSecRootPath(base);
+                            await ensureVeSecSubfolders(vesecFolder);
+                            await openFolder(folderPath: vesecFolder);
+                          },
+                        ),
+                        if (vm.settings.destination != null)
+                          IconButton(
+                            tooltip: t.general.reset,
+                            icon: const Icon(Icons.restart_alt_rounded, size: 20),
+                            onPressed: () async {
+                              await ref.notifier(settingsProvider).setDestination(null);
+                              if (defaultTargetPlatform == TargetPlatform.macOS) {
+                                await removeExistingDestinationAccess();
+                              }
+                            },
+                          ),
+                      ],
                     ),
                   ),
+                _BooleanEntry(
+                  label: ModStrings.sortFilesIntoSubfolders,
+                  description: ModStrings.descSortSubfolders,
+                  value: vm.settings.sortFilesByType,
+                  onChanged: (b) async {
+                    await ref.notifier(settingsProvider).setSortFilesByType(b);
+                  },
+                ),
                 if (checkPlatformWithGallery())
                   _BooleanEntry(
                     label: t.settingsTab.receive.saveToGallery,

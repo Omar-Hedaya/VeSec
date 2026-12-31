@@ -4,12 +4,16 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/open_file.dart';
 import 'package:localsend_isolates/model/file_type.dart' as ls_file_type;
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:refena_flutter/refena_flutter.dart';
 
 /// Result returned from [VideoTrimmerDialog] (either a real trimmed clip or safe fallback).
 class VideoTrimResult {
@@ -42,12 +46,16 @@ class VideoTrimmerDialog extends StatefulWidget {
     );
   }
 
-  /// Formats a recorded/saved file path cleanly as `Download/VeSec/<filename>` when applicable.
+  /// Formats a recorded/saved file path cleanly as `Download/VeSec/...` or `VeSec/...` when applicable.
   static String formatShortPath(String fullPath) {
     final normalized = fullPath.replaceAll('\\', '/');
-    final idx = normalized.indexOf('Download/VeSec/');
-    if (idx != -1) {
-      return normalized.substring(idx);
+    final dlIdx = normalized.indexOf('Download/VeSec/');
+    if (dlIdx != -1) {
+      return normalized.substring(dlIdx);
+    }
+    final vesecIdx = normalized.indexOf('VeSec/');
+    if (vesecIdx != -1) {
+      return normalized.substring(vesecIdx);
     }
     return p.basename(fullPath);
   }
@@ -254,22 +262,19 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
     if (source == null) return;
     setState(() => _processing = true);
     try {
+      final settings = context.ref.read(settingsProvider);
       String savedPath = source.path;
       final normalized = source.path.replaceAll('\\', '/');
-      if (!normalized.contains('Download/VeSec/') && !source.path.startsWith('content://') && await source.exists()) {
-        Directory targetDir;
-        if (Platform.isAndroid) {
-          final publicDownloads = Directory('/storage/emulated/0/Download/VeSec');
-          if (!await publicDownloads.exists()) {
-            try {
-              await publicDownloads.create(recursive: true);
-            } catch (_) {}
-          }
-          targetDir = await publicDownloads.exists()
-              ? publicDownloads
-              : (await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory());
-        } else {
-          targetDir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
+      if (!normalized.contains('/VeSec/') && !source.path.startsWith('content://') && await source.exists()) {
+        final basePath = settings.destination ?? await getDefaultDestinationDirectory();
+        final resolvedDirPath = await resolveVeSecSaveDirectory(
+          basePath: basePath,
+          autoSort: settings.sortFilesByType,
+          category: 'Videos',
+        );
+        var targetDir = Directory(resolvedDirPath);
+        if (!await targetDir.exists()) {
+          targetDir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
         }
         final destFile = File('${targetDir.path}${Platform.pathSeparator}${p.basename(source.path)}');
         if (destFile.path != source.path) {

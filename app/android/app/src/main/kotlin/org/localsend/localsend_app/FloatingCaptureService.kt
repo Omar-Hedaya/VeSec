@@ -1637,9 +1637,12 @@ class FloatingCaptureService : Service() {
             }
 
             val fileName = "vesec_rec_${System.currentTimeMillis()}.mp4"
+            val flutterPrefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val autoSort = flutterPrefs.getBoolean("flutter.ls_sort_files_by_type", true)
+            val subFolder = if (autoSort) "VeSec/Videos" else "VeSec"
             val downloadsDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "VeSec",
+                subFolder,
             )
             var pendingUri: Uri? = null
             var pfd: ParcelFileDescriptor? = null
@@ -1651,7 +1654,7 @@ class FloatingCaptureService : Service() {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                         put(MediaStore.Downloads.MIME_TYPE, "video/mp4")
-                        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/VeSec")
+                        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$subFolder")
                         put(MediaStore.Downloads.IS_PENDING, 1)
                     }
                     val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -1795,16 +1798,19 @@ class FloatingCaptureService : Service() {
     private fun moveTempCacheVideoToDownloads(tempFile: File): String? {
         if (!tempFile.exists() || tempFile.length() <= 0L) return null
         val fileName = tempFile.name
+        val flutterPrefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val autoSort = flutterPrefs.getBoolean("flutter.ls_sort_files_by_type", true)
+        val subFolder = if (autoSort) "VeSec/Videos" else "VeSec"
         val downloadsDir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "VeSec",
+            subFolder,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                     put(MediaStore.Downloads.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/VeSec")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$subFolder")
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)

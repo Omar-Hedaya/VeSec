@@ -38,7 +38,9 @@ class ModStrings {
   static String get batteryOptimized => _isAr ? 'اضغط لتعطيل التقييد' : 'Tap to disable optimization';
 
   // Settings - Receive
-  static String get sortFilesIntoSubfolders => _isAr ? 'فرز الملفات في مجلدات فرعية' : 'Sort received files into subfolders';
+  static String get sortFilesIntoSubfolders => _isAr ? 'فرز الملفات تلقائياً حسب النوع' : 'Auto-sort received files by category';
+  static String get downloadPathLabel => _isAr ? 'مسار حفظ الملفات' : 'Download Path';
+  static String get openFolderLabel => _isAr ? 'فتح المجلد' : 'Open Folder';
   static String get warnBeforeAutoAcceptApk => _isAr ? 'تنبيه قبل قبول ملفات APK تلقائياً' : 'Warn before auto-accepting APK / executables';
   static String get incomingRequestSound => _isAr ? 'نغمة طلب استقبال جديد' : 'Incoming request sound';
   static String get transferCompleteSound => _isAr ? 'نغمة اكتمال النقل' : 'Transfer completed sound';
@@ -738,7 +740,9 @@ class ModStrings {
   static String get descQuickSave => _isAr ? 'قبول وحفظ الملفات تلقائياً من أي جهاز' : 'Auto-accept incoming files from any device';
   static String get descQuickSaveFavorites => _isAr ? 'قبول تلقائي من الأجهزة المفضلة فقط' : 'Auto-accept only from trusted favorites';
   static String get descRequirePin => _isAr ? 'طلب رمز PIN قبل استقبال أي ملف' : 'Require a PIN before accepting transfers';
-  static String get descSortSubfolders => _isAr ? 'فرز تلقائي في صور، مستندات، APK، إلخ' : 'Auto-sort into Images, Docs, APKs, etc.';
+  static String get descSortSubfolders => _isAr
+      ? 'Images, Videos, Audio, Docs, Archives, App, Other داخل مجلد VeSec'
+      : 'Into Images, Videos, Audio, Docs, Archives, App, Other inside VeSec';
   static String get descWarnAutoAcceptApk => _isAr ? 'سؤال للتأكيد قبل حفظ ملفات APK تلقائياً' : 'Prompt before auto-accepting APK files';
   static String get descIncomingSound => _isAr ? 'صوت التنبيه عند وصول طلب استلام جديد' : 'Alert sound for new incoming requests';
   static String get descCompleteSound => _isAr ? 'صوت التنبيه عند اكتمال عملية النقل' : 'Alert sound when a transfer completes';

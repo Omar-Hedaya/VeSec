@@ -528,7 +528,7 @@ class PersistenceService {
   }
 
   bool isSortFilesByType() {
-    return _prefs.getBool(_sortFilesByType) ?? false;
+    return _prefs.getBool(_sortFilesByType) ?? true;
   }
 
   Future<void> setSortFilesByType(bool sortFilesByType) async {
