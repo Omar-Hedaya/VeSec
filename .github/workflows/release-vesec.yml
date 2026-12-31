@@ -126,6 +126,7 @@ jobs:
   build-android-arm64:
     needs: prepare-tag
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -158,6 +159,26 @@ jobs:
         with:
           targets: aarch64-linux-android
 
+      - name: Cache Rust/Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android-arm64
+          cache-on-failure: true
+          workspaces: |
+            packages/localsend_isolates/rust -> target
+            . -> target
+
+      - name: Cache Gradle and cargokit build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            app/build/rust_lib_localsend_app
+          key: ${{ runner.os }}-android-gradle-cargokit-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties', 'Cargo.lock', 'packages/localsend_isolates/rust/Cargo.toml', 'packages/core/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-android-gradle-cargokit-
+
       - name: Configure Android release signing (required)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -183,17 +204,26 @@ jobs:
           storeFile=keystore/release.jks
           EOF
 
+      - name: Disable Gradle daemon for CI build
+        run: |
+          if [ -f app/android/gradle.properties ]; then
+            sed -i '/^org\.gradle\.daemon=/d' app/android/gradle.properties
+          fi
+          echo "org.gradle.daemon=false" >> app/android/gradle.properties
+
       - name: Install Dart/Flutter dependencies
         working-directory: app
         run: flutter pub get
 
       - name: Build Android APK (arm64-v8a)
         working-directory: app
+        env:
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
         run: |
           COMPUTED_VERSION="${{ needs.prepare-tag.outputs.computed_version }}"
           VERSION_CODE="${{ needs.prepare-tag.outputs.version_code }}"
           echo "Building Android APK v${COMPUTED_VERSION} (versionCode=${VERSION_CODE}, commit=${{ needs.prepare-tag.outputs.short_sha }})"
-          flutter build apk --release --target-platform android-arm64 \
+          flutter build apk --release --target-platform android-arm64 --verbose \
             --build-name="${COMPUTED_VERSION}" \
             --build-number="${VERSION_CODE}" \
             --dart-define=VESEC_BUILD_SHA=${{ github.sha }} \
