@@ -955,7 +955,7 @@ class FloatingCaptureService : Service() {
 
         var audio = prefs.getString(PREF_AUDIO_SOURCE, "none") ?: "none"
         var resolution = prefs.getString(PREF_RESOLUTION, "1080p") ?: "1080p"
-        var orientation = prefs.getString(PREF_ORIENTATION, "auto") ?: "auto"
+        var recordingOrientation = prefs.getString(PREF_ORIENTATION, "auto") ?: "auto"
         var fps = prefs.getInt(PREF_FPS, 30)
         var bitrateQuality = prefs.getString(PREF_BITRATE_QUALITY, "normal") ?: "normal"
         var countdown = prefs.getBoolean(PREF_COUNTDOWN, true)
@@ -1065,9 +1065,9 @@ class FloatingCaptureService : Service() {
             contentHolder.addView(makeSectionLabel("اتجاه التسجيل"))
             contentHolder.addView(
                 makeScrollRow { row ->
-                    row.addView(makeOptionPill("تلقائي", orientation == "auto") { orientation = "auto"; rebuildOptions() })
-                    row.addView(makeOptionPill("بالطول", orientation == "portrait") { orientation = "portrait"; rebuildOptions() })
-                    row.addView(makeOptionPill("بالعرض", orientation == "landscape") { orientation = "landscape"; rebuildOptions() })
+                    row.addView(makeOptionPill("تلقائي", recordingOrientation == "auto") { recordingOrientation = "auto"; rebuildOptions() })
+                    row.addView(makeOptionPill("بالطول", recordingOrientation == "portrait") { recordingOrientation = "portrait"; rebuildOptions() })
+                    row.addView(makeOptionPill("بالعرض", recordingOrientation == "landscape") { recordingOrientation = "landscape"; rebuildOptions() })
                 },
             )
 
@@ -1123,7 +1123,7 @@ class FloatingCaptureService : Service() {
                 prefs.edit()
                     .putString(PREF_AUDIO_SOURCE, audio)
                     .putString(PREF_RESOLUTION, resolution)
-                    .putString(PREF_ORIENTATION, orientation)
+                    .putString(PREF_ORIENTATION, recordingOrientation)
                     .putInt(PREF_FPS, fps)
                     .putString(PREF_BITRATE_QUALITY, bitrateQuality)
                     .putBoolean(PREF_COUNTDOWN, countdown)
