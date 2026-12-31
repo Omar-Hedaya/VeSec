@@ -180,8 +180,7 @@ class _VideoTrimmerDialogState extends State<VideoTrimmerDialog> {
         final startArg = _range.start.round().toString();
         final endArg = _range.end.round().toString();
         var proc = await Process.run('ffmpeg', _buildFfmpegArgs(source, outFile, startArg, endArg));
-        if ((proc.exitCode != 0 || !await outFile.exists() || await outFile.length() == 0) &&
-            _qualityPreset != _VideoQualityPreset.original) {
+        if ((proc.exitCode != 0 || !await outFile.exists() || await outFile.length() == 0) && _qualityPreset != _VideoQualityPreset.original) {
           // If libx264/aac encoding failed, retry lossless stream-copy.
           proc = await Process.run('ffmpeg', ['-y', '-i', source.path, '-ss', startArg, '-to', endArg, '-c', 'copy', outFile.path]);
         }

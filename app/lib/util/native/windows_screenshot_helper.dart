@@ -50,7 +50,8 @@ $boundsExpr
     final scriptFile = File('${tempDir.path}${Platform.pathSeparator}vesec_snip_${DateTime.now().millisecondsSinceEpoch}.ps1');
     final escapedPath = outPath.replaceAll("'", "''");
 
-    final script = '''
+    final script =
+        '''
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 \$ErrorActionPreference = 'Stop'
