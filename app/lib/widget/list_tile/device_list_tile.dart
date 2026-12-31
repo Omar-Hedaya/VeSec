@@ -201,7 +201,7 @@ class _OnlineAvatarCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final borderColor = Theme.of(context).colorScheme.secondaryContainerIfDark;
+    final borderColor = Theme.of(context).colorScheme.secondaryContainerIfDark ?? Theme.of(context).colorScheme.surfaceContainerLow;
     return Stack(
       clipBehavior: Clip.none,
       children: [
