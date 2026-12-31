@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_highlight/flutter_highlight.dart';
+import 'package:flutter_highlight/themes/atom-one-dark.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -161,18 +163,35 @@ class _SpoilerBlurTextState extends State<SpoilerBlurText> {
   }
 }
 
-/// Lightweight Markdown renderer supporting fenced ```code``` blocks (with Copy button),
-/// `*bold*`, `_italic_`, and inline `` `code` ``.
+/// Fast O(n) check for markdown, code, or math markers so plain-text messages skip all regex parsing.
+bool hasChatRichFormatting(String text) {
+  return text.contains('`') || text.contains(r'$') || text.contains('*') || text.contains('_');
+}
+
+/// Lightweight, offline-first chat message renderer supporting:
+/// - Fast-path plain text (`BidiAutoText`) when no markdown/code/math markers are present
+/// - Fenced `` ```lang ... ``` `` code blocks with `flutter_highlight`, LTR horizontal scroll,
+///   language header, Copy button, and collapse/expand (> 20 lines)
+/// - Pure-Flutter LTR LaTeX math (`$$...$$` blocks and `$...$` inline) with safe raw fallback
+/// - Inline `**bold**`, `*italic*`, `_italic_`, `` `code` ``, and clickable URLs
 class LightweightMarkdownText extends StatelessWidget {
   final String text;
   final TextStyle? style;
 
   const LightweightMarkdownText(this.text, {this.style, super.key});
 
+  static final _blockRegex = RegExp(
+    r'```([a-zA-Z0-9_+#.-]*)[ \t]*\n?([\s\S]*?)```|\$\$([\s\S]+?)\$\$',
+  );
+
   @override
   Widget build(BuildContext context) {
-    final codeBlockRegex = RegExp(r'```[\w]*\n?([\s\S]*?)```');
-    final matches = codeBlockRegex.allMatches(text).toList();
+    // Fast-path: keep plain-text messages lightweight with zero regex scanning.
+    if (!hasChatRichFormatting(text) && !text.contains('http') && !text.contains('www.')) {
+      return BidiAutoText(text, style: style);
+    }
+
+    final matches = _blockRegex.allMatches(text).toList();
     if (matches.isEmpty) {
       return _buildInline(context, text);
     }
@@ -184,8 +203,14 @@ class LightweightMarkdownText extends StatelessWidget {
         final before = text.substring(cursor, m.start).trim();
         if (before.isNotEmpty) parts.add(_buildInline(context, before));
       }
-      final code = (m.group(1) ?? '').trimRight();
-      parts.add(_CollapsibleCodeBlock(code: code));
+      final mathContent = m.group(3);
+      if (mathContent != null) {
+        parts.add(_LatexBlock(formula: mathContent.trim()));
+      } else {
+        final lang = (m.group(1) ?? '').trim();
+        final code = (m.group(2) ?? '').trimRight();
+        parts.add(_CollapsibleCodeBlock(code: code, language: lang));
+      }
       cursor = m.end;
     }
     if (cursor < text.length) {
@@ -213,7 +238,7 @@ class _InlineFormattedText extends StatefulWidget {
 
 class _InlineFormattedTextState extends State<_InlineFormattedText> {
   static final _tokenRegex = RegExp(
-    r'(`[^`]+`|\*[^*]+\*|_[^_]+_|(?:https?://|www\.)[^\s<>"]+)',
+    r'(`[^`\n]+`|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_|(?:https?://|www\.)[^\s<>"]+)',
     caseSensitive: false,
   );
   static final _trailingPunctuation = RegExp(r'[.,;!?\)\]]+$');
@@ -252,8 +277,10 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
     }
 
     final baseStyle = widget.style ?? DefaultTextStyle.of(context).style;
-    final linkColor = Theme.of(context).brightness == Brightness.dark ? const Color(0xFF00E5FF) : Theme.of(context).colorScheme.primary;
-    final spans = <TextSpan>[];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final linkColor = isDark ? const Color(0xFF00E5FF) : Theme.of(context).colorScheme.primary;
+    final mathColor = isDark ? const Color(0xFFA5D6FF) : Theme.of(context).colorScheme.primary;
+    final spans = <InlineSpan>[];
     var cursor = 0;
 
     for (final m in matches) {
@@ -266,17 +293,48 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
         spans.add(
           TextSpan(
             text: tok.substring(1, tok.length - 1),
-            style: const TextStyle(fontFamily: 'monospace', backgroundColor: Colors.black38),
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: (baseStyle.fontSize ?? 14) - 0.5,
+              backgroundColor: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08),
+            ),
           ),
         );
-      } else if (tok.startsWith('*')) {
+      } else if (tok.startsWith(r'$') && tok.endsWith(r'$') && tok.length > 2) {
+        final expr = tok.substring(1, tok.length - 1);
+        final rendered = _safeRenderLatex(expr);
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                rendered,
+                style: baseStyle.copyWith(
+                  fontFamily: 'monospace',
+                  color: mathColor,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        );
+      } else if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
         spans.add(
           TextSpan(
-            text: tok.substring(1, tok.length - 1),
+            text: tok.substring(2, tok.length - 2),
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         );
-      } else if (tok.startsWith('_')) {
+      } else if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
+        spans.add(
+          TextSpan(
+            text: tok.substring(1, tok.length - 1),
+            style: const TextStyle(fontStyle: FontStyle.italic),
+          ),
+        );
+      } else if (tok.startsWith('_') && tok.endsWith('_') && tok.length > 2) {
         spans.add(
           TextSpan(
             text: tok.substring(1, tok.length - 1),
@@ -321,84 +379,270 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
   }
 }
 
+/// Safely converts common LaTeX math syntax into clean pure-Flutter Unicode text.
+/// Falls back to the raw input string on any unexpected syntax error.
+String _safeRenderLatex(String raw) {
+  try {
+    var s = raw.trim();
+    if (s.isEmpty) return raw;
+
+    // Fractions: \frac{a}{b} -> (a)/(b)
+    final fracRe = RegExp(r'\\d?frac\{([^{}]+)\}\{([^{}]+)\}');
+    for (var pass = 0; pass < 4 && fracRe.hasMatch(s); pass++) {
+      s = s.replaceAllMapped(fracRe, (m) => '(${m.group(1)})/(${m.group(2)})');
+    }
+
+    // Roots: \sqrt{x} -> √(x)
+    final sqrtRe = RegExp(r'\\sqrt\{([^{}]+)\}');
+    for (var pass = 0; pass < 3 && sqrtRe.hasMatch(s); pass++) {
+      s = s.replaceAllMapped(sqrtRe, (m) => '√(${m.group(1)})');
+    }
+
+    const symbols = <String, String>{
+      r'\alpha': 'α',
+      r'\beta': 'β',
+      r'\gamma': 'γ',
+      r'\delta': 'δ',
+      r'\epsilon': 'ε',
+      r'\theta': 'θ',
+      r'\lambda': 'λ',
+      r'\mu': 'μ',
+      r'\pi': 'π',
+      r'\sigma': 'σ',
+      r'\phi': 'φ',
+      r'\omega': 'ω',
+      r'\Delta': 'Δ',
+      r'\Sigma': '∑',
+      r'\Omega': 'Ω',
+      r'\sum': '∑',
+      r'\prod': '∏',
+      r'\int': '∫',
+      r'\infty': '∞',
+      r'\pm': '±',
+      r'\times': '×',
+      r'\cdot': '·',
+      r'\div': '÷',
+      r'\leq': '≤',
+      r'\le': '≤',
+      r'\geq': '≥',
+      r'\ge': '≥',
+      r'\neq': '≠',
+      r'\ne': '≠',
+      r'\approx': '≈',
+      r'\equiv': '≡',
+      r'\rightarrow': '→',
+      r'\to': '→',
+      r'\leftarrow': '←',
+      r'\Rightarrow': '⇒',
+      r'\Leftrightarrow': '⇔',
+      r'\in': '∈',
+      r'\notin': '∉',
+      r'\subset': '⊂',
+      r'\forall': '∀',
+      r'\exists': '∃',
+      r'\partial': '∂',
+      r'\nabla': '∇',
+      r'\ldots': '…',
+      r'\cdots': '⋯',
+      r'\left': '',
+      r'\right': '',
+    };
+    symbols.forEach((k, v) {
+      s = s.replaceAll(k, v);
+    });
+
+    const supMap = {'0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', 'n': 'ⁿ'};
+    s = s.replaceAllMapped(RegExp(r'\^([0-9+\-n])'), (m) => supMap[m.group(1)!] ?? '^${m.group(1)}');
+    s = s.replaceAllMapped(RegExp(r'\^\{([0-9+\-n]+)\}'), (m) {
+      final chars = m.group(1)!.split('');
+      return chars.every(supMap.containsKey) ? chars.map((c) => supMap[c]!).join() : '^${m.group(1)}';
+    });
+
+    const subMap = {'0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', 'i': 'ᵢ', 'n': 'ₙ'};
+    s = s.replaceAllMapped(RegExp(r'_([0-9in])'), (m) => subMap[m.group(1)!] ?? '_${m.group(1)}');
+    s = s.replaceAllMapped(RegExp(r'_\{([0-9in]+)\}'), (m) {
+      final chars = m.group(1)!.split('');
+      return chars.every(subMap.containsKey) ? chars.map((c) => subMap[c]!).join() : '_${m.group(1)}';
+    });
+
+    return s;
+  } catch (_) {
+    return raw;
+  }
+}
+
+class _LatexBlock extends StatelessWidget {
+  final String formula;
+
+  const _LatexBlock({required this.formula});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final rendered = _safeRenderLatex(formula);
+
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: isDark ? 0.12 : 0.06),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.primary.withValues(alpha: 0.25)),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SelectableText(
+            rendered,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 14.5,
+              height: 1.45,
+              color: isDark ? const Color(0xFFA5D6FF) : colors.primary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CollapsibleCodeBlock extends StatefulWidget {
   final String code;
+  final String language;
 
-  const _CollapsibleCodeBlock({required this.code});
+  const _CollapsibleCodeBlock({
+    required this.code,
+    this.language = '',
+  });
 
   @override
   State<_CollapsibleCodeBlock> createState() => _CollapsibleCodeBlockState();
 }
 
 class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
-  static const _maxCollapsedLines = 12;
+  static const _maxCollapsedLines = 20;
   bool _expanded = false;
+  bool _copied = false;
+
+  Future<void> _copyCode() async {
+    await Clipboard.setData(ClipboardData(text: widget.code));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ModStrings.copied), duration: const Duration(seconds: 1)),
+    );
+    unawaited(
+      Future<void>.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _copied = false);
+      }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final lines = widget.code.split('\n');
     final isLong = lines.length > _maxCollapsedLines;
     final displayCode = (isLong && !_expanded) ? lines.take(_maxCollapsedLines).join('\n') : widget.code;
+    final langLabel = widget.language.isNotEmpty ? widget.language.toLowerCase() : 'code';
 
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Stack(
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 28),
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFF282C34),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                color: const Color(0xFF21252B),
+                child: Row(
+                  children: [
+                    Text(
+                      langLabel,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF9DA5B4),
+                      ),
+                    ),
+                    const Spacer(),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () => unawaited(_copyCode()),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _copied ? Icons.check_rounded : Icons.copy_rounded,
+                              size: 13,
+                              color: _copied ? Colors.greenAccent : const Color(0xFF9DA5B4),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _copied ? ModStrings.copied : ModStrings.copy,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: _copied ? Colors.greenAccent : const Color(0xFF9DA5B4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: widget.language.isNotEmpty
+                    ? HighlightView(
+                        displayCode,
+                        language: widget.language.toLowerCase(),
+                        theme: atomOneDarkTheme,
+                        padding: const EdgeInsets.all(10),
+                        textStyle: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.45),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: SelectableText(
+                          displayCode,
+                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.45, color: Color(0xFFABB2BF)),
+                        ),
+                      ),
+              ),
+              if (isLong)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    onPressed: () => setState(() => _expanded = !_expanded),
                     child: Text(
-                      displayCode,
-                      style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5, color: Color(0xFFE0E0E0)),
+                      _expanded ? ModStrings.collapseCode : '${ModStrings.showFullCode} (${lines.length})',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF61AFEF)),
                     ),
                   ),
                 ),
-                PositionedDirectional(
-                  top: -6,
-                  end: -6,
-                  child: IconButton(
-                    icon: const Icon(Icons.copy, size: 14),
-                    visualDensity: VisualDensity.compact,
-                    tooltip: ModStrings.copy,
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: widget.code));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(ModStrings.copied), duration: const Duration(seconds: 1)),
-                        );
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-            if (isLong)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 4)),
-                  onPressed: () => setState(() => _expanded = !_expanded),
-                  child: Text(
-                    _expanded ? ModStrings.collapseCode : '${ModStrings.showFullCode} (${lines.length})',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

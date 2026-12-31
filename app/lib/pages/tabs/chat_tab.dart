@@ -2864,7 +2864,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                 textDirection: isUrl ? TextDirection.ltr : detectLineDirection(msg.text),
                                                                 child: msg.isSpoiler
                                                                     ? SpoilerBlurText(
-                                                                        child: _hasInlineUrl(msg.text)
+                                                                        child: (!hasChatRichFormatting(msg.text) && _hasInlineUrl(msg.text))
                                                                             ? _LinkifiedChatText(
                                                                                 text: msg.text,
                                                                                 linkColor: colors.primary,
@@ -2872,7 +2872,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                               )
                                                                             : LightweightMarkdownText(msg.text),
                                                                       )
-                                                                    : (_hasInlineUrl(msg.text)
+                                                                    : ((!hasChatRichFormatting(msg.text) && _hasInlineUrl(msg.text))
                                                                           ? _LinkifiedChatText(
                                                                               text: msg.text,
                                                                               linkColor: colors.primary,
