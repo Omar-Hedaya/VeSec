@@ -193,6 +193,16 @@ class ModStrings {
   static String get dismiss => _isAr ? 'إغلاق' : 'Dismiss';
   static String get viewDetails => _isAr ? 'عرض التفاصيل' : 'View Details';
   static String get noReleaseNotes => _isAr ? 'لا توجد تفاصيل إضافية لهذا الإصدار.' : 'No additional details for this release.';
+  static String get updateDryRunTitle => _isAr ? 'تجربة فحص التحديث (Dry Run)' : 'Test Update Check (Dry Run)';
+  static String get updateDryRunSub => _isAr
+      ? 'يفحص GitHub و version.json ويعرض النتائج بدون تنزيل أو تثبيت'
+      : 'Checks GitHub & version.json and shows results without downloading or installing';
+  static String get updateDryRunDialogTitle => _isAr ? 'نتيجة فحص التحديث (Dry Run)' : 'Update Check Dry Run Result';
+  static String get updateDryRunNoDownloadNote =>
+      _isAr ? 'وضع التجربة فقط — لم يتم تنزيل أو تثبيت أي ملفات.' : 'Dry run only — nothing was downloaded or installed.';
+  static String get updateDryRunWouldUpdate => _isAr ? 'نعم — سيتم عرض التحديث وتنزيله' : 'Yes — an update would be triggered';
+  static String get updateDryRunNoUpdate => _isAr ? 'لا — النسخة الحالية هي الأحدث' : 'No — already up to date';
+  static String get updateDryRunCopied => _isAr ? 'تم نسخ تفاصيل الفحص' : 'Dry run details copied';
   static String get windowsUpdateBatHint => _isAr
       ? 'على Windows: يمكنك أيضًا تشغيل ملف Update-VeSec.bat بجانب VeSec.exe لتطبيق التحديث بأمان.'
       : 'On Windows: you can also run Update-VeSec.bat next to VeSec.exe to apply the update safely.';

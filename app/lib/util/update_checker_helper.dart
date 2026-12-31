@@ -24,6 +24,8 @@ class UpdateCheckResult {
   final String releaseNotes;
   final int? statusCode;
   final int? latestVersionCode;
+  final int? assetSizeBytes;
+  final String? tagName;
 
   const UpdateCheckResult({
     this.status = UpdateCheckStatus.updateAvailable,
@@ -40,6 +42,8 @@ class UpdateCheckResult {
     this.releaseNotes = '',
     this.statusCode,
     this.latestVersionCode,
+    this.assetSizeBytes,
+    this.tagName,
   });
 
   /// Returns a clear user-facing identifier for the new release (e.g. `v1.19.3`),
@@ -177,6 +181,7 @@ class UpdateCheckerHelper {
     String? manifestUrl;
     final sha256Assets = <String, String>{};
     final assetsByName = <String, ({String rawName, String url})>{};
+    final assetSizesByName = <String, int>{};
     final assets = json['assets'];
     if (assets is List) {
       final platformTag = detectTargetPlatformTag();
@@ -188,6 +193,12 @@ class UpdateCheckerHelper {
         final url = item['browser_download_url'] as String?;
         if (url == null) continue;
         assetsByName[name] = (rawName: rawName, url: url);
+        final rawSize = item['size'];
+        if (rawSize is int) {
+          assetSizesByName[name] = rawSize;
+        } else if (rawSize is num) {
+          assetSizesByName[name] = rawSize.toInt();
+        }
         if (name == 'version.json' || name == 'release-manifest.json') {
           manifestUrl = url;
           continue;
@@ -346,6 +357,8 @@ class UpdateCheckerHelper {
       releaseNotes: releaseNotes.trim(),
       statusCode: 200,
       latestVersionCode: manifestVersionCode,
+      assetSizeBytes: assetName != null ? assetSizesByName[assetName.toLowerCase()] : null,
+      tagName: rawTag.isNotEmpty ? rawTag : null,
     );
   }
 

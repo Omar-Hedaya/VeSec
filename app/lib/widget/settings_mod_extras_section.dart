@@ -50,7 +50,122 @@ class SettingsModExtrasSection extends StatefulWidget {
 
 class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> with Refena {
   bool _checkingUpdates = false;
+  bool _runningDryRun = false;
   int? _cacheBytes;
+
+  Future<void> _runUpdateDryRun() async {
+    setState(() => _runningDryRun = true);
+    final result = await UpdateCheckerHelper.checkLatest();
+    if (!mounted) return;
+    setState(() => _runningDryRun = false);
+
+    final sizeBytes = result.assetSizeBytes;
+    final sizeText = (sizeBytes != null && sizeBytes > 0)
+        ? '${(sizeBytes / (1024 * 1024)).toStringAsFixed(2)} MB ($sizeBytes bytes)'
+        : '-';
+    final tagText = (result.tagName != null && result.tagName!.isNotEmpty) ? result.tagName! : '-';
+    final latestText = '${result.displayVersionLabel} ($tagText)';
+    final assetText = (result.assetFileName != null && result.assetFileName!.isNotEmpty) ? result.assetFileName! : '-';
+    final urlText = (result.assetDownloadUrl != null && result.assetDownloadUrl!.isNotEmpty) ? result.assetDownloadUrl! : result.releaseUrl;
+    final wouldUpdateText = result.status == UpdateCheckStatus.updateAvailable && result.hasUpdate
+        ? ModStrings.updateDryRunWouldUpdate
+        : (result.status == UpdateCheckStatus.upToDate ? ModStrings.updateDryRunNoUpdate : result.status.name);
+
+    final copySummary = [
+      'Status: ${result.status.name}',
+      'Would update: ${result.hasUpdate}',
+      'Current: ${result.currentVersion}',
+      'Latest: $latestText',
+      'Asset: $assetText',
+      'Size: $sizeText',
+      'URL: $urlText',
+    ].join('\n');
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.bug_report_outlined, size: 20, color: Color(0xFF00E5FF)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(ModStrings.updateDryRunDialogTitle)),
+          ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _dryRunRow(dialogCtx, 'الإصدار الحالي', result.currentVersion),
+                _dryRunRow(dialogCtx, 'أحدث إصدار', latestText),
+                _dryRunRow(dialogCtx, 'الملف المطابق', assetText, ltr: true),
+                _dryRunRow(dialogCtx, 'حجم الملف', sizeText, ltr: true),
+                _dryRunRow(dialogCtx, 'هل سيُفعّل التحديث؟', wouldUpdateText),
+                const SizedBox(height: 8),
+                Text('browser_download_url', style: Theme.of(dialogCtx).textTheme.labelSmall?.copyWith(color: Colors.grey)),
+                const SizedBox(height: 4),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Theme.of(dialogCtx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: SelectableText(
+                      urlText,
+                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  ModStrings.updateDryRunNoDownloadNote,
+                  style: Theme.of(dialogCtx).textTheme.bodySmall?.copyWith(color: const Color(0xFF00E5FF)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: copySummary));
+              if (dialogCtx.mounted) {
+                ScaffoldMessenger.of(dialogCtx).showSnackBar(SnackBar(content: Text(ModStrings.updateDryRunCopied)));
+              }
+            },
+            icon: const Icon(Icons.copy, size: 16),
+            label: Text(ModStrings.copyMessage),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: Text(ModStrings.dismiss),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dryRunRow(BuildContext context, String label, String value, {bool ltr = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.grey)),
+          const SizedBox(height: 1),
+          Directionality(
+            textDirection: ltr ? TextDirection.ltr : Directionality.of(context),
+            child: SelectableText(value, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -231,6 +346,15 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
                                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                                   : const Icon(Icons.chevron_right),
                               onTap: _checkingUpdates ? null : _checkUpdates,
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.bug_report_outlined, color: Color(0xFF00E5FF)),
+                              title: Text(ModStrings.updateDryRunTitle),
+                              subtitle: Text(ModStrings.updateDryRunSub),
+                              trailing: _runningDryRun
+                                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : const Icon(Icons.chevron_right),
+                              onTap: _runningDryRun ? null : _runUpdateDryRun,
                             ),
                             if (Platform.isWindows)
                               ListTile(
