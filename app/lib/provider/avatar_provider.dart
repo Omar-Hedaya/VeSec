@@ -59,12 +59,14 @@ class AvatarService extends PureNotifier<AvatarState> {
   final PersistenceService _persistence;
   final Set<String> _fetchAttemptedKeys = {};
   final Set<String> _fetchInFlightKeys = {};
+  final Map<String, DateTime> _lastMissAttemptAt = {};
 
   AvatarService(this._persistence);
 
   static const int _maxAvatarDim = 160;
   static const int _jpegQuality = 78;
   static const int _maxBase64Length = 120000; // ~90 KB safety guard for incoming LAN avatars
+  static const Duration _missRetryCooldown = Duration(seconds: 60);
 
   @override
   AvatarState init() {
@@ -170,7 +172,8 @@ class AvatarService extends PureNotifier<AvatarState> {
   }
 
   /// Fetches a peer's avatar from their embedded `GET /api/chat/avatar` endpoint and caches it locally.
-  /// Deduplicated per `(peerId, peerIp)` per session after a successful fetch unless [force] is `true`.
+  /// Deduplicated per `(peerId, peerIp)` per session after a successful fetch unless [force] is `true`,
+  /// and cooled down briefly after a miss/404 so discovery refreshes do not spam the LAN.
   Future<bool> fetchAndCachePeerAvatar({
     required String peerId,
     required String peerIp,
@@ -179,14 +182,27 @@ class AvatarService extends PureNotifier<AvatarState> {
     if (peerId.isEmpty || peerIp.isEmpty) return false;
     final dedupeKey = '$peerId@$peerIp';
     if (!force && _fetchAttemptedKeys.contains(dedupeKey)) return false;
+    if (!force) {
+      final lastMiss = _lastMissAttemptAt[dedupeKey];
+      if (lastMiss != null && DateTime.now().difference(lastMiss) < _missRetryCooldown) {
+        return false;
+      }
+    }
     if (!_fetchInFlightKeys.add(dedupeKey)) return false;
 
     try {
       final raw = await ChatMediaStreamServer.fetchPeerAvatar(peerIp);
-      if (raw == null || raw.isEmpty) return false;
+      if (raw == null || raw.isEmpty) {
+        _lastMissAttemptAt[dedupeKey] = DateTime.now();
+        return false;
+      }
       final compressed = compressToAvatarBytes(raw);
-      if (compressed == null) return false;
+      if (compressed == null) {
+        _lastMissAttemptAt[dedupeKey] = DateTime.now();
+        return false;
+      }
       await _storePeerAvatar(peerId, compressed);
+      _lastMissAttemptAt.remove(dedupeKey);
       _fetchAttemptedKeys.add(dedupeKey);
       return true;
     } finally {

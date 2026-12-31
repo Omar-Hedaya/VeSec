@@ -378,6 +378,7 @@ class SendTab extends StatelessWidget {
                                     device: device,
                                     isFavorite: favoriteEntry != null,
                                     nameOverride: favoriteEntry?.alias,
+                                    showPeerAvatar: true,
                                     onDetailsTap: () async => await context.push(() => DeviceDetailsPage(device: device)),
                                     onTap: () async => await vm.onTapDevice(context, device),
                                   ),
@@ -716,6 +717,7 @@ class _MultiSendDeviceListTile extends StatelessWidget {
       progress: progress,
       isFavorite: isFavorite,
       nameOverride: nameOverride,
+      showPeerAvatar: true,
       onDetailsTap: () async => await context.push(() => DeviceDetailsPage(device: device)),
       onTap: () async => await vm.onTapDeviceMultiSend(context, device),
     );
