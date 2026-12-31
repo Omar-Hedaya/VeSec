@@ -579,6 +579,7 @@ class ScreenRecordMuxer(
         val micBuf = ShortArray(chunkShorts)
         val mixBuf = ShortArray(chunkShorts)
         val byteBuf = ByteArray(chunkShorts * 2)
+        val shortBuffer = ByteBuffer.wrap(byteBuf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
 
         try {
             while (running.get()) {
@@ -618,7 +619,8 @@ class ScreenRecordMuxer(
                 }
 
                 if (sampleCount > 0) {
-                    ByteBuffer.wrap(byteBuf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(mixBuf, 0, sampleCount)
+                    shortBuffer.clear()
+                    shortBuffer.put(mixBuf, 0, sampleCount)
                     val bytesToFeed = sampleCount * 2
 
                     val inIndex = try {

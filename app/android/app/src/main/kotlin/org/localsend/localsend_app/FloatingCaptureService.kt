@@ -36,6 +36,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -298,15 +299,29 @@ class FloatingCaptureService : Service() {
         }
     }
 
-    private fun promoteForegroundForMediaProjection(): Boolean {
+    private fun promoteForegroundForMediaProjection(includeMicrophone: Boolean = false): Boolean {
         val notification = buildNotification(notificationStatusText())
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
-                )
+                val baseType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                val wantsMicType = includeMicrophone &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    hasRecordAudioPermission()
+                val fgType = if (wantsMicType) {
+                    baseType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                } else {
+                    baseType
+                }
+                try {
+                    startForeground(NOTIFICATION_ID, notification, fgType)
+                } catch (e: Exception) {
+                    if (wantsMicType) {
+                        Log.w(TAG, "Microphone FGS type rejected, falling back to mediaProjection only", e)
+                        startForeground(NOTIFICATION_ID, notification, baseType)
+                    } else {
+                        throw e
+                    }
+                }
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
@@ -1094,6 +1109,31 @@ class FloatingCaptureService : Service() {
                     row.addView(makeOptionPill("بدون", !countdown) { countdown = false; rebuildOptions() })
                 },
             )
+
+            val ignoringBattery = isIgnoringBatteryOptimizations()
+            val batteryBtn = TextView(this).apply {
+                text = if (ignoringBattery) "✓ مستثنى من توفير البطارية" else "استثناء من توفير البطارية"
+                setTextColor(if (ignoringBattery) Color.parseColor("#81C784") else Color.parseColor("#FFD54F"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(Color.parseColor("#18FFFFFF"))
+                    setStroke(
+                        dp(1),
+                        if (ignoringBattery) Color.parseColor("#4481C784") else Color.parseColor("#44FFD54F"),
+                    )
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(8) }
+                setOnClickListener {
+                    openBatteryOptimizationSettings()
+                }
+            }
+            contentHolder.addView(batteryBtn)
         }
         rebuildOptions()
 
@@ -1793,7 +1833,7 @@ class FloatingCaptureService : Service() {
             isRecordingPaused = false
             updateBubbleRecordingStyle(true)
             showRecordingBar()
-            promoteForegroundForMediaProjection()
+            promoteForegroundForMediaProjection(includeMicrophone = audioPref == "mic" || audioPref == "both")
         } catch (e: Exception) {
             Log.e(TAG, "Could not start screen recording", e)
             isRecording = false
@@ -1907,7 +1947,7 @@ class FloatingCaptureService : Service() {
         }
     }
 
-    private fun stopScreenRecording(emitResult: Boolean) {
+    private fun stopScreenRecording(emitResult: Boolean, preservePartial: Boolean = false) {
         if (!isRecording) return
         isRecording = false
         isRecordingPaused = false
@@ -1936,7 +1976,8 @@ class FloatingCaptureService : Service() {
         }
 
         if (pendingUri != null) {
-            if (emitResult && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val hasData = outPath != null && File(outPath).exists() && File(outPath).length() > 0L
+            if ((emitResult || (preservePartial && hasData)) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
                     val finishValues = ContentValues().apply {
                         put(MediaStore.Downloads.IS_PENDING, 0)
@@ -1944,14 +1985,16 @@ class FloatingCaptureService : Service() {
                     contentResolver.update(pendingUri, finishValues, null, null)
                 } catch (_: Exception) {
                 }
-                val resolvedPath = if (outPath != null && File(outPath).exists() && File(outPath).length() > 0L) {
+                val resolvedPath = if (hasData && outPath != null) {
                     MediaScannerConnection.scanFile(this, arrayOf(outPath), arrayOf("video/mp4"), null)
                     outPath
                 } else {
                     pendingUri.toString()
                 }
-                notifyCaptureResult(resolvedPath, "video")
-                bringAppToFront()
+                if (emitResult) {
+                    notifyCaptureResult(resolvedPath, "video")
+                    bringAppToFront()
+                }
             } else {
                 try {
                     contentResolver.delete(pendingUri, null, null)
@@ -1961,7 +2004,7 @@ class FloatingCaptureService : Service() {
             return
         }
 
-        if (emitResult && outPath != null) {
+        if ((emitResult || preservePartial) && outPath != null) {
             val finalPath = if (isTempCache) {
                 moveTempCacheVideoToDownloads(File(outPath))
             } else {
@@ -1973,7 +2016,7 @@ class FloatingCaptureService : Service() {
                     null
                 }
             }
-            if (finalPath != null) {
+            if (finalPath != null && emitResult) {
                 notifyCaptureResult(finalPath, "video")
                 bringAppToFront()
             }
@@ -2071,6 +2114,52 @@ class FloatingCaptureService : Service() {
         mediaProjection = null
     }
 
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isIgnoringBatteryOptimizations(packageName)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun openBatteryOptimizationSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val intent = if (!isIgnoringBatteryOptimizations()) {
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        } else {
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    },
+                )
+            } catch (_: Exception) {
+                Toast.makeText(this, "تعذر فتح إعدادات البطارية", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Safely finalize any in-progress recording so swiping VeSec from Recents keeps the MP4 playable.
+        if (isRecording) {
+            stopScreenRecording(emitResult = false, preservePartial = true)
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         isRunning = false
         hideDismissZone()
@@ -2079,7 +2168,7 @@ class FloatingCaptureService : Service() {
         hideCropOverlay()
         hideRecordingBar()
         if (isRecording) {
-            stopScreenRecording(emitResult = false)
+            stopScreenRecording(emitResult = false, preservePartial = true)
         }
         hideMenu()
         val wm = windowManager
