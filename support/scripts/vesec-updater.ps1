@@ -23,7 +23,9 @@ param(
     [string]$TargetVersionCode = "",
     [int]$WaitTimeoutSeconds = 45,
     [switch]$Relaunch,
-    [switch]$NoWipeUserData
+    [switch]$NoWipeUserData,
+    [Alias("CheckOnly")]
+    [switch]$DryRun
 )
 
 Set-StrictMode -Version Latest
@@ -94,7 +96,7 @@ function Test-IsProtectedProgramFilesDir {
 }
 
 # Automatic self-elevation (UAC) when updating inside Program Files without Administrator rights.
-if (Test-IsProtectedProgramFilesDir -PathToCheck $InstallDir) {
+if (-not $DryRun -and (Test-IsProtectedProgramFilesDir -PathToCheck $InstallDir)) {
     $CurrentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $CurrentPrincipal = New-Object Security.Principal.WindowsPrincipal($CurrentIdentity)
     $IsAdmin = $CurrentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -408,6 +410,7 @@ try {
         Write-UpdateLog -Message "Latest release resolved: $Tag"
 
         $Asset = $null
+        $Manifest = $null
         $ManifestAsset = $Release.assets | Where-Object { $_.name -eq "version.json" -or $_.name -eq "release-manifest.json" } | Select-Object -First 1
         if ($ManifestAsset -and $ManifestAsset.browser_download_url) {
             try {
@@ -454,6 +457,24 @@ try {
             throw "No compatible Windows x64 .zip release asset found in $Tag."
         }
         Write-UpdateLog -Message "Selected Windows asset: $($Asset.name)"
+
+        if ($DryRun) {
+            $ResolvedVer = $Tag
+            if ($Manifest -and $Manifest.PSObject.Properties["version"] -and -not [string]::IsNullOrWhiteSpace($Manifest.version)) {
+                $ResolvedVer = [string]$Manifest.version
+            }
+            $AssetBytes = 0
+            if ($Asset.PSObject.Properties["size"] -and $null -ne $Asset.size) {
+                $AssetBytes = [long]$Asset.size
+            }
+            $AssetMb = [math]::Round($AssetBytes / 1MB, 2)
+            $AssetUrl = [string]$Asset.browser_download_url
+            $Summary = "DRY RUN OK | Version: $ResolvedVer | Tag: $Tag | Asset: $($Asset.name) | Size: $AssetMb MB ($AssetBytes bytes) | URL: $AssetUrl"
+            Write-UpdateLog -Message $Summary
+            Show-UpdaterStatus -Message $Summary -Percent 100
+            Write-Host $Summary -ForegroundColor Cyan
+            return
+        }
 
         Show-UpdaterStatus -Message "Downloading $($Asset.name)..." -Percent 20
         Invoke-WebRequest -Uri $Asset.browser_download_url -OutFile $DownloadedZip -Headers @{ "User-Agent" = "VeSec-Updater" }

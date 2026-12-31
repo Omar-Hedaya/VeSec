@@ -118,6 +118,51 @@ class UpdateCheckerHelper {
     );
   }
 
+  /// Pure asset-selection helper for Android APKs, preferring exact `version.json`
+  /// filenames (`android_asset` or `assets.androidArm64`) and then non-rolling
+  /// APKs matching [platformTag] / arch.
+  static ({String rawName, String url})? matchAndroidApkAsset(
+    List<dynamic> assets, {
+    String platformTag = 'android-arm64',
+    Map<String, dynamic>? manifest,
+  }) {
+    final arch = platformTag.contains('-') ? platformTag.split('-').last : '';
+    final otherArch = arch == 'arm64' ? 'x64' : (arch == 'x64' ? 'arm64' : '');
+    final assetsByName = <String, ({String rawName, String url})>{};
+    final apkCandidates = <({String rawName, String name, String url})>[];
+
+    for (final item in assets.whereType<Map<String, dynamic>>()) {
+      final rawName = item['name'] as String? ?? '';
+      final name = rawName.toLowerCase();
+      final url = item['browser_download_url'] as String?;
+      if (url == null) continue;
+      assetsByName[name] = (rawName: rawName, url: url);
+      if (name.endsWith('.apk')) {
+        apkCandidates.add((rawName: rawName, name: name, url: url));
+      }
+    }
+
+    if (manifest != null) {
+      final manifestAssets = manifest['assets'] is Map<String, dynamic> ? manifest['assets'] as Map<String, dynamic> : null;
+      final exact = ((manifest['android_asset'] ?? manifestAssets?['androidArm64']) as String?)?.trim().toLowerCase();
+      final hit = exact != null && exact.isNotEmpty ? assetsByName[exact] : null;
+      if (hit != null) {
+        return hit;
+      }
+    }
+
+    if (apkCandidates.isEmpty) return null;
+    bool archOk(String n) => otherArch.isEmpty || !n.contains(otherArch);
+    final nonRolling = apkCandidates.where((a) => !a.name.contains('rolling') && archOk(a.name)).toList();
+    final pool = nonRolling.isNotEmpty ? nonRolling : apkCandidates.where((a) => archOk(a.name)).toList();
+    final picked =
+        pool.where((a) => platformTag.isNotEmpty && a.name.contains(platformTag)).firstOrNull ??
+        pool.where((a) => arch.isNotEmpty && a.name.contains(arch)).firstOrNull ??
+        pool.where((a) => a.name.contains('android')).firstOrNull ??
+        pool.firstOrNull;
+    return picked == null ? null : (rawName: picked.rawName, url: picked.url);
+  }
+
   static Future<UpdateCheckResult> _parseReleaseJson(Map<String, dynamic> json, String current, String localBuildNumber) async {
     final rawTag = (json['tag_name'] as String? ?? '').trim();
     final rawReleaseName = (json['name'] as String?)?.trim();
@@ -132,7 +177,6 @@ class UpdateCheckerHelper {
     String? manifestUrl;
     final sha256Assets = <String, String>{};
     final assetsByName = <String, ({String rawName, String url})>{};
-    final apkCandidates = <({String rawName, String name, String url})>[];
     final assets = json['assets'];
     if (assets is List) {
       final platformTag = detectTargetPlatformTag();
@@ -173,19 +217,10 @@ class UpdateCheckerHelper {
               fallbackName ??= rawName;
             }
           }
-        } else if (Platform.isAndroid && name.endsWith('.apk')) {
-          apkCandidates.add((rawName: rawName, name: name, url: url));
         }
       }
-      if (Platform.isAndroid && apkCandidates.isNotEmpty) {
-        bool archOk(String n) => otherArch.isEmpty || !n.contains(otherArch);
-        final nonRolling = apkCandidates.where((a) => !a.name.contains('rolling') && archOk(a.name)).toList();
-        final pool = nonRolling.isNotEmpty ? nonRolling : apkCandidates.where((a) => archOk(a.name)).toList();
-        final picked =
-            pool.where((a) => platformTag.isNotEmpty && a.name.contains(platformTag)).firstOrNull ??
-            pool.where((a) => arch.isNotEmpty && a.name.contains(arch)).firstOrNull ??
-            pool.where((a) => a.name.contains('android')).firstOrNull ??
-            pool.firstOrNull;
+      if (Platform.isAndroid) {
+        final picked = matchAndroidApkAsset(assets, platformTag: platformTag);
         if (picked != null) {
           assetUrl = picked.url;
           assetName = picked.rawName;
@@ -216,9 +251,8 @@ class UpdateCheckerHelper {
         if (mc != null && mc.isNotEmpty) manifestCommit = mc.toLowerCase();
 
         final manifestAssets = manifest['assets'] is Map<String, dynamic> ? manifest['assets'] as Map<String, dynamic> : null;
-        if (Platform.isAndroid) {
-          final exact = ((manifest['android_asset'] ?? manifestAssets?['androidArm64']) as String?)?.trim().toLowerCase();
-          final hit = exact != null && exact.isNotEmpty ? assetsByName[exact] : null;
+        if (Platform.isAndroid && assets is List) {
+          final hit = matchAndroidApkAsset(assets, platformTag: detectTargetPlatformTag(), manifest: manifest);
           if (hit != null) {
             assetUrl = hit.url;
             assetName = hit.rawName;
