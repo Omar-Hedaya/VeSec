@@ -2683,12 +2683,26 @@ class _ChatTabState extends State<ChatTab> with Refena {
                   final idx = _pinnedBannerIndex % pinnedMsgs.length;
                   final currentPinned = pinnedMsgs[idx];
                   final previewText = currentPinned.text.isNotEmpty
-                      ? currentPinned.text.replaceAll('\n', ' ')
+                      ? currentPinned.text
+                            .replaceAll(RegExp(r'```[a-zA-Z0-9_+#.-]*'), '')
+                            .replaceAll(RegExp(r'\$\$|\$|`|\*\*|\*|_'), '')
+                            .replaceAll(RegExp(r'\s+'), ' ')
+                            .trim()
                       : (currentPinned.attachmentName ?? 'رسالة مثبتة');
                   return Material(
                     color: colors.primary.withValues(alpha: 0.08),
                     child: InkWell(
-                      onTap: pinnedMsgs.length > 1 ? () => setState(() => _pinnedBannerIndex = (idx + 1) % pinnedMsgs.length) : null,
+                      onTap: () {
+                        final targetId = currentPinned.id;
+                        final targetIdx = filteredMessages.indexWhere((m) => m.id == targetId);
+                        if (targetIdx >= 0) {
+                          _scrollToMessageIndex(targetIdx);
+                          _highlightMessage(targetId);
+                        }
+                        if (pinnedMsgs.length > 1) {
+                          setState(() => _pinnedBannerIndex = (idx + 1) % pinnedMsgs.length);
+                        }
+                      },
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(

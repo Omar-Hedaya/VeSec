@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/themes/atom-one-dark.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
 import 'package:localsend_app/util/file_sort_helper.dart';
@@ -360,19 +361,23 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
         );
       } else if (tok.startsWith(r'$') && tok.endsWith(r'$') && tok.length > 2) {
         final expr = tok.substring(1, tok.length - 1);
-        final rendered = _safeRenderLatex(expr);
+        final mathTextStyle = baseStyle.copyWith(color: mathColor);
         spans.add(
           WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
+            alignment: PlaceholderAlignment.middle,
             child: Directionality(
               textDirection: TextDirection.ltr,
-              child: Text(
-                rendered,
-                style: baseStyle.copyWith(
-                  fontFamily: 'monospace',
-                  color: mathColor,
-                  fontWeight: FontWeight.w500,
+              child: Math.tex(
+                expr,
+                mathStyle: MathStyle.text,
+                textStyle: mathTextStyle,
+                onErrorFallback: (_) => Text(
+                  expr,
+                  style: baseStyle.copyWith(
+                    fontFamily: 'monospace',
+                    color: mathColor,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ),
@@ -468,98 +473,6 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
   }
 }
 
-/// Safely converts common LaTeX math syntax into clean pure-Flutter Unicode text.
-/// Falls back to the raw input string on any unexpected syntax error.
-String _safeRenderLatex(String raw) {
-  try {
-    var s = raw.trim();
-    if (s.isEmpty) return raw;
-
-    // Fractions: \frac{a}{b} -> (a)/(b)
-    final fracRe = RegExp(r'\\d?frac\{([^{}]+)\}\{([^{}]+)\}');
-    for (var pass = 0; pass < 4 && fracRe.hasMatch(s); pass++) {
-      s = s.replaceAllMapped(fracRe, (m) => '(${m.group(1)})/(${m.group(2)})');
-    }
-
-    // Roots: \sqrt{x} -> √(x)
-    final sqrtRe = RegExp(r'\\sqrt\{([^{}]+)\}');
-    for (var pass = 0; pass < 3 && sqrtRe.hasMatch(s); pass++) {
-      s = s.replaceAllMapped(sqrtRe, (m) => '√(${m.group(1)})');
-    }
-
-    const symbols = <String, String>{
-      r'\alpha': 'α',
-      r'\beta': 'β',
-      r'\gamma': 'γ',
-      r'\delta': 'δ',
-      r'\epsilon': 'ε',
-      r'\theta': 'θ',
-      r'\lambda': 'λ',
-      r'\mu': 'μ',
-      r'\pi': 'π',
-      r'\sigma': 'σ',
-      r'\phi': 'φ',
-      r'\omega': 'ω',
-      r'\Delta': 'Δ',
-      r'\Sigma': '∑',
-      r'\Omega': 'Ω',
-      r'\sum': '∑',
-      r'\prod': '∏',
-      r'\int': '∫',
-      r'\infty': '∞',
-      r'\pm': '±',
-      r'\times': '×',
-      r'\cdot': '·',
-      r'\div': '÷',
-      r'\leq': '≤',
-      r'\le': '≤',
-      r'\geq': '≥',
-      r'\ge': '≥',
-      r'\neq': '≠',
-      r'\ne': '≠',
-      r'\approx': '≈',
-      r'\equiv': '≡',
-      r'\rightarrow': '→',
-      r'\to': '→',
-      r'\leftarrow': '←',
-      r'\Rightarrow': '⇒',
-      r'\Leftrightarrow': '⇔',
-      r'\in': '∈',
-      r'\notin': '∉',
-      r'\subset': '⊂',
-      r'\forall': '∀',
-      r'\exists': '∃',
-      r'\partial': '∂',
-      r'\nabla': '∇',
-      r'\ldots': '…',
-      r'\cdots': '⋯',
-      r'\left': '',
-      r'\right': '',
-    };
-    symbols.forEach((k, v) {
-      s = s.replaceAll(k, v);
-    });
-
-    const supMap = {'0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', 'n': 'ⁿ'};
-    s = s.replaceAllMapped(RegExp(r'\^([0-9+\-n])'), (m) => supMap[m.group(1)!] ?? '^${m.group(1)}');
-    s = s.replaceAllMapped(RegExp(r'\^\{([0-9+\-n]+)\}'), (m) {
-      final chars = m.group(1)!.split('');
-      return chars.every(supMap.containsKey) ? chars.map((c) => supMap[c]!).join() : '^${m.group(1)}';
-    });
-
-    const subMap = {'0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', 'i': 'ᵢ', 'n': 'ₙ'};
-    s = s.replaceAllMapped(RegExp(r'_([0-9in])'), (m) => subMap[m.group(1)!] ?? '_${m.group(1)}');
-    s = s.replaceAllMapped(RegExp(r'_\{([0-9in]+)\}'), (m) {
-      final chars = m.group(1)!.split('');
-      return chars.every(subMap.containsKey) ? chars.map((c) => subMap[c]!).join() : '_${m.group(1)}';
-    });
-
-    return s;
-  } catch (_) {
-    return raw;
-  }
-}
-
 class _LatexBlock extends StatelessWidget {
   final String formula;
 
@@ -569,14 +482,14 @@ class _LatexBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final rendered = _safeRenderLatex(formula);
+    final mathColor = isDark ? const Color(0xFFA5D6FF) : colors.primary;
 
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: colors.primary.withValues(alpha: isDark ? 0.12 : 0.06),
           borderRadius: BorderRadius.circular(10),
@@ -584,14 +497,22 @@ class _LatexBlock extends StatelessWidget {
         ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: SelectableText(
-            rendered,
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 14.5,
-              height: 1.45,
-              color: isDark ? const Color(0xFFA5D6FF) : colors.primary,
-              fontWeight: FontWeight.w500,
+          child: Math.tex(
+            formula,
+            mathStyle: MathStyle.display,
+            textStyle: TextStyle(
+              fontSize: 15.5,
+              color: mathColor,
+            ),
+            onErrorFallback: (_) => SelectableText(
+              formula,
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 14,
+                height: 1.45,
+                color: mathColor,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),
