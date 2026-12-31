@@ -1,0 +1,492 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:localsend_app/util/file_sort_helper.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:window_manager/window_manager.dart';
+
+enum WindowsRecAudioMode { none, system, mic, both }
+
+enum WindowsRecResolution { p720, p1080, native }
+
+enum WindowsRecBitrate { normal, high }
+
+enum WindowsRecPostAction { openVesec, openExternal, saveOnly }
+
+/// Persisted settings for the Windows desktop screen recorder.
+/// Stored in `SharedPreferences` and edited exclusively inside `WindowsRecordingDialog`
+/// (`إعدادات التسجيل`), never in the main app Settings tab.
+class WindowsRecordingSettings {
+  final WindowsRecAudioMode audioMode;
+  final WindowsRecResolution resolution;
+  final int fps;
+  final WindowsRecBitrate bitrate;
+  final bool countdown;
+  final WindowsRecPostAction postAction;
+  final bool autoHideWindow;
+
+  const WindowsRecordingSettings({
+    this.audioMode = WindowsRecAudioMode.none,
+    this.resolution = WindowsRecResolution.p1080,
+    this.fps = 30,
+    this.bitrate = WindowsRecBitrate.normal,
+    this.countdown = true,
+    this.postAction = WindowsRecPostAction.openVesec,
+    this.autoHideWindow = true,
+  });
+
+  WindowsRecordingSettings copyWith({
+    WindowsRecAudioMode? audioMode,
+    WindowsRecResolution? resolution,
+    int? fps,
+    WindowsRecBitrate? bitrate,
+    bool? countdown,
+    WindowsRecPostAction? postAction,
+    bool? autoHideWindow,
+  }) => WindowsRecordingSettings(
+    audioMode: audioMode ?? this.audioMode,
+    resolution: resolution ?? this.resolution,
+    fps: fps ?? this.fps,
+    bitrate: bitrate ?? this.bitrate,
+    countdown: countdown ?? this.countdown,
+    postAction: postAction ?? this.postAction,
+    autoHideWindow: autoHideWindow ?? this.autoHideWindow,
+  );
+}
+
+class WindowsRecorderStartResult {
+  final bool started;
+  final String? error;
+  final String? warning;
+  final String? encoder;
+  final String? outputPath;
+
+  const WindowsRecorderStartResult({
+    required this.started,
+    this.error,
+    this.warning,
+    this.encoder,
+    this.outputPath,
+  });
+}
+
+class WindowsRecorderStopResult {
+  final File? file;
+  final String? error;
+  final WindowsRecPostAction postAction;
+
+  const WindowsRecorderStopResult({
+    this.file,
+    this.error,
+    required this.postAction,
+  });
+}
+
+/// Lightweight, low-RAM Windows desktop screen recorder backed by `ffmpeg`.
+/// Streams frames directly from `gdigrab` into hardware H.264 encoders
+/// (`h264_nvenc` → `h264_qsv` → `h264_amf` → `libx264 -preset veryfast`)
+/// with zero raw frame buffering inside Dart/RAM.
+class WindowsScreenRecorder {
+  WindowsScreenRecorder._();
+
+  static final WindowsScreenRecorder instance = WindowsScreenRecorder._();
+
+  static const _kAudio = 'vesec_win_rec_audio';
+  static const _kResolution = 'vesec_win_rec_resolution';
+  static const _kFps = 'vesec_win_rec_fps';
+  static const _kBitrate = 'vesec_win_rec_bitrate';
+  static const _kCountdown = 'vesec_win_rec_countdown';
+  static const _kPostAction = 'vesec_win_rec_post_action';
+  static const _kAutoHide = 'vesec_win_rec_auto_hide';
+
+  final ValueNotifier<bool> isRecording = ValueNotifier<bool>(false);
+  final ValueNotifier<String?> activeEncoder = ValueNotifier<String?>(null);
+
+  Process? _process;
+  String? _currentOutputPath;
+  WindowsRecordingSettings _activeSettings = const WindowsRecordingSettings();
+  bool _didHideWindow = false;
+  String? _cachedEncoder;
+
+  Future<WindowsRecordingSettings> loadSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final audioName = prefs.getString(_kAudio);
+      final resName = prefs.getString(_kResolution);
+      final fpsVal = prefs.getInt(_kFps) ?? 30;
+      final bitrateName = prefs.getString(_kBitrate);
+      final countdownVal = prefs.getBool(_kCountdown) ?? true;
+      final postActionName = prefs.getString(_kPostAction);
+      final autoHideVal = prefs.getBool(_kAutoHide) ?? true;
+
+      return WindowsRecordingSettings(
+        audioMode: WindowsRecAudioMode.values.firstWhere(
+          (e) => e.name == audioName,
+          orElse: () => WindowsRecAudioMode.none,
+        ),
+        resolution: WindowsRecResolution.values.firstWhere(
+          (e) => e.name == resName,
+          orElse: () => WindowsRecResolution.p1080,
+        ),
+        fps: fpsVal == 60 ? 60 : 30,
+        bitrate: WindowsRecBitrate.values.firstWhere(
+          (e) => e.name == bitrateName,
+          orElse: () => WindowsRecBitrate.normal,
+        ),
+        countdown: countdownVal,
+        postAction: WindowsRecPostAction.values.firstWhere(
+          (e) => e.name == postActionName,
+          orElse: () => WindowsRecPostAction.openVesec,
+        ),
+        autoHideWindow: autoHideVal,
+      );
+    } catch (_) {
+      return const WindowsRecordingSettings();
+    }
+  }
+
+  Future<void> saveSettings(WindowsRecordingSettings settings) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kAudio, settings.audioMode.name);
+      await prefs.setString(_kResolution, settings.resolution.name);
+      await prefs.setInt(_kFps, settings.fps);
+      await prefs.setString(_kBitrate, settings.bitrate.name);
+      await prefs.setBool(_kCountdown, settings.countdown);
+      await prefs.setString(_kPostAction, settings.postAction.name);
+      await prefs.setBool(_kAutoHide, settings.autoHideWindow);
+    } catch (_) {}
+  }
+
+  Future<bool> isFfmpegAvailable() async {
+    if (!Platform.isWindows) return false;
+    try {
+      final res = await Process.run('where', ['ffmpeg']);
+      return res.exitCode == 0 && res.stdout.toString().trim().isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Picks the fastest available H.264 encoder in priority order:
+  /// `h264_nvenc` → `h264_qsv` → `h264_amf` → `libx264`.
+  Future<String> detectBestEncoder({bool forceRefresh = false}) async {
+    if (!forceRefresh && _cachedEncoder != null) {
+      return _cachedEncoder!;
+    }
+    if (!Platform.isWindows) return 'libx264';
+    try {
+      final res = await Process.run('ffmpeg', ['-hide_banner', '-encoders']);
+      final out = res.stdout.toString();
+      for (final candidate in const ['h264_nvenc', 'h264_qsv', 'h264_amf']) {
+        if (out.contains(' $candidate ')) {
+          _cachedEncoder = candidate;
+          return candidate;
+        }
+      }
+    } catch (_) {}
+    _cachedEncoder = 'libx264';
+    return 'libx264';
+  }
+
+  String encoderDisplayName(String encoder) {
+    switch (encoder) {
+      case 'h264_nvenc':
+        return 'NVIDIA NVENC';
+      case 'h264_qsv':
+        return 'Intel QSV';
+      case 'h264_amf':
+        return 'AMD AMF';
+      default:
+        return 'CPU (libx264 veryfast)';
+    }
+  }
+
+  Future<List<String>> _listDirectShowAudioDevices() async {
+    try {
+      final res = await Process.run('ffmpeg', ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy']);
+      final stderrText = res.stderr.toString();
+      final devices = <String>[];
+      final regex = RegExp(r'"([^"]+)"\s*\(audio\)');
+      for (final match in regex.allMatches(stderrText)) {
+        final name = match.group(1)?.trim();
+        if (name != null && name.isNotEmpty) {
+          devices.add(name);
+        }
+      }
+      return devices;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  bool _isLoopbackDevice(String name) {
+    final lower = name.toLowerCase();
+    return lower.contains('stereo mix') ||
+        lower.contains('what u hear') ||
+        lower.contains('wave out') ||
+        lower.contains('cable output') ||
+        lower.contains('vb-audio') ||
+        lower.contains('voicemeeter') ||
+        lower.contains('loopback') ||
+        lower.contains('خلاط ستريو');
+  }
+
+  String _videoBitrateArg(WindowsRecResolution res, WindowsRecBitrate quality) {
+    final high = quality == WindowsRecBitrate.high;
+    switch (res) {
+      case WindowsRecResolution.p720:
+        return high ? '8M' : '4M';
+      case WindowsRecResolution.p1080:
+        return high ? '12M' : '6M';
+      case WindowsRecResolution.native:
+        return high ? '18M' : '10M';
+    }
+  }
+
+  String _scaleFilter(WindowsRecResolution res) {
+    switch (res) {
+      case WindowsRecResolution.p720:
+        return "scale='min(1280,iw)':-2";
+      case WindowsRecResolution.p1080:
+        return "scale='min(1920,iw)':-2";
+      case WindowsRecResolution.native:
+        return 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
+    }
+  }
+
+  List<String> _encoderArgs(String encoder, String bitrate, int fps) {
+    final maxRate = bitrate;
+    final bufSize = '${(int.tryParse(bitrate.replaceAll('M', '')) ?? 6) * 2}M';
+    switch (encoder) {
+      case 'h264_nvenc':
+        return ['-c:v', 'h264_nvenc', '-preset', 'p4', '-tune', 'll', '-b:v', bitrate, '-maxrate', maxRate, '-bufsize', bufSize];
+      case 'h264_qsv':
+        return ['-c:v', 'h264_qsv', '-preset', 'veryfast', '-b:v', bitrate, '-maxrate', maxRate, '-bufsize', bufSize];
+      case 'h264_amf':
+        return ['-c:v', 'h264_amf', '-quality', 'speed', '-b:v', bitrate, '-maxrate', maxRate, '-bufsize', bufSize];
+      default:
+        return [
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-tune',
+          'zerolatency',
+          '-g',
+          '${fps * 2}',
+          '-b:v',
+          bitrate,
+          '-maxrate',
+          maxRate,
+          '-bufsize',
+          bufSize,
+        ];
+    }
+  }
+
+  Future<WindowsRecorderStartResult> startRecording({
+    required WindowsRecordingSettings settings,
+    required String baseDestinationDir,
+    required bool autoSort,
+  }) async {
+    if (!Platform.isWindows) {
+      return const WindowsRecorderStartResult(started: false, error: 'هذا المسجّل مخصص لنظام Windows فقط.');
+    }
+    if (isRecording.value) {
+      return const WindowsRecorderStartResult(started: false, error: 'يوجد تسجيل قيد التشغيل بالفعل.');
+    }
+    final hasFfmpeg = await isFfmpegAvailable();
+    if (!hasFfmpeg) {
+      return const WindowsRecorderStartResult(
+        started: false,
+        error: 'أداة ffmpeg غير مثبتة أو غير مضافة إلى PATH. يرجى تثبيتها لتفعيل تسجيل الشاشة على Windows.',
+      );
+    }
+
+    await saveSettings(settings);
+    _activeSettings = settings;
+
+    final targetDir = await resolveVeSecSaveDirectory(
+      basePath: baseDestinationDir,
+      autoSort: autoSort,
+      category: 'Videos',
+    );
+    final outPath = p.join(targetDir, 'vesec_rec_${DateTime.now().millisecondsSinceEpoch}.mp4');
+    final encoder = await detectBestEncoder();
+    final fps = settings.fps == 60 ? 60 : 30;
+    final bitrate = _videoBitrateArg(settings.resolution, settings.bitrate);
+
+    String? warning;
+    final args = <String>[
+      '-y',
+      '-hide_banner',
+      '-loglevel',
+      'warning',
+      '-f',
+      'gdigrab',
+      '-framerate',
+      '$fps',
+      '-draw_mouse',
+      '1',
+      '-i',
+      'desktop',
+    ];
+
+    final audioInputs = <String>[];
+    if (settings.audioMode != WindowsRecAudioMode.none) {
+      final devices = await _listDirectShowAudioDevices();
+      final loopback = devices.where(_isLoopbackDevice).firstOrNull;
+      final mic = devices.where((d) => !_isLoopbackDevice(d)).firstOrNull;
+
+      final wantSystem = settings.audioMode == WindowsRecAudioMode.system || settings.audioMode == WindowsRecAudioMode.both;
+      final wantMic = settings.audioMode == WindowsRecAudioMode.mic || settings.audioMode == WindowsRecAudioMode.both;
+
+      if (wantSystem) {
+        if (loopback != null) {
+          audioInputs.add(loopback);
+        } else {
+          warning = 'لم يتم العثور على جهاز صوت النظام (Stereo Mix) — تم المتابعة بدون صوت داخلي.';
+        }
+      }
+      if (wantMic) {
+        if (mic != null) {
+          audioInputs.add(mic);
+        } else {
+          warning = warning == null ? 'لم يتم العثور على ميكروفون متاح.' : '$warning لم يتم العثور على ميكروفون أيضاً.';
+        }
+      }
+    }
+
+    for (final dev in audioInputs) {
+      args.addAll(['-f', 'dshow', '-i', 'audio=$dev']);
+    }
+
+    if (audioInputs.length == 2) {
+      args.addAll(['-filter_complex', '[1:a][2:a]amix=inputs=2:duration=longest:dropout_transition=0[aout]', '-map', '0:v', '-map', '[aout]']);
+    } else if (audioInputs.length == 1) {
+      args.addAll(['-map', '0:v', '-map', '1:a']);
+    }
+
+    args.addAll(['-vf', _scaleFilter(settings.resolution), '-r', '$fps']);
+    args.addAll(_encoderArgs(encoder, bitrate, fps));
+    args.addAll(['-pix_fmt', 'yuv420p']);
+    if (audioInputs.isNotEmpty) {
+      args.addAll(['-c:a', 'aac', '-b:a', '128k', '-ar', '44100']);
+    }
+    args.addAll(['-movflags', '+faststart', outPath]);
+
+    // Auto-hide VeSec window right before capture begins (after countdown finished).
+    _didHideWindow = false;
+    if (settings.autoHideWindow) {
+      try {
+        await windowManager.minimize();
+        _didHideWindow = true;
+        await Future<void>.delayed(const Duration(milliseconds: 220));
+      } catch (_) {}
+    }
+
+    try {
+      final proc = await Process.start('ffmpeg', args, runInShell: false);
+      _process = proc;
+      _currentOutputPath = outPath;
+      activeEncoder.value = encoder;
+      isRecording.value = true;
+
+      // Drain stderr/stdout so the pipe buffer never blocks ffmpeg.
+      unawaited(proc.stdout.drain<void>());
+      final stderrBuf = StringBuffer();
+      unawaited(
+        proc.stderr.transform(utf8.decoder).listen((chunk) {
+          if (stderrBuf.length < 2048) stderrBuf.write(chunk);
+        }).asFuture<void>(),
+      );
+
+      unawaited(
+        proc.exitCode.then((_) async {
+          if (identical(_process, proc)) {
+            _process = null;
+            isRecording.value = false;
+            activeEncoder.value = null;
+            if (_didHideWindow) {
+              _didHideWindow = false;
+              await _restoreWindow();
+            }
+          }
+        }),
+      );
+
+      return WindowsRecorderStartResult(
+        started: true,
+        warning: warning,
+        encoder: encoder,
+        outputPath: outPath,
+      );
+    } catch (e) {
+      if (_didHideWindow) {
+        _didHideWindow = false;
+        await _restoreWindow();
+      }
+      _process = null;
+      _currentOutputPath = null;
+      isRecording.value = false;
+      activeEncoder.value = null;
+      return WindowsRecorderStartResult(
+        started: false,
+        error: 'تعذر بدء التسجيل عبر ffmpeg: $e',
+      );
+    }
+  }
+
+  /// Gracefully stops `ffmpeg` by writing `'q\n'` to stdin so the MP4 `moov` atom
+  /// is finalized cleanly, falling back to `kill()` only if it does not exit within 6 seconds.
+  Future<WindowsRecorderStopResult> stopRecording() async {
+    final proc = _process;
+    final outPath = _currentOutputPath;
+    final postAction = _activeSettings.postAction;
+    final shouldRestore = _didHideWindow;
+    _process = null;
+    _currentOutputPath = null;
+    _didHideWindow = false;
+    isRecording.value = false;
+    activeEncoder.value = null;
+
+    if (proc != null) {
+      try {
+        proc.stdin.writeln('q');
+        await proc.stdin.flush();
+      } catch (_) {}
+      try {
+        await proc.exitCode.timeout(const Duration(seconds: 6));
+      } on TimeoutException {
+        try {
+          proc.kill();
+        } catch (_) {}
+      }
+    }
+
+    if (shouldRestore) {
+      await _restoreWindow();
+    }
+
+    if (outPath == null) {
+      return WindowsRecorderStopResult(error: 'لا يوجد تسجيل نشط.', postAction: postAction);
+    }
+    final file = File(outPath);
+    if (!await file.exists() || await file.length() == 0) {
+      return WindowsRecorderStopResult(error: 'لم يتم إنشاء ملف الفيديو أو كان فارغاً.', postAction: postAction);
+    }
+    return WindowsRecorderStopResult(file: file, postAction: postAction);
+  }
+
+  Future<void> _restoreWindow() async {
+    try {
+      await windowManager.restore();
+      await windowManager.show();
+      await windowManager.focus();
+    } catch (_) {}
+  }
+}

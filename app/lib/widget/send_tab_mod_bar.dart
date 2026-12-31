@@ -17,6 +17,7 @@ import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_file.dart';
+import 'package:localsend_app/util/native/windows_screen_recorder.dart';
 import 'package:localsend_app/util/native/windows_screenshot_helper.dart';
 import 'package:localsend_app/util/screenshot_helper.dart';
 import 'package:localsend_app/util/vpn_detector_helper.dart';
@@ -33,6 +34,7 @@ import 'package:localsend_app/widget/dialogs/scratchpad_dialog.dart';
 import 'package:localsend_app/widget/dialogs/send_presets_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
 import 'package:localsend_app/widget/dialogs/video_trimmer_dialog.dart';
+import 'package:localsend_app/widget/dialogs/windows_recording_dialog.dart';
 import 'package:localsend_app/widget/quick_tip_banner.dart';
 import 'package:localsend_isolates/model/file_type.dart' as ls_file_type;
 import 'package:localsend_isolates/rust/api/model.dart';
@@ -467,6 +469,69 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                       Navigator.of(sheetCtx).pop();
                       unawaited(_editImageFromClipboard());
                     },
+                  ),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: WindowsScreenRecorder.instance.isRecording,
+                    builder: (_, recording, _) => ListTile(
+                      leading: Icon(
+                        recording ? Icons.stop_circle_rounded : Icons.videocam_rounded,
+                        color: recording ? Colors.redAccent : const Color(0xFF00E5FF),
+                      ),
+                      title: Text(recording ? 'إيقاف تسجيل الشاشة' : 'تسجيل الشاشة (Windows)'),
+                      subtitle: Text(recording ? 'اضغط لحفظ الفيديو وإنهاء التسجيل' : 'إعدادات الصوت والدقة والإخفاء التلقائي'),
+                      onTap: () async {
+                        Navigator.of(sheetCtx).pop();
+                        if (recording) {
+                          final stopResult = await WindowsScreenRecorder.instance.stopRecording();
+                          if (!mounted) return;
+                          final file = stopResult.file;
+                          if (file == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(stopResult.error ?? 'تعذر حفظ التسجيل')),
+                            );
+                            return;
+                          }
+                          final shortPath = VideoTrimmerDialog.formatShortPath(file.path);
+                          switch (stopResult.postAction) {
+                            case WindowsRecPostAction.openVesec:
+                              final trimRes = await VideoTrimmerDialog.open(context, initialVideoFile: file);
+                              if (trimRes == null || !mounted) return;
+                              await ref
+                                  .redux(selectedSendingFilesProvider)
+                                  .dispatchAsync(AddFilesAction(files: trimRes.files, converter: CrossFileConverters.convertFile));
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(trimRes.message)));
+                              }
+                            case WindowsRecPostAction.openExternal:
+                              await openFile(context, ls_file_type.FileType.video, file.path);
+                            case WindowsRecPostAction.saveOnly:
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('تم حفظ الفيديو في: $shortPath')),
+                              );
+                          }
+                        } else {
+                          final startResult = await WindowsRecordingDialog.open(context);
+                          if (startResult == null || !mounted) return;
+                          if (!startResult.started) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(startResult.error ?? 'تعذر بدء تسجيل الشاشة')),
+                            );
+                          } else if (startResult.warning != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(startResult.warning!)),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'بدأ تسجيل الشاشة (${WindowsScreenRecorder.instance.encoderDisplayName(startResult.encoder ?? "libx264")})',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    ),
                   ),
                   const Divider(height: 12),
                 ],
