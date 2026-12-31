@@ -60,9 +60,7 @@ class _SettingsModExtrasSectionState extends State<SettingsModExtrasSection> wit
     setState(() => _runningDryRun = false);
 
     final sizeBytes = result.assetSizeBytes;
-    final sizeText = (sizeBytes != null && sizeBytes > 0)
-        ? '${(sizeBytes / (1024 * 1024)).toStringAsFixed(2)} MB ($sizeBytes bytes)'
-        : '-';
+    final sizeText = (sizeBytes != null && sizeBytes > 0) ? '${(sizeBytes / (1024 * 1024)).toStringAsFixed(2)} MB ($sizeBytes bytes)' : '-';
     final tagText = (result.tagName != null && result.tagName!.isNotEmpty) ? result.tagName! : '-';
     final latestText = '${result.displayVersionLabel} ($tagText)';
     final assetText = (result.assetFileName != null && result.assetFileName!.isNotEmpty) ? result.assetFileName! : '-';
