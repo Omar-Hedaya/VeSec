@@ -1,19 +1,23 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:image/image.dart' as img;
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/windows_screenshot_helper.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum _EditorTool { draw, highlight, arrow, rect, circle, redact }
 
 enum _ShapeKind { arrow, rect, circle }
+
+enum _ExportFormat { png, jpg }
 
 class _StrokeEntry {
   final List<Offset> points;
@@ -104,7 +108,13 @@ class MediaImageEditorDialog extends StatefulWidget {
 }
 
 class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
-  final _repaintKey = GlobalKey();
+  static const _prefExportFormatKey = 'vesec_editor_export_format';
+  static const _jpgQuality = 93;
+
+  final _canvasKey = GlobalKey();
+
+  ui.Image? _decodedOriginal;
+  _ExportFormat _exportFormat = _ExportFormat.png;
 
   _EditorTool _tool = _EditorTool.draw;
   Color _selectedColor = const Color(0xFF00E5FF);
@@ -136,6 +146,68 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     Colors.white,
     Colors.black,
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadExportFormat());
+    unawaited(_preloadOriginalImage());
+  }
+
+  @override
+  void dispose() {
+    _decodedOriginal?.dispose();
+    _decodedOriginal = null;
+    super.dispose();
+  }
+
+  Future<void> _loadExportFormat() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_prefExportFormatKey);
+      if (saved == _ExportFormat.jpg.name && mounted) {
+        setState(() => _exportFormat = _ExportFormat.jpg);
+      }
+    } catch (_) {
+      // Keep default PNG if preferences are unavailable.
+    }
+  }
+
+  Future<void> _setExportFormat(_ExportFormat format) async {
+    if (_exportFormat == format) return;
+    setState(() => _exportFormat = format);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefExportFormatKey, format.name);
+    } catch (_) {
+      // Ignore persistence failures.
+    }
+  }
+
+  Future<ui.Image> _decodeOriginalFromFile() async {
+    final bytes = await widget.imageFile.readAsBytes();
+    final codec = await ui.instantiateImageCodec(bytes);
+    try {
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  Future<void> _preloadOriginalImage() async {
+    try {
+      final decoded = await _decodeOriginalFromFile();
+      if (!mounted) {
+        decoded.dispose();
+        return;
+      }
+      _decodedOriginal?.dispose();
+      _decodedOriginal = decoded;
+    } catch (_) {
+      // Will retry on export if needed.
+    }
+  }
 
   bool get _isShapeTool => _tool == _EditorTool.arrow || _tool == _EditorTool.rect || _tool == _EditorTool.circle;
 
@@ -322,23 +394,207 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     }
   }
 
-  Future<Uint8List> _renderEditedPngBytes() async {
-    final boundary = _repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-    if (boundary == null) {
-      throw StateError('Render boundary unavailable');
+  Future<ui.Image> _ensureOriginalImage() async {
+    final existing = _decodedOriginal;
+    if (existing != null) return existing;
+    final decoded = await _decodeOriginalFromFile();
+    if (mounted) {
+      _decodedOriginal?.dispose();
+      _decodedOriginal = decoded;
     }
-    final image = await boundary.toImage(pixelRatio: 2.0);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (byteData == null) {
-      throw StateError('PNG encoding returned empty bytes');
+    return decoded;
+  }
+
+  Future<Uint8List> _renderEditedBytes({required _ExportFormat format}) async {
+    final renderBox = _canvasKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.hasSize || renderBox.size.isEmpty) {
+      throw StateError('Editor canvas size unavailable');
     }
-    return byteData.buffer.asUint8List();
+    final previewSize = renderBox.size;
+    final textDirection = Directionality.of(context);
+    final aspectRatio = _aspectRatio;
+    final strokesSnapshot = List<_StrokeEntry>.from(_strokes);
+    final shapesSnapshot = List<_ShapeEntry>.from(_shapes);
+    final redactsSnapshot = List<_RedactBox>.from(_redacts);
+    final textsSnapshot = List<_TextStamp>.from(_texts);
+
+    final original = await _ensureOriginalImage();
+    final ownsOriginal = _decodedOriginal != original;
+
+    ui.Picture? picture;
+    ui.Image? rendered;
+    try {
+      final imgW = original.width.toDouble();
+      final imgH = original.height.toDouble();
+
+      final Rect srcRect;
+      final int outW;
+      final int outH;
+      final double scaleX;
+      final double scaleY;
+      final Offset previewOrigin;
+
+      if (aspectRatio == null) {
+        final fitted = applyBoxFit(BoxFit.contain, Size(imgW, imgH), previewSize);
+        final dstPreview = Alignment.center.inscribe(fitted.destination, Offset.zero & previewSize);
+        srcRect = Rect.fromLTWH(0, 0, imgW, imgH);
+        outW = original.width;
+        outH = original.height;
+        scaleX = imgW / dstPreview.width;
+        scaleY = imgH / dstPreview.height;
+        previewOrigin = dstPreview.topLeft;
+      } else {
+        final fitted = applyBoxFit(BoxFit.cover, Size(imgW, imgH), previewSize);
+        srcRect = Alignment.center.inscribe(fitted.source, Rect.fromLTWH(0, 0, imgW, imgH));
+        outW = srcRect.width.round().clamp(1, original.width);
+        outH = srcRect.height.round().clamp(1, original.height);
+        scaleX = outW / previewSize.width;
+        scaleY = outH / previewSize.height;
+        previewOrigin = Offset.zero;
+      }
+
+      final scale = (scaleX + scaleY) / 2.0;
+      Offset toCanvas(Offset p) => Offset((p.dx - previewOrigin.dx) * scaleX, (p.dy - previewOrigin.dy) * scaleY);
+
+      final outSize = Size(outW.toDouble(), outH.toDouble());
+      final dstCanvasRect = Offset.zero & outSize;
+      final imagePaint = Paint()..filterQuality = FilterQuality.high;
+
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder, dstCanvasRect);
+
+      // 1. Base image at full native resolution (or full-resolution cropped sub-rect).
+      canvas.drawImageRect(original, srcRect, dstCanvasRect, imagePaint);
+
+      // 2. Real Gaussian blur redaction regions at scaled full resolution.
+      for (final box in redactsSnapshot) {
+        final r = box.normalized;
+        final tl = toCanvas(r.topLeft);
+        final br = toCanvas(r.bottomRight);
+        final clampedRect = Rect.fromLTRB(tl.dx, tl.dy, br.dx, br.dy).intersect(dstCanvasRect);
+        if (clampedRect.isEmpty) continue;
+
+        final radius = Radius.circular(4.0 * scale);
+        final rrect = RRect.fromRectAndRadius(clampedRect, radius);
+        final sigma = box.blurSigma * scale;
+
+        canvas.save();
+        canvas.clipRRect(rrect);
+        canvas.saveLayer(
+          clampedRect.inflate(sigma * 3),
+          Paint()
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: sigma,
+              sigmaY: sigma,
+              tileMode: ui.TileMode.clamp,
+            ),
+        );
+        canvas.drawImageRect(original, srcRect, dstCanvasRect, imagePaint);
+        canvas.restore();
+        canvas.drawRRect(rrect, Paint()..color = Colors.black.withValues(alpha: 0.08));
+        canvas.drawRRect(
+          rrect,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.25)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0 * scale,
+        );
+        canvas.restore();
+      }
+
+      // 3. Vector strokes, highlighter strokes, and shapes scaled to full resolution.
+      final scaledStrokes = strokesSnapshot
+          .map(
+            (s) => _StrokeEntry(
+              points: s.points.map(toCanvas).toList(growable: false),
+              color: s.color,
+              strokeWidth: s.strokeWidth * scale,
+              isHighlight: s.isHighlight,
+            ),
+          )
+          .toList(growable: false);
+      final scaledShapes = shapesSnapshot
+          .map(
+            (sh) => _ShapeEntry(
+              kind: sh.kind,
+              start: toCanvas(sh.start),
+              end: toCanvas(sh.end),
+              color: sh.color,
+              strokeWidth: sh.strokeWidth * scale,
+            ),
+          )
+          .toList(growable: false);
+
+      _EditorOverlayPainter.paintOverlay(canvas, outSize, scaledStrokes, scaledShapes, scale: scale);
+
+      // 4. Crisp vector text annotations scaled to full resolution.
+      for (final stamp in textsSnapshot) {
+        final pos = toCanvas(stamp.position);
+        final padH = 8.0 * scale;
+        final padV = 4.0 * scale;
+        final textPainter = TextPainter(
+          text: TextSpan(
+            text: stamp.text,
+            style: TextStyle(
+              color: stamp.color,
+              fontWeight: FontWeight.w700,
+              fontSize: 15.0 * scale,
+            ),
+          ),
+          textDirection: textDirection,
+        )..layout();
+
+        final bgRect = Rect.fromLTWH(
+          pos.dx,
+          pos.dy,
+          textPainter.width + padH * 2,
+          textPainter.height + padV * 2,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(bgRect, Radius.circular(6.0 * scale)),
+          Paint()..color = Colors.black.withValues(alpha: 0.65),
+        );
+        textPainter.paint(canvas, Offset(pos.dx + padH, pos.dy + padV));
+      }
+
+      picture = recorder.endRecording();
+      rendered = await picture.toImage(outW, outH);
+
+      if (format == _ExportFormat.png) {
+        final byteData = await rendered.toByteData(format: ui.ImageByteFormat.png);
+        if (byteData == null) {
+          throw StateError('PNG encoding returned empty bytes');
+        }
+        return byteData.buffer.asUint8List(byteData.offsetInBytes, byteData.lengthInBytes);
+      } else {
+        final rawRgba = await rendered.toByteData(format: ui.ImageByteFormat.rawRgba);
+        if (rawRgba == null) {
+          throw StateError('RGBA extraction returned empty bytes');
+        }
+        final rgbaCopy = Uint8List.fromList(rawRgba.buffer.asUint8List(rawRgba.offsetInBytes, rawRgba.lengthInBytes));
+        return Isolate.run(() {
+          final imgData = img.Image.fromBytes(
+            width: outW,
+            height: outH,
+            bytes: rgbaCopy.buffer,
+            numChannels: 4,
+          );
+          return Uint8List.fromList(img.encodeJpg(imgData, quality: _jpgQuality));
+        });
+      }
+    } finally {
+      rendered?.dispose();
+      picture?.dispose();
+      if (ownsOriginal) {
+        original.dispose();
+      }
+    }
   }
 
   Future<void> _copyToClipboard() async {
     setState(() => _copying = true);
     try {
-      final bytes = await _renderEditedPngBytes();
+      final bytes = await _renderEditedBytes(format: _ExportFormat.png);
       bool ok;
       if (Platform.isWindows) {
         ok = await WindowsScreenshotHelper.copyImageToClipboard(bytes);
@@ -367,10 +623,12 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
   Future<void> _saveEditedImage({bool queueForSend = true}) async {
     setState(() => _saving = true);
     try {
-      final bytes = await _renderEditedPngBytes();
+      final format = _exportFormat;
+      final ext = format == _ExportFormat.jpg ? 'jpg' : 'png';
+      final bytes = await _renderEditedBytes(format: format);
       if (queueForSend) {
         final tempDir = await getTemporaryDirectory();
-        final outFile = File('${tempDir.path}${Platform.pathSeparator}vesec_edited_${DateTime.now().millisecondsSinceEpoch}.png');
+        final outFile = File('${tempDir.path}${Platform.pathSeparator}vesec_edited_${DateTime.now().millisecondsSinceEpoch}.$ext');
         await outFile.writeAsBytes(bytes, flush: true);
         if (mounted) {
           Navigator.of(context).pop(outFile);
@@ -392,7 +650,7 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
         } else {
           targetDir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
         }
-        final outFile = File('${targetDir.path}${Platform.pathSeparator}VeSec_edited_${DateTime.now().millisecondsSinceEpoch}.png');
+        final outFile = File('${targetDir.path}${Platform.pathSeparator}VeSec_edited_${DateTime.now().millisecondsSinceEpoch}.$ext');
         await outFile.writeAsBytes(bytes, flush: true);
         if (mounted) {
           final messenger = ScaffoldMessenger.of(context);
@@ -599,8 +857,8 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
                       onPanStart: _onPanStart,
                       onPanUpdate: _onPanUpdate,
                       onPanEnd: _onPanEnd,
-                      child: RepaintBoundary(
-                        key: _repaintKey,
+                      child: KeyedSubtree(
+                        key: _canvasKey,
                         child: canvasContent,
                       ),
                     ),
@@ -682,6 +940,29 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
                   ],
                 ),
               ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Icon(Icons.image_outlined, size: 16, color: colors.primary),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${ModStrings.editorExportFormatLabel}:',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 8),
+                  for (final fmt in _ExportFormat.values)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                        label: Text(fmt.name.toUpperCase(), style: const TextStyle(fontSize: 12)),
+                        selected: _exportFormat == fmt,
+                        onSelected: (_) => unawaited(_setExportFormat(fmt)),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -736,6 +1017,16 @@ class _EditorOverlayPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    paintOverlay(canvas, size, strokes, shapes);
+  }
+
+  static void paintOverlay(
+    Canvas canvas,
+    Size size,
+    List<_StrokeEntry> strokes,
+    List<_ShapeEntry> shapes, {
+    double scale = 1.0,
+  }) {
     for (final s in strokes) {
       if (s.points.isEmpty) continue;
       final paint = Paint()
@@ -782,15 +1073,15 @@ class _EditorOverlayPainter extends CustomPainter {
         case _ShapeKind.circle:
           canvas.drawOval(Rect.fromPoints(sh.start, sh.end), paint);
         case _ShapeKind.arrow:
-          _drawArrow(canvas, sh.start, sh.end, paint, sh.strokeWidth);
+          _drawArrow(canvas, sh.start, sh.end, paint, sh.strokeWidth, scale: scale);
       }
     }
   }
 
-  void _drawArrow(Canvas canvas, Offset start, Offset end, Paint paint, double strokeWidth) {
+  static void _drawArrow(Canvas canvas, Offset start, Offset end, Paint paint, double strokeWidth, {double scale = 1.0}) {
     canvas.drawLine(start, end, paint);
     final angle = math.atan2(end.dy - start.dy, end.dx - start.dx);
-    final headLen = (strokeWidth * 3.8).clamp(12.0, 32.0);
+    final headLen = (strokeWidth * 3.8).clamp(12.0 * scale, 32.0 * scale);
     const spread = math.pi / 6;
     final p1 = Offset(end.dx - headLen * math.cos(angle - spread), end.dy - headLen * math.sin(angle - spread));
     final p2 = Offset(end.dx - headLen * math.cos(angle + spread), end.dy - headLen * math.sin(angle + spread));

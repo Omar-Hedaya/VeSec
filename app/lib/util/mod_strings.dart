@@ -1050,6 +1050,7 @@ class ModStrings {
   static String get editorStrokeWidthLabel => _isAr ? 'السُمك' : 'Width';
   static String get editorBlurIntensityLabel => _isAr ? 'قوة الطمس' : 'Blur';
   static String get editorAspectOriginal => _isAr ? 'أصلي' : 'Original';
+  static String get editorExportFormatLabel => _isAr ? 'الصيغة' : 'Format';
   static String get editorSaveAndQueue => _isAr ? 'حفظ وإضافة للإرسال' : 'Save & Queue';
   static String get editorCopyClipboard => _isAr ? 'نسخ للحافظة' : 'Copy';
   static String get editorCopiedClipboard => _isAr ? 'تم نسخ الصورة إلى الحافظة' : 'Image copied to clipboard';
