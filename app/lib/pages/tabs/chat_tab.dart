@@ -106,6 +106,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
   String _messageFilter = 'all'; // 'all' | 'files' | 'links' | 'voice'
   final _searchController = TextEditingController();
   final _composerController = TextEditingController();
+  final _composerFocusNode = FocusNode();
   late final SmartTsvPasteFormatter _tsvPasteFormatter = SmartTsvPasteFormatter(
     onConverted: () {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -132,6 +133,11 @@ class _ChatTabState extends State<ChatTab> with Refena {
       text: updated,
       selection: TextSelection.collapsed(offset: cursor),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _composerFocusNode.requestFocus();
+      }
+    });
   }
 
   final _scrollController = ScrollController();
@@ -1648,6 +1654,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
     _scrollController.removeListener(_onScrollChanged);
     _searchController.dispose();
     _composerController.dispose();
+    _composerFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -3796,6 +3803,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   Expanded(
                                     child: TextField(
                                       controller: _composerController,
+                                      focusNode: _composerFocusNode,
                                       inputFormatters: [_tsvPasteFormatter],
                                       minLines: 1,
                                       maxLines: 6,
