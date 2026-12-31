@@ -1027,7 +1027,11 @@ class ModStrings {
   static String get floatingCapture => _isAr ? 'أيقونة عائمة' : 'Floating Capture';
   static String get mediaCaptureSheetTitle => _isAr ? 'التقاط وتحرير الوسائط' : 'Media Capture & Editor';
   static String get windowsCaptureFullScreen => _isAr ? 'التقاط لقطة شاشة (كامل الشاشة)' : 'Take Screenshot (Full Screen)';
-  static String get windowsCaptureRegion => _isAr ? 'التقاط منطقة من الشاشة' : 'Capture Screen Region';
+  static String get windowsCaptureRegion => _isAr ? 'التقاط منطقة من الشاشة (Ctrl+Shift+S)' : 'Capture Screen Region (Ctrl+Shift+S)';
+  static String get windowsEditClipboardImage => _isAr ? 'تحرير الصورة في الحافظة' : 'Edit Image from Clipboard';
+  static String get windowsClipboardEmpty => _isAr
+      ? 'لا توجد صورة في الحافظة حالياً (التقط صورة أولاً بـ Win+Shift+S).'
+      : 'No image found in clipboard (capture one first with Win+Shift+S).';
   static String get pickImageToEdit => _isAr ? 'اختيار صورة للتحرير' : 'Pick image to edit';
   static String get captureImageToEdit => _isAr ? 'التقاط صورة وتحريرها' : 'Capture photo to edit';
   static String get trimVideoOption => _isAr ? 'قص مقطع فيديو (تحديد النطاق)' : 'Trim video range';

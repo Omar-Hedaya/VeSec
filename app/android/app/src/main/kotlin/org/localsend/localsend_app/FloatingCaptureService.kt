@@ -113,12 +113,14 @@ class FloatingCaptureService : Service() {
         }
     }
 
-    // Settings dialog overlay & countdown overlay & crop overlay
+    // Settings dialog overlay & countdown overlay & crop overlay & drag-to-dismiss zone
     private var settingsOverlayView: View? = null
     private var countdownOverlayView: TextView? = null
     private var cropOverlayView: View? = null
     private var cropBitmap: Bitmap? = null
     private var isCountingDown = false
+    private var dismissZoneView: TextView? = null
+    private var isOverDismissZone = false
 
     // Cached MediaProjection session reused for the entire bubble lifetime
     private var mediaProjection: MediaProjection? = null
@@ -360,9 +362,90 @@ class FloatingCaptureService : Service() {
     }
 
     private fun setFloatingControlsVisible(visible: Boolean) {
-        val state = if (visible) View.VISIBLE else View.INVISIBLE
-        bubbleView?.visibility = state
-        recordingBarView?.visibility = if (isRecording) state else View.GONE
+        if (visible) {
+            bubbleView?.alpha = if (isRecording && isRecordingBarCollapsed) 0.45f else 1.0f
+            bubbleView?.visibility = View.VISIBLE
+            recordingBarView?.visibility = if (isRecording && !isRecordingBarCollapsed) View.VISIBLE else View.GONE
+        } else {
+            bubbleView?.alpha = 0f
+            bubbleView?.visibility = View.GONE
+            recordingBarView?.visibility = View.GONE
+        }
+    }
+
+    private fun showDismissZone() {
+        val wm = windowManager ?: return
+        if (dismissZoneView != null) return
+        val size = dp(64)
+        val target = TextView(this).apply {
+            text = "✕"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            typeface = Typeface.DEFAULT_BOLD
+            alpha = 0f
+            scaleX = 0.7f
+            scaleY = 0.7f
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#CC1A1D24"))
+                setStroke(dp(2), Color.parseColor("#99FFFFFF"))
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                elevation = dp(10).toFloat()
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            overlayLayoutType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(42)
+        }
+        dismissZoneView = target
+        isOverDismissZone = false
+        try {
+            wm.addView(target, params)
+            target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(150L).start()
+        } catch (_: Exception) {
+            dismissZoneView = null
+        }
+    }
+
+    private fun updateDismissZoneHighlight(rawX: Float, rawY: Float) {
+        val dm = getScreenMetrics()
+        val targetCenterX = dm.widthPixels / 2f
+        val targetCenterY = dm.heightPixels - dp(42 + 32).toFloat()
+        val dx = rawX - targetCenterX
+        val dy = rawY - targetCenterY
+        val hit = (dx * dx + dy * dy) <= (dp(76) * dp(76)).toFloat()
+        if (hit != isOverDismissZone) {
+            isOverDismissZone = hit
+            dismissZoneView?.apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor(if (hit) "#E6D32F2F" else "#CC1A1D24"))
+                    setStroke(dp(2), Color.parseColor(if (hit) "#FFFF8A80" else "#99FFFFFF"))
+                }
+                animate().scaleX(if (hit) 1.2f else 1f).scaleY(if (hit) 1.2f else 1f).setDuration(120L).start()
+            }
+        }
+    }
+
+    private fun hideDismissZone() {
+        val wm = windowManager
+        val view = dismissZoneView
+        dismissZoneView = null
+        isOverDismissZone = false
+        if (wm != null && view != null) {
+            try {
+                wm.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -419,8 +502,9 @@ class FloatingCaptureService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) {
+                    if (!moved && (abs(dx) > 10 || abs(dy) > 10)) {
                         moved = true
+                        showDismissZone()
                     }
                     params.x = (initialX + dx).coerceAtLeast(0)
                     params.y = (initialY + dy).coerceAtLeast(0)
@@ -434,11 +518,18 @@ class FloatingCaptureService : Service() {
                         }
                     } catch (_: Exception) {
                     }
+                    if (moved) {
+                        updateDismissZoneHighlight(event.rawX, event.rawY)
+                    }
                     true
                 }
 
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val shouldDismiss = moved && isOverDismissZone
+                    hideDismissZone()
+                    if (shouldDismiss) {
+                        stopSelf()
+                    } else if (!moved && event.action == MotionEvent.ACTION_UP) {
                         if (isRecording && isRecordingBarCollapsed) {
                             setRecordingBarCollapsed(false)
                         } else {
@@ -870,7 +961,7 @@ class FloatingCaptureService : Service() {
         }
 
         val title = TextView(this).apply {
-            text = "Recording Settings"
+            text = "إعدادات التسجيل"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Typeface.DEFAULT_BOLD
@@ -907,7 +998,7 @@ class FloatingCaptureService : Service() {
             contentHolder.removeAllViews()
 
             val audioLabel = TextView(this).apply {
-                text = "Audio Source"
+                text = "مصدر الصوت"
                 setTextColor(Color.parseColor("#B0BEC5"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setPadding(0, 0, 0, dp(6))
@@ -917,13 +1008,13 @@ class FloatingCaptureService : Service() {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, 0, 0, dp(12))
             }
-            audioRow.addView(makeOptionPill("None", audio == "none") { audio = "none"; rebuildOptions() })
-            audioRow.addView(makeOptionPill("Mic", audio == "mic") { audio = "mic"; rebuildOptions() })
-            audioRow.addView(makeOptionPill("Internal", audio == "internal") { audio = "internal"; rebuildOptions() })
+            audioRow.addView(makeOptionPill("بدون صوت", audio == "none") { audio = "none"; rebuildOptions() })
+            audioRow.addView(makeOptionPill("مايك", audio == "mic") { audio = "mic"; rebuildOptions() })
+            audioRow.addView(makeOptionPill("صوت داخلي", audio == "internal") { audio = "internal"; rebuildOptions() })
             contentHolder.addView(audioRow)
 
             val resLabel = TextView(this).apply {
-                text = "Resolution"
+                text = "الدقة"
                 setTextColor(Color.parseColor("#B0BEC5"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setPadding(0, 0, 0, dp(6))
@@ -938,7 +1029,7 @@ class FloatingCaptureService : Service() {
             contentHolder.addView(resRow)
 
             val cdLabel = TextView(this).apply {
-                text = "3s Countdown"
+                text = "العد التنازلي قبل التسجيل"
                 setTextColor(Color.parseColor("#B0BEC5"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setPadding(0, 0, 0, dp(6))
@@ -948,8 +1039,8 @@ class FloatingCaptureService : Service() {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, 0, 0, dp(14))
             }
-            cdRow.addView(makeOptionPill("On (3s)", countdown) { countdown = true; rebuildOptions() })
-            cdRow.addView(makeOptionPill("Off", !countdown) { countdown = false; rebuildOptions() })
+            cdRow.addView(makeOptionPill("3 ثوانٍ", countdown) { countdown = true; rebuildOptions() })
+            cdRow.addView(makeOptionPill("بدون", !countdown) { countdown = false; rebuildOptions() })
             contentHolder.addView(cdRow)
         }
         rebuildOptions()
@@ -959,14 +1050,14 @@ class FloatingCaptureService : Service() {
             gravity = Gravity.END
         }
         val cancelBtn = TextView(this).apply {
-            text = "Cancel"
+            text = "إلغاء"
             setTextColor(Color.parseColor("#B0BEC5"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setOnClickListener { hideRecordingSettingsOverlay() }
         }
         val saveBtn = TextView(this).apply {
-            text = "Save"
+            text = "حفظ"
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.DEFAULT_BOLD
@@ -982,7 +1073,7 @@ class FloatingCaptureService : Service() {
                     .putBoolean(PREF_COUNTDOWN, countdown)
                     .apply()
                 hideRecordingSettingsOverlay()
-                Toast.makeText(this@FloatingCaptureService, "Recording settings saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@FloatingCaptureService, "تم حفظ إعدادات التسجيل", Toast.LENGTH_SHORT).show()
             }
         }
         actionsRow.addView(cancelBtn)
@@ -1721,6 +1812,7 @@ class FloatingCaptureService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        hideDismissZone()
         hideCountdownOverlay()
         hideRecordingSettingsOverlay()
         hideCropOverlay()

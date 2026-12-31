@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
@@ -34,7 +36,9 @@ import 'package:localsend_app/widget/quick_tip_banner.dart';
 import 'package:localsend_isolates/rust/api/model.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:localsend_isolates/util/rust.dart';
+import 'package:pasteboard/pasteboard.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
 /// Compact VeSec quick-action bar mounted inside the Send tab:
@@ -53,6 +57,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
   bool _vpnActive = false;
   bool _mergingPdf = false;
   bool _toolsExpanded = false;
+  bool _capturingRegion = false;
 
   @override
   void initState() {
@@ -68,6 +73,67 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
         // ignore: discarded_futures
         _handleFloatingCaptureResult(path, type);
       });
+    }
+    if (Platform.isWindows) {
+      HardwareKeyboard.instance.addHandler(_handleWindowsRegionHotkey);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isWindows) {
+      HardwareKeyboard.instance.removeHandler(_handleWindowsRegionHotkey);
+    }
+    super.dispose();
+  }
+
+  bool _handleWindowsRegionHotkey(KeyEvent event) {
+    if (event is! KeyDownEvent || _capturingRegion) return false;
+    final kb = HardwareKeyboard.instance;
+    if (event.logicalKey == LogicalKeyboardKey.keyS && kb.isControlPressed && kb.isShiftPressed && !kb.isAltPressed) {
+      unawaited(_captureAndEditWindowsRegion());
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _captureAndEditWindowsRegion() async {
+    if (_capturingRegion) return;
+    _capturingRegion = true;
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      final shot = await WindowsScreenshotHelper.captureRegion();
+      if (shot == null || !mounted) return;
+      final edited = await MediaImageEditorDialog.open(context, shot);
+      if (edited == null || !mounted) return;
+      final cross = await CrossFileConverters.convertFile(edited);
+      await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
+      }
+    } finally {
+      _capturingRegion = false;
+    }
+  }
+
+  Future<void> _editImageFromClipboard() async {
+    final bytes = await Pasteboard.image;
+    if (bytes == null || bytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.windowsClipboardEmpty)));
+      }
+      return;
+    }
+    final tempDir = await getTemporaryDirectory();
+    final tempFile = File('${tempDir.path}${Platform.pathSeparator}vesec_clip_edit_${DateTime.now().millisecondsSinceEpoch}.png');
+    await tempFile.writeAsBytes(bytes, flush: true);
+    if (!mounted) return;
+    final edited = await MediaImageEditorDialog.open(context, tempFile);
+    if (edited == null || !mounted) return;
+    final cross = await CrossFileConverters.convertFile(edited);
+    await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
     }
   }
 
@@ -367,18 +433,17 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                   ListTile(
                     leading: const Icon(Icons.crop_rounded, color: Color(0xFF00E5FF)),
                     title: Text(ModStrings.windowsCaptureRegion),
-                    onTap: () async {
+                    onTap: () {
                       Navigator.of(sheetCtx).pop();
-                      await Future<void>.delayed(const Duration(milliseconds: 280));
-                      final shot = await WindowsScreenshotHelper.captureRegion();
-                      if (shot == null || !mounted) return;
-                      final edited = await MediaImageEditorDialog.open(context, shot);
-                      if (edited == null || !mounted) return;
-                      final cross = await CrossFileConverters.convertFile(edited);
-                      await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
-                      }
+                      unawaited(_captureAndEditWindowsRegion());
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.content_paste_go_rounded, color: Color(0xFF00E5FF)),
+                    title: Text(ModStrings.windowsEditClipboardImage),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      unawaited(_editImageFromClipboard());
                     },
                   ),
                   const Divider(height: 12),
