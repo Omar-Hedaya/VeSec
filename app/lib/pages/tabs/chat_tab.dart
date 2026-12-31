@@ -40,6 +40,7 @@ import 'package:localsend_app/widget/dialogs/ai_assistant_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_attachment_sheet.dart';
 import 'package:localsend_app/widget/dialogs/chat_peer_info_sheet.dart';
 import 'package:localsend_app/widget/dialogs/chat_poll_dialog.dart';
+import 'package:localsend_app/widget/dialogs/chat_quick_insert_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_shared_media_dialog.dart';
 import 'package:localsend_app/widget/dialogs/chat_theme_sheet.dart';
 import 'package:localsend_app/widget/dialogs/immersive_image_viewer.dart';
@@ -105,6 +106,34 @@ class _ChatTabState extends State<ChatTab> with Refena {
   String _messageFilter = 'all'; // 'all' | 'files' | 'links' | 'voice'
   final _searchController = TextEditingController();
   final _composerController = TextEditingController();
+  late final SmartTsvPasteFormatter _tsvPasteFormatter = SmartTsvPasteFormatter(
+    onConverted: () {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم تحويل الجدول تلقائياً إلى Markdown'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      });
+    },
+  );
+
+  void _insertQuickSnippet(QuickInsertResult result) {
+    final current = _composerController.value;
+    final start = current.selection.isValid ? current.selection.start.clamp(0, current.text.length) : current.text.length;
+    final end = current.selection.isValid ? current.selection.end.clamp(start, current.text.length) : current.text.length;
+    final prefix = (start > 0 && current.text[start - 1] != '\n' && result.text.contains('\n')) ? '\n' : '';
+    final inserted = '$prefix${result.text}';
+    final updated = current.text.replaceRange(start, end, inserted);
+    final cursor = (start + prefix.length + result.cursorOffset).clamp(0, updated.length);
+    _composerController.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: cursor),
+    );
+  }
+
   final _scrollController = ScrollController();
   final _flushingPeers = <String>{};
   bool _dragHovering = false;
@@ -3748,6 +3777,17 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   IconButton(
+                                    tooltip: 'إدراج سريع (كود / معادلة / جدول)',
+                                    icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () async {
+                                      final result = await ChatQuickInsertDialog.open(context);
+                                      if (result != null && mounted) {
+                                        _insertQuickSnippet(result);
+                                      }
+                                    },
+                                  ),
+                                  IconButton(
                                     tooltip: ModStrings.attachFile,
                                     icon: const Icon(Icons.attach_file, size: 22),
                                     visualDensity: VisualDensity.compact,
@@ -3756,6 +3796,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   Expanded(
                                     child: TextField(
                                       controller: _composerController,
+                                      inputFormatters: [_tsvPasteFormatter],
                                       minLines: 1,
                                       maxLines: 6,
                                       keyboardType: TextInputType.multiline,

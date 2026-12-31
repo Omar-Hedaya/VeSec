@@ -224,6 +224,8 @@ jobs:
           VERSION_CODE="${{ needs.prepare-tag.outputs.version_code }}"
           echo "Building Android APK v${COMPUTED_VERSION} (versionCode=${VERSION_CODE}, commit=${{ needs.prepare-tag.outputs.short_sha }})"
           flutter build apk --release --target-platform android-arm64 --verbose \
+            --obfuscate \
+            --split-debug-info=build/debug-info \
             --build-name="${COMPUTED_VERSION}" \
             --build-number="${VERSION_CODE}" \
             --dart-define=VESEC_BUILD_SHA=${{ github.sha }} \
@@ -242,6 +244,14 @@ jobs:
           name: vesec-release-android-arm64
           path: dist/VeSec-v${{ needs.prepare-tag.outputs.computed_version }}-arm64.apk
           if-no-files-found: error
+
+      - name: Upload Android debug symbols artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vesec-release-android-debug-info
+          path: app/build/debug-info
+          if-no-files-found: warn
 
   build-windows-x64:
     needs: prepare-tag
