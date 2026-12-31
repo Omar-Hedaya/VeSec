@@ -17,6 +17,7 @@ import 'package:localsend_app/provider/animation_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/provider/scheduled_send_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
 import 'package:localsend_app/util/mod_strings.dart';
@@ -143,6 +144,7 @@ class _HomePageState extends State<HomePage> with Refena {
         // ignore: unawaited_futures
         _checkForUpdatesOnStartup(persistence);
       }
+      ref.notifier(scheduledSendProvider).startScheduler(ref);
     });
   }
 

@@ -1,17 +1,14 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
-import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/scheduled_send_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/util/mod_strings.dart';
-import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
-/// Full Date/Time Scheduled Send dialog with recurring Daily/Weekly support and job list.
+/// Full Date/Time Scheduled Send dialog with recurring Daily/Weekly support,
+/// clear Arabic statuses, target IP/Port persistence, and immediate "تجربة الآن" button.
 class ScheduledSendDialog extends StatefulWidget {
   const ScheduledSendDialog({super.key});
 
@@ -26,9 +23,25 @@ class ScheduledSendDialog extends StatefulWidget {
   State<ScheduledSendDialog> createState() => _ScheduledSendDialogState();
 }
 
+class _ScheduledTargetOption {
+  final String fingerprint;
+  final String alias;
+  final String? ip;
+  final int? port;
+  final bool isOnline;
+
+  const _ScheduledTargetOption({
+    required this.fingerprint,
+    required this.alias,
+    this.ip,
+    this.port,
+    this.isOnline = false,
+  });
+}
+
 class _ScheduledSendDialogState extends State<ScheduledSendDialog> with Refena {
   String? _targetFingerprint;
-  DateTime _dateTime = DateTime.now().add(const Duration(minutes: 15));
+  DateTime _dateTime = DateTime.now().add(const Duration(minutes: 5));
   ScheduledRepeatMode _repeat = ScheduledRepeatMode.once;
   final Set<int> _weekdays = {DateTime.now().weekday};
 
@@ -43,17 +56,41 @@ class _ScheduledSendDialogState extends State<ScheduledSendDialog> with Refena {
     return '$y-$mo-$d $h:$mi';
   }
 
+  String _statusLabel(ScheduledJobStatus status) {
+    return switch (status) {
+      ScheduledJobStatus.scheduled => 'مجدول',
+      ScheduledJobStatus.sending => 'جارٍ الإرسال...',
+      ScheduledJobStatus.waitingForDevice => 'بانتظار الجهاز',
+      ScheduledJobStatus.completed => 'تم الإرسال',
+      ScheduledJobStatus.failed => 'فشل',
+      ScheduledJobStatus.cancelled => 'ملغي',
+    };
+  }
+
+  Color _statusColor(ScheduledJobStatus status) {
+    return switch (status) {
+      ScheduledJobStatus.scheduled => const Color(0xFF00E5FF),
+      ScheduledJobStatus.sending => Colors.amber,
+      ScheduledJobStatus.waitingForDevice => Colors.orangeAccent,
+      ScheduledJobStatus.completed => Colors.greenAccent,
+      ScheduledJobStatus.failed => Colors.redAccent,
+      ScheduledJobStatus.cancelled => Colors.grey,
+    };
+  }
+
   Future<void> _pickDateTime() async {
+    final now = DateTime.now();
+    final initial = _dateTime.isBefore(now) ? now.add(const Duration(minutes: 5)) : _dateTime;
     final date = await showDatePicker(
       context: context,
-      initialDate: _dateTime,
-      firstDate: DateTime.now().subtract(const Duration(days: 0)),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
+      initialDate: initial,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 365 * 3)),
     );
     if (date == null || !mounted) return;
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(_dateTime),
+      initialTime: TimeOfDay.fromDateTime(initial),
     );
     if (time == null || !mounted) return;
     setState(() {
@@ -62,55 +99,99 @@ class _ScheduledSendDialogState extends State<ScheduledSendDialog> with Refena {
   }
 
   Future<void> _runNow(ScheduledSendJob job) async {
-    final target = ref.read(nearbyDevicesProvider).devices.values.where((d) => d.fingerprint == job.targetFingerprint).firstOrNull;
-    if (target == null) {
-      await ref.notifier(scheduledSendProvider).updateStatus(job.id, ScheduledJobStatus.waitingForDevice);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.waitingForDevice)));
-      }
-      return;
+    final msg = await ref.notifier(scheduledSendProvider).executeJobNow(ref, job.id);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     }
+  }
 
-    final files = <dynamic>[];
-    for (final p in job.filePaths) {
-      final f = File(p);
-      if (await f.exists()) {
-        files.add(await CrossFileConverters.convertFile(f));
-      }
+  List<_ScheduledTargetOption> _buildTargets() {
+    final favorites = context.watch(favoritesProvider);
+    final nearby = context.watch(nearbyDevicesProvider).devices.values;
+    final map = <String, _ScheduledTargetOption>{};
+    for (final d in nearby) {
+      map[d.fingerprint] = _ScheduledTargetOption(
+        fingerprint: d.fingerprint,
+        alias: d.alias,
+        ip: d.ip,
+        port: d.port,
+        isOnline: true,
+      );
     }
-    if (files.isNotEmpty) {
-      await ref.notifier(sendProvider).startSession(target: target, files: files.cast(), background: false);
+    for (final f in favorites) {
+      map.putIfAbsent(
+        f.fingerprint,
+        () => _ScheduledTargetOption(
+          fingerprint: f.fingerprint,
+          alias: f.alias,
+          ip: f.ip,
+          port: f.port,
+          isOnline: false,
+        ),
+      );
     }
-    final next = job.nextOccurrenceAfter(DateTime.now());
-    if (next != null) {
-      await ref.notifier(scheduledSendProvider).updateStatus(job.id, ScheduledJobStatus.scheduled, nextRun: next);
-    } else {
-      await ref.notifier(scheduledSendProvider).updateStatus(job.id, ScheduledJobStatus.completed);
-    }
+    return map.values.toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final favorites = context.watch(favoritesProvider);
+    final targets = _buildTargets();
     final jobs = context.watch(scheduledSendProvider);
     final selectedFiles = context.watch(selectedSendingFilesProvider);
-    final activeFp = _targetFingerprint ?? (favorites.isNotEmpty ? favorites.first.fingerprint : null);
+    final activeFp = targets.any((t) => t.fingerprint == _targetFingerprint)
+        ? _targetFingerprint
+        : (targets.isNotEmpty ? targets.first.fingerprint : null);
 
     return AlertDialog(
       title: Text(ModStrings.scheduleSend),
       content: SizedBox(
-        width: 420,
+        width: 440,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (favorites.isNotEmpty)
+              if (targets.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                  ),
+                  child: const Text(
+                    'لا توجد أجهزة متاحة حالياً. تأكد من ظهور الجهاز أو إضافته إلى المفضلة أولاً.',
+                    style: TextStyle(fontSize: 12, color: Colors.amber),
+                  ),
+                )
+              else
                 DropdownButtonFormField<String>(
                   initialValue: activeFp,
-                  items: favorites.map((f) => DropdownMenuItem(value: f.fingerprint, child: Text(f.alias))).toList(),
+                  isExpanded: true,
+                  items: targets
+                      .map(
+                        (t) => DropdownMenuItem(
+                          value: t.fingerprint,
+                          child: Text(
+                            t.isOnline ? '${t.alias} (متصل)' : '${t.alias} (مفضلة)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
                   onChanged: (v) => setState(() => _targetFingerprint = v),
                 ),
+              const SizedBox(height: 8),
+              Text(
+                selectedFiles.isEmpty
+                    ? 'تنبيه: لم تحدد أي ملفات بعد — اختر ملفاً من تبويب إرسال قبل الجدولة.'
+                    : 'الملفات المحددة للجدولة: ${selectedFiles.length}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: selectedFiles.isEmpty ? Colors.amber : Colors.grey,
+                ),
+              ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 onPressed: _pickDateTime,
@@ -167,23 +248,78 @@ class _ScheduledSendDialogState extends State<ScheduledSendDialog> with Refena {
                 Text(ModStrings.noScheduledTasks, style: const TextStyle(color: Colors.grey))
               else
                 ...jobs.map((job) {
-                  return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${job.targetAlias} • ${_formatDateTime(job.scheduledAt)}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('${job.filePaths.length} file(s) • ${job.status.name}'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  final color = _statusColor(job.status);
+                  final statusText = _statusLabel(job.status);
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: color.withValues(alpha: 0.35)),
+                      color: color.withValues(alpha: 0.06),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        IconButton(
-                          tooltip: ModStrings.runNow,
-                          icon: const Icon(Icons.play_arrow, size: 18),
-                          onPressed: () async => _runNow(job),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${job.targetAlias} • ${_formatDateTime(job.scheduledAt)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                statusText,
+                                style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          tooltip: t.general.cancel,
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                          onPressed: () async => ref.notifier(scheduledSendProvider).removeJob(job.id),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${job.filePaths.length} ملف(ات)${job.targetIp != null ? ' • ${job.targetIp}:${job.targetPort ?? 53317}' : ''}',
+                          style: const TextStyle(fontSize: 11, color: Colors.grey),
+                        ),
+                        if (job.lastError != null && job.lastError!.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            job.lastError!,
+                            style: TextStyle(fontSize: 11, color: color),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            TextButton.icon(
+                              onPressed: job.status == ScheduledJobStatus.sending ? null : () async => _runNow(job),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              ),
+                              icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                              label: const Text('تجربة الآن'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () async => ref.notifier(scheduledSendProvider).removeJob(job.id),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: Colors.redAccent,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              ),
+                              icon: const Icon(Icons.delete_outline, size: 16),
+                              label: Text(t.general.cancel),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -199,13 +335,21 @@ class _ScheduledSendDialogState extends State<ScheduledSendDialog> with Refena {
           onPressed: activeFp == null
               ? null
               : () async {
-                  final fav = favorites.firstWhere((f) => f.fingerprint == activeFp);
                   final paths = selectedFiles.map((f) => f.path).whereType<String>().toList();
+                  if (paths.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('اختر ملفاً واحداً على الأقل قبل جدولة الإرسال')),
+                    );
+                    return;
+                  }
+                  final target = targets.firstWhere((t) => t.fingerprint == activeFp);
                   await ref
                       .notifier(scheduledSendProvider)
                       .addJob(
-                        targetFingerprint: fav.fingerprint,
-                        targetAlias: fav.alias,
+                        targetFingerprint: target.fingerprint,
+                        targetAlias: target.alias,
+                        targetIp: target.ip,
+                        targetPort: target.port,
                         filePaths: paths,
                         scheduledAt: _dateTime,
                         repeatMode: _repeat,

@@ -3,9 +3,13 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
+import 'package:localsend_app/provider/http_provider.dart';
+import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
+import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/images_to_pdf_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
@@ -26,6 +30,7 @@ import 'package:localsend_app/widget/dialogs/send_presets_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
 import 'package:localsend_app/widget/dialogs/video_trimmer_dialog.dart';
 import 'package:localsend_app/widget/quick_tip_banner.dart';
+import 'package:localsend_isolates/model/protocol_type.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
@@ -159,7 +164,11 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
       if (photo == null || !mounted) return;
       final cross = await CrossFileConverters.convertFile(File(photo.path));
       await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر فتح الكاميرا: $e')));
+      }
+    }
   }
 
   Future<void> _shareVcard() async {
@@ -176,10 +185,51 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     final filePath = result.files.first.path;
     if (filePath == null) return;
     final current = List<String>.from(persistence.getPinnedQuickFiles());
-    if (!current.contains(filePath)) {
-      current.add(filePath);
-      await persistence.setPinnedQuickFiles(current);
-      if (mounted) setState(() {});
+    if (current.contains(filePath)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('هذا الملف مثبّت بالفعل')));
+      }
+      return;
+    }
+    if (current.length >= 4) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('وصلت للحد الأقصى (4 ملفات مثبّتة)')));
+      }
+      return;
+    }
+    current.add(filePath);
+    await persistence.setPinnedQuickFiles(current);
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تثبيت الملف: ${p.basename(filePath)}')));
+    }
+  }
+
+  Future<void> _quickConnect() async {
+    final persistence = ref.read(persistenceProvider);
+    final res = await QuickConnectDialog.open(context, persistence);
+    if (res == null || !mounted) return;
+    final https = ref.read(settingsProvider).https;
+    final payload = ref.read(deviceFullInfoProvider).toRegisterDto();
+    try {
+      final response = await ref
+          .read(httpProvider)
+          .discovery
+          .register(
+            protocol: https ? ProtocolType.https : ProtocolType.http,
+            ip: res.ip,
+            port: res.port,
+            payload: payload,
+          );
+      final device = response.toDevice(res.ip, res.port, https);
+      await ref.redux(nearbyDevicesProvider).dispatchAsync(RegisterDeviceAction(device));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم الاتصال بالجهاز: ${device.alias}')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر الاتصال بـ ${res.ip}:${res.port} — تأكد من فتح VeSec والجدار الناري')));
+      }
     }
   }
 
@@ -266,7 +316,11 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ModStrings.editorQueuedSuccess)));
                         }
-                      } catch (_) {}
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر فتح الكاميرا: $e')));
+                        }
+                      }
                     },
                   ),
                 ListTile(
@@ -451,9 +505,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                               ActionChip(
                                 avatar: const Icon(Icons.lan_outlined, size: 16),
                                 label: Text(ModStrings.quickConnect),
-                                onPressed: () async {
-                                  await QuickConnectDialog.open(context, persistence);
-                                },
+                                onPressed: _quickConnect,
                               ),
                               ActionChip(
                                 avatar: const Icon(Icons.schedule_send_outlined, size: 16),
@@ -508,6 +560,10 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                         if (await f.exists()) {
                           final cross = await CrossFileConverters.convertFile(f);
                           await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                        } else if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('الملف المثبّت غير موجود: ${p.basename(filePath)}')),
+                          );
                         }
                       },
                       onDeleted: () async {
