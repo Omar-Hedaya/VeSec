@@ -79,6 +79,7 @@ class FloatingCaptureService : Service() {
         private const val PREFS_NAME = "vesec_capture_prefs"
         private const val PREF_AUDIO_SOURCE = "audio_source" // none | mic | internal | both
         private const val PREF_RESOLUTION = "resolution" // 720p | 1080p | 2k | native
+        private const val PREF_ORIENTATION = "orientation" // auto | portrait | landscape
         private const val PREF_FPS = "fps" // 30 | 60
         private const val PREF_BITRATE_QUALITY = "bitrate_quality" // normal | high
         private const val PREF_COUNTDOWN = "countdown_3s" // boolean
@@ -954,6 +955,7 @@ class FloatingCaptureService : Service() {
 
         var audio = prefs.getString(PREF_AUDIO_SOURCE, "none") ?: "none"
         var resolution = prefs.getString(PREF_RESOLUTION, "1080p") ?: "1080p"
+        var orientation = prefs.getString(PREF_ORIENTATION, "auto") ?: "auto"
         var fps = prefs.getInt(PREF_FPS, 30)
         var bitrateQuality = prefs.getString(PREF_BITRATE_QUALITY, "normal") ?: "normal"
         var countdown = prefs.getBoolean(PREF_COUNTDOWN, true)
@@ -1060,6 +1062,15 @@ class FloatingCaptureService : Service() {
                 },
             )
 
+            contentHolder.addView(makeSectionLabel("اتجاه التسجيل"))
+            contentHolder.addView(
+                makeScrollRow { row ->
+                    row.addView(makeOptionPill("تلقائي", orientation == "auto") { orientation = "auto"; rebuildOptions() })
+                    row.addView(makeOptionPill("بالطول", orientation == "portrait") { orientation = "portrait"; rebuildOptions() })
+                    row.addView(makeOptionPill("بالعرض", orientation == "landscape") { orientation = "landscape"; rebuildOptions() })
+                },
+            )
+
             contentHolder.addView(makeSectionLabel("معدل الإطارات (FPS)"))
             contentHolder.addView(
                 makeScrollRow { row ->
@@ -1112,6 +1123,7 @@ class FloatingCaptureService : Service() {
                 prefs.edit()
                     .putString(PREF_AUDIO_SOURCE, audio)
                     .putString(PREF_RESOLUTION, resolution)
+                    .putString(PREF_ORIENTATION, orientation)
                     .putInt(PREF_FPS, fps)
                     .putString(PREF_BITRATE_QUALITY, bitrateQuality)
                     .putBoolean(PREF_COUNTDOWN, countdown)
@@ -1655,6 +1667,7 @@ class FloatingCaptureService : Service() {
         try {
             val dm = getScreenMetrics()
             val resolution = prefs.getString(PREF_RESOLUTION, "1080p") ?: "1080p"
+            val orientationPref = prefs.getString(PREF_ORIENTATION, "auto") ?: "auto"
             val audioPref = prefs.getString(PREF_AUDIO_SOURCE, "none") ?: "none"
             val fpsPref = prefs.getInt(PREF_FPS, 30)
             val bitrateQuality = prefs.getString(PREF_BITRATE_QUALITY, "normal") ?: "normal"
@@ -1750,6 +1763,7 @@ class FloatingCaptureService : Service() {
                 bitrateQuality = bitrateQuality,
                 audioMode = audioPref,
                 hasRecordAudioPermission = audioPermGranted,
+                orientationPref = orientationPref,
                 onWarning = { msg ->
                     mainHandler.post {
                         Toast.makeText(this@FloatingCaptureService, msg, Toast.LENGTH_LONG).show()

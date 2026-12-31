@@ -42,6 +42,7 @@ class ScreenRecordMuxer(
     private val bitrateQuality: String,
     private val audioMode: String,
     private val hasRecordAudioPermission: Boolean,
+    private val orientationPref: String = "auto",
     private val onWarning: (String) -> Unit,
 ) {
     companion object {
@@ -95,8 +96,24 @@ class ScreenRecordMuxer(
     fun getInputSurface(): Surface? = inputSurface
 
     private fun computeVideoConfig(): VideoConfig {
-        val rawW = screenWidth.coerceAtLeast(360)
-        val rawH = screenHeight.coerceAtLeast(360)
+        val rawMin = minOf(screenWidth, screenHeight).coerceAtLeast(360)
+        val rawMax = maxOf(screenWidth, screenHeight).coerceAtLeast(360)
+        val rawW: Int
+        val rawH: Int
+        when (orientationPref) {
+            "portrait" -> {
+                rawW = rawMin
+                rawH = rawMax
+            }
+            "landscape" -> {
+                rawW = rawMax
+                rawH = rawMin
+            }
+            else -> {
+                rawW = screenWidth.coerceAtLeast(360)
+                rawH = screenHeight.coerceAtLeast(360)
+            }
+        }
         val isLandscape = rawW > rawH
 
         val targetMaxSide = when (resolutionPref) {
