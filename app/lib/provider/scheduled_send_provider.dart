@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:localsend_app/model/cross_file.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/http_provider.dart';
@@ -11,9 +12,9 @@ import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
-import 'package:localsend_isolates/model/cross_file.dart';
 import 'package:localsend_isolates/model/device.dart';
-import 'package:localsend_isolates/model/protocol_type.dart';
+import 'package:localsend_isolates/rust/api/model.dart';
+import 'package:localsend_isolates/util/rust.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:uuid/uuid.dart';
 

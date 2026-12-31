@@ -30,8 +30,9 @@ import 'package:localsend_app/widget/dialogs/send_presets_dialog.dart';
 import 'package:localsend_app/widget/dialogs/vcard_share_dialog.dart';
 import 'package:localsend_app/widget/dialogs/video_trimmer_dialog.dart';
 import 'package:localsend_app/widget/quick_tip_banner.dart';
-import 'package:localsend_isolates/model/protocol_type.dart';
+import 'package:localsend_isolates/rust/api/model.dart';
 import 'package:localsend_isolates/util/file_size_helper.dart';
+import 'package:localsend_isolates/util/rust.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
 
@@ -228,7 +229,9 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر الاتصال بـ ${res.ip}:${res.port} — تأكد من فتح VeSec والجدار الناري')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر الاتصال بـ ${res.ip}:${res.port} — تأكد من فتح VeSec والجدار الناري')),
+        );
       }
     }
   }
