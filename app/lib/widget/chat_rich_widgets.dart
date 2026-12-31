@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/gestures.dart';
@@ -6,8 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/themes/atom-one-dark.dart';
+import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/bidi_helper.dart';
+import 'package:localsend_app/util/file_sort_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/directories.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:refena_flutter/refena_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 const quickReactionEmojis = ['👍', '❤️', '😂', '✅', '🔥'];
@@ -163,17 +169,19 @@ class _SpoilerBlurTextState extends State<SpoilerBlurText> {
   }
 }
 
-/// Fast O(n) check for markdown, code, or math markers so plain-text messages skip all regex parsing.
+/// Fast O(n) check for markdown, code, math, table, or hex color markers so plain-text messages skip all regex parsing.
 bool hasChatRichFormatting(String text) {
-  return text.contains('`') || text.contains(r'$') || text.contains('*') || text.contains('_');
+  return text.contains('`') || text.contains(r'$') || text.contains('*') || text.contains('_') || text.contains('|') || text.contains('#');
 }
 
 /// Lightweight, offline-first chat message renderer supporting:
 /// - Fast-path plain text (`BidiAutoText`) when no markdown/code/math markers are present
 /// - Fenced `` ```lang ... ``` `` code blocks with `flutter_highlight`, LTR horizontal scroll,
-///   language header, Copy button, and collapse/expand (> 20 lines)
+///   language header, Copy button, Save as File button, and collapse/expand (> 20 lines)
 /// - Pure-Flutter LTR LaTeX math (`$$...$$` blocks and `$...$` inline) with safe raw fallback
-/// - Inline `**bold**`, `*italic*`, `_italic_`, `` `code` ``, and clickable URLs
+/// - Horizontally scrollable Markdown tables with proper LTR/RTL alignment
+/// - Inline `**bold**`, `*italic*`, `_italic_`, `` `code` ``, `#RRGGBB` color chips, and clickable URLs
+/// - Partial text selection via `SelectableText.rich`
 class LightweightMarkdownText extends StatelessWidget {
   final String text;
   final TextStyle? style;
@@ -183,6 +191,7 @@ class LightweightMarkdownText extends StatelessWidget {
   static final _blockRegex = RegExp(
     r'```([a-zA-Z0-9_+#.-]*)[ \t]*\n?([\s\S]*?)```|\$\$([\s\S]+?)\$\$',
   );
+  static final _tableSepRegex = RegExp(r'^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$');
 
   @override
   Widget build(BuildContext context) {
@@ -193,7 +202,7 @@ class LightweightMarkdownText extends StatelessWidget {
 
     final matches = _blockRegex.allMatches(text).toList();
     if (matches.isEmpty) {
-      return _buildInline(context, text);
+      return _buildTextWithTables(context, text);
     }
 
     final parts = <Widget>[];
@@ -201,7 +210,7 @@ class LightweightMarkdownText extends StatelessWidget {
     for (final m in matches) {
       if (m.start > cursor) {
         final before = text.substring(cursor, m.start).trim();
-        if (before.isNotEmpty) parts.add(_buildInline(context, before));
+        if (before.isNotEmpty) parts.add(_buildTextWithTables(context, before));
       }
       final mathContent = m.group(3);
       if (mathContent != null) {
@@ -215,14 +224,50 @@ class LightweightMarkdownText extends StatelessWidget {
     }
     if (cursor < text.length) {
       final after = text.substring(cursor).trim();
-      if (after.isNotEmpty) parts.add(_buildInline(context, after));
+      if (after.isNotEmpty) parts.add(_buildTextWithTables(context, after));
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: parts);
   }
 
-  Widget _buildInline(BuildContext context, String raw) {
-    return _InlineFormattedText(raw: raw, style: style);
+  Widget _buildTextWithTables(BuildContext context, String segment) {
+    if (!segment.contains('|') || !segment.contains('\n')) {
+      return _InlineFormattedText(raw: segment, style: style);
+    }
+    final lines = segment.replaceAll('\r\n', '\n').split('\n');
+    final widgets = <Widget>[];
+    final para = <String>[];
+
+    void flushPara() {
+      if (para.isNotEmpty) {
+        final chunk = para.join('\n').trim();
+        if (chunk.isNotEmpty) {
+          widgets.add(_InlineFormattedText(raw: chunk, style: style));
+        }
+        para.clear();
+      }
+    }
+
+    var i = 0;
+    while (i < lines.length) {
+      if (i + 1 < lines.length && lines[i].contains('|') && _tableSepRegex.hasMatch(lines[i + 1])) {
+        flushPara();
+        final tableLines = <String>[lines[i], lines[i + 1]];
+        i += 2;
+        while (i < lines.length && lines[i].trim().isNotEmpty && lines[i].contains('|')) {
+          tableLines.add(lines[i]);
+          i++;
+        }
+        widgets.add(_ChatMarkdownTable(rawLines: tableLines, baseStyle: style));
+      } else {
+        para.add(lines[i]);
+        i++;
+      }
+    }
+    flushPara();
+
+    if (widgets.length == 1) return widgets.first;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: widgets);
   }
 }
 
@@ -238,7 +283,7 @@ class _InlineFormattedText extends StatefulWidget {
 
 class _InlineFormattedTextState extends State<_InlineFormattedText> {
   static final _tokenRegex = RegExp(
-    r'(`[^`\n]+`|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_|(?:https?://|www\.)[^\s<>"]+)',
+    r'(`[^`\n]+`|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b|(?:https?://|www\.)[^\s<>"]+)',
     caseSensitive: false,
   );
   static final _trailingPunctuation = RegExp(r'[.,;!?\)\]]+$');
@@ -263,6 +308,19 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
     } catch (_) {}
   }
 
+  Color? _parseHexColor(String token) {
+    final hex = token.replaceFirst('#', '');
+    if (hex.length == 6) {
+      final val = int.tryParse('FF$hex', radix: 16);
+      return val != null ? Color(val) : null;
+    }
+    if (hex.length == 8) {
+      final val = int.tryParse(hex, radix: 16);
+      return val != null ? Color(val) : null;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     for (final r in _recognizers) {
@@ -273,7 +331,7 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
     final raw = widget.raw;
     final matches = _tokenRegex.allMatches(raw).toList();
     if (matches.isEmpty) {
-      return BidiAutoText(raw, style: widget.style);
+      return BidiAutoText(raw, style: widget.style, selectable: true);
     }
 
     final baseStyle = widget.style ?? DefaultTextStyle.of(context).style;
@@ -317,6 +375,38 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
                   fontWeight: FontWeight.w500,
                 ),
               ),
+            ),
+          ),
+        );
+      } else if (tok.startsWith('#') && _parseHexColor(tok) != null) {
+        final swatchColor = _parseHexColor(tok)!;
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: Container(
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: swatchColor,
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(
+                    color: isDark ? Colors.white54 : Colors.black26,
+                    width: 0.8,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        spans.add(
+          TextSpan(
+            text: tok,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: (baseStyle.fontSize ?? 14) - 0.5,
+              fontWeight: FontWeight.w600,
             ),
           ),
         );
@@ -371,9 +461,8 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
 
     return Directionality(
       textDirection: detectLineDirection(raw),
-      child: RichText(
-        softWrap: true,
-        text: TextSpan(style: baseStyle, children: spans),
+      child: SelectableText.rich(
+        TextSpan(style: baseStyle, children: spans),
       ),
     );
   }
@@ -511,6 +600,86 @@ class _LatexBlock extends StatelessWidget {
   }
 }
 
+class _ChatMarkdownTable extends StatelessWidget {
+  final List<String> rawLines;
+  final TextStyle? baseStyle;
+
+  const _ChatMarkdownTable({
+    required this.rawLines,
+    this.baseStyle,
+  });
+
+  List<String> _splitRow(String line) {
+    var t = line.trim();
+    if (t.startsWith('|')) t = t.substring(1);
+    if (t.endsWith('|')) t = t.substring(0, t.length - 1);
+    return t.split('|').map((c) => c.trim()).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (rawLines.length < 2) return const SizedBox.shrink();
+    final headers = _splitRow(rawLines.first);
+    final rows = rawLines.skip(2).map(_splitRow).toList();
+    final colCount = headers.length;
+    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final style = baseStyle ?? DefaultTextStyle.of(context).style;
+    final dir = detectLineDirection(rawLines.first);
+
+    return Directionality(
+      textDirection: dir,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.45)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            headingRowHeight: 36,
+            dataRowMinHeight: 32,
+            dataRowMaxHeight: 68,
+            horizontalMargin: 10,
+            columnSpacing: 14,
+            headingRowColor: WidgetStatePropertyAll(
+              isDark ? Colors.white.withValues(alpha: 0.08) : colors.surfaceContainerHighest,
+            ),
+            columns: [
+              for (final h in headers)
+                DataColumn(
+                  label: Text(
+                    h,
+                    style: style.copyWith(fontWeight: FontWeight.w700, fontSize: (style.fontSize ?? 14) - 0.5),
+                  ),
+                ),
+            ],
+            rows: [
+              for (final row in rows)
+                DataRow(
+                  cells: [
+                    for (var c = 0; c < colCount; c++)
+                      DataCell(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 220),
+                          child: SelectableText(
+                            c < row.length ? row[c] : '',
+                            style: style.copyWith(fontSize: (style.fontSize ?? 14) - 0.5),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CollapsibleCodeBlock extends StatefulWidget {
   final String code;
   final String language;
@@ -528,6 +697,46 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
   static const _maxCollapsedLines = 20;
   bool _expanded = false;
   bool _copied = false;
+  bool _saving = false;
+
+  static const _langExtensions = <String, String>{
+    'dart': 'dart',
+    'python': 'py',
+    'py': 'py',
+    'cpp': 'cpp',
+    'c++': 'cpp',
+    'cc': 'cpp',
+    'c': 'c',
+    'h': 'h',
+    'java': 'java',
+    'kotlin': 'kt',
+    'kt': 'kt',
+    'javascript': 'js',
+    'js': 'js',
+    'typescript': 'ts',
+    'ts': 'ts',
+    'html': 'html',
+    'css': 'css',
+    'json': 'json',
+    'yaml': 'yaml',
+    'yml': 'yaml',
+    'xml': 'xml',
+    'sql': 'sql',
+    'bash': 'sh',
+    'sh': 'sh',
+    'shell': 'sh',
+    'markdown': 'md',
+    'md': 'md',
+    'rust': 'rs',
+    'rs': 'rs',
+    'go': 'go',
+    'php': 'php',
+    'ruby': 'rb',
+    'rb': 'rb',
+    'csharp': 'cs',
+    'cs': 'cs',
+    'swift': 'swift',
+  };
 
   Future<void> _copyCode() async {
     await Clipboard.setData(ClipboardData(text: widget.code));
@@ -541,6 +750,42 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
         if (mounted) setState(() => _copied = false);
       }),
     );
+  }
+
+  Future<void> _saveCodeAsFile() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final settings = context.ref.read(settingsProvider);
+      final basePath = settings.destination ?? await getDefaultDestinationDirectory();
+      final targetDirPath = await resolveVeSecSaveDirectory(
+        basePath: basePath,
+        autoSort: settings.sortFilesByType,
+        category: 'Docs',
+      );
+      var targetDir = Directory(targetDirPath);
+      if (!await targetDir.exists()) {
+        targetDir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+      }
+      final ext = _langExtensions[widget.language.toLowerCase()] ?? 'txt';
+      final fileName = 'vesec_code_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final outFile = File('${targetDir.path}${Platform.pathSeparator}$fileName');
+      await outFile.writeAsString(widget.code, flush: true);
+      if (mounted) {
+        final shortLabel = settings.sortFilesByType ? 'VeSec/Docs/$fileName' : 'VeSec/$fileName';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تم حفظ الكود في: $shortLabel')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر حفظ ملف الكود')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -584,6 +829,33 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                     const Spacer(),
                     InkWell(
                       borderRadius: BorderRadius.circular(6),
+                      onTap: _saving ? null : () => unawaited(_saveCodeAsFile()),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.save_alt_rounded,
+                              size: 13,
+                              color: _saving ? Colors.white38 : const Color(0xFF9DA5B4),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'حفظ كملف',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: _saving ? Colors.white38 : const Color(0xFF9DA5B4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(6),
                       onTap: () => unawaited(_copyCode()),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -613,21 +885,23 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
               ),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: widget.language.isNotEmpty
-                    ? HighlightView(
-                        displayCode,
-                        language: widget.language.toLowerCase(),
-                        theme: atomOneDarkTheme,
-                        padding: const EdgeInsets.all(10),
-                        textStyle: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.45),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: SelectableText(
+                child: SelectionArea(
+                  child: widget.language.isNotEmpty
+                      ? HighlightView(
                           displayCode,
-                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.45, color: Color(0xFFABB2BF)),
+                          language: widget.language.toLowerCase(),
+                          theme: atomOneDarkTheme,
+                          padding: const EdgeInsets.all(10),
+                          textStyle: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.45),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Text(
+                            displayCode,
+                            style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.45, color: Color(0xFFABB2BF)),
+                          ),
                         ),
-                      ),
+                ),
               ),
               if (isLong)
                 Align(

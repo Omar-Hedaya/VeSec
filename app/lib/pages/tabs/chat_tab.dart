@@ -57,6 +57,7 @@ import 'package:localsend_isolates/model/file_type.dart' as ls;
 import 'package:localsend_isolates/util/file_size_helper.dart';
 import 'package:path/path.dart' as p;
 import 'package:refena_flutter/refena_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
@@ -108,6 +109,48 @@ class _ChatTabState extends State<ChatTab> with Refena {
   bool _dragHovering = false;
   final Map<String, TranslationResult> _translationsByMsgId = {};
   final Set<String> _translatingMsgIds = {};
+  final Map<String, List<String>> _pinnedIdsByPeer = {};
+  final Set<String> _loadedPinnedPeers = {};
+  int _pinnedBannerIndex = 0;
+
+  bool _isMessagePinned(String peerId, String msgId) => _pinnedIdsByPeer[peerId]?.contains(msgId) ?? false;
+
+  void _ensurePinnedLoaded(String peerId) {
+    if (!_loadedPinnedPeers.add(peerId)) return;
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final saved = prefs.getStringList('vesec_pinned_msgs_$peerId') ?? const <String>[];
+        if (mounted && saved.isNotEmpty) {
+          setState(() => _pinnedIdsByPeer[peerId] = List<String>.from(saved));
+        }
+      } catch (_) {}
+    }());
+  }
+
+  Future<void> _togglePinMessage(String peerId, String msgId) async {
+    final current = List<String>.from(_pinnedIdsByPeer[peerId] ?? const <String>[]);
+    final wasPinned = current.remove(msgId);
+    if (!wasPinned) {
+      current.insert(0, msgId);
+    }
+    setState(() {
+      _pinnedIdsByPeer[peerId] = current;
+      _pinnedBannerIndex = 0;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('vesec_pinned_msgs_$peerId', current);
+    } catch (_) {}
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(wasPinned ? 'تم إلغاء تثبيت الرسالة' : 'تم تثبيت الرسالة'),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    }
+  }
 
   String _activeFilterLabel() {
     switch (_messageFilter) {
@@ -1042,6 +1085,15 @@ class _ChatTabState extends State<ChatTab> with Refena {
                     TextButton.icon(
                       onPressed: () async {
                         Navigator.of(sheetCtx).pop();
+                        await _togglePinMessage(peer.id, msg.id);
+                      },
+                      icon: Icon(_isMessagePinned(peer.id, msg.id) ? Icons.push_pin_outlined : Icons.push_pin_rounded, size: 18),
+                      label: Text(_isMessagePinned(peer.id, msg.id) ? 'إلغاء التثبيت' : 'تثبيت الرسالة'),
+                    ),
+                  if (!msg.isDeleted)
+                    TextButton.icon(
+                      onPressed: () async {
+                        Navigator.of(sheetCtx).pop();
                         await ref.notifier(chatProvider).markMessageDeleted(peer.id, msg.id);
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1079,6 +1131,138 @@ class _ChatTabState extends State<ChatTab> with Refena {
         ),
       ),
     );
+  }
+
+  Future<void> _showDesktopMessageContextMenu(_ChatPeer peer, ChatMessage msg, Offset globalPosition) async {
+    const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final position = RelativeRect.fromRect(
+      Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 1, 1),
+      Offset.zero & overlay.size,
+    );
+    final isPinned = _isMessagePinned(peer.id, msg.id);
+
+    final selected = await showMenu<String>(
+      context: context,
+      position: position,
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final emoji in emojis)
+                InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => Navigator.of(context).pop('react:$emoji'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                    child: Text(emoji, style: const TextStyle(fontSize: 19)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(height: 6),
+        PopupMenuItem<String>(
+          value: 'reply',
+          child: Row(
+            children: [
+              const Icon(Icons.reply_rounded, size: 18),
+              const SizedBox(width: 8),
+              Text(ModStrings.chatReplyTo),
+            ],
+          ),
+        ),
+        if (!msg.isDeleted)
+          PopupMenuItem<String>(
+            value: 'pin',
+            child: Row(
+              children: [
+                Icon(isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded, size: 18),
+                const SizedBox(width: 8),
+                Text(isPinned ? 'إلغاء التثبيت' : 'تثبيت الرسالة'),
+              ],
+            ),
+          ),
+        if (msg.text.isNotEmpty)
+          PopupMenuItem<String>(
+            value: 'copy',
+            child: Row(
+              children: [
+                const Icon(Icons.copy_outlined, size: 18),
+                const SizedBox(width: 8),
+                Text(ModStrings.copyMessage),
+              ],
+            ),
+          ),
+        if (msg.text.isNotEmpty && !msg.isDeleted)
+          PopupMenuItem<String>(
+            value: 'translate',
+            child: Row(
+              children: [
+                const Icon(Icons.translate_rounded, size: 18),
+                const SizedBox(width: 8),
+                Text(ModStrings.translateMessage),
+              ],
+            ),
+          ),
+        if (!msg.isDeleted)
+          PopupMenuItem<String>(
+            value: 'delete_notify',
+            child: Row(
+              children: [
+                const Icon(Icons.block, size: 18),
+                const SizedBox(width: 8),
+                Text(ModStrings.deleteAsPlaceholder),
+              ],
+            ),
+          ),
+        PopupMenuItem<String>(
+          value: 'delete_local',
+          child: Row(
+            children: [
+              const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+              const SizedBox(width: 8),
+              Text(
+                msg.attachmentName != null ? ModStrings.deletePermanently : ModStrings.deleteMessage,
+                style: const TextStyle(color: Colors.redAccent),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (selected == null || !mounted) return;
+    if (selected.startsWith('react:')) {
+      final emoji = selected.substring('react:'.length);
+      await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, emoji);
+    } else if (selected == 'reply') {
+      setState(() => _replyingTo = msg);
+    } else if (selected == 'pin') {
+      await _togglePinMessage(peer.id, msg.id);
+    } else if (selected == 'copy') {
+      await Clipboard.setData(ClipboardData(text: msg.text));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ModStrings.messageCopied), duration: const Duration(seconds: 1)),
+        );
+      }
+    } else if (selected == 'translate') {
+      await _translateChatMessage(msg);
+    } else if (selected == 'delete_notify') {
+      await ref.notifier(chatProvider).markMessageDeleted(peer.id, msg.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ModStrings.messageDeleted), duration: const Duration(seconds: 1)),
+        );
+      }
+    } else if (selected == 'delete_local') {
+      await _deleteSingleMessagePermanently(peer, msg, messenger: ScaffoldMessenger.of(context));
+    }
   }
 
   Future<bool> _confirmPermanentDelete({
@@ -2302,6 +2486,66 @@ class _ChatTabState extends State<ChatTab> with Refena {
                   ),
                 ),
               ),
+              Builder(
+                builder: (context) {
+                  _ensurePinnedLoaded(peer.id);
+                  final pinnedIds = _pinnedIdsByPeer[peer.id] ?? const <String>[];
+                  final pinnedMsgs = [
+                    for (final id in pinnedIds) ...messages.where((m) => m.id == id && !m.isDeleted),
+                  ];
+                  if (pinnedMsgs.isEmpty) return const SizedBox.shrink();
+                  final idx = _pinnedBannerIndex % pinnedMsgs.length;
+                  final currentPinned = pinnedMsgs[idx];
+                  final previewText = currentPinned.text.isNotEmpty
+                      ? currentPinned.text.replaceAll('\n', ' ')
+                      : (currentPinned.attachmentName ?? 'رسالة مثبتة');
+                  return Material(
+                    color: colors.primary.withValues(alpha: 0.08),
+                    child: InkWell(
+                      onTap: pinnedMsgs.length > 1 ? () => setState(() => _pinnedBannerIndex = (idx + 1) % pinnedMsgs.length) : null,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: colors.primary.withValues(alpha: 0.25)),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.push_pin_rounded, size: 16, color: colors.primary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    pinnedMsgs.length > 1 ? 'رسالة مثبتة (${idx + 1}/${pinnedMsgs.length})' : 'رسالة مثبتة',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: colors.primary),
+                                  ),
+                                  Text(
+                                    previewText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 16,
+                              tooltip: 'إلغاء التثبيت',
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () => unawaited(_togglePinMessage(peer.id, currentPinned.id)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
               Expanded(
                 child: ValueListenableBuilder<int>(
                   valueListenable: vesecChatAppearanceVersion,
@@ -2343,19 +2587,29 @@ class _ChatTabState extends State<ChatTab> with Refena {
                               final bubbleRadius = chatBubbleBorderRadius(bubbleStyle, isMe: msg.isMe);
                               final bubbleDecoration = chatBubbleDecoration(context, persistence, isMe: msg.isMe);
 
+                              final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
                               final msgWidget = Dismissible(
                                 key: ValueKey('swipe-msg-${msg.id}'),
-                                direction: DismissDirection.startToEnd,
-                                dismissThresholds: const {DismissDirection.startToEnd: 0.2},
+                                direction: DismissDirection.horizontal,
+                                dismissThresholds: const {
+                                  DismissDirection.startToEnd: 0.18,
+                                  DismissDirection.endToStart: 0.18,
+                                },
                                 background: Align(
                                   alignment: AlignmentDirectional.centerStart,
                                   child: Padding(
                                     padding: const EdgeInsetsDirectional.only(start: 16),
-                                    child: Icon(Icons.reply, color: colors.primary),
+                                    child: Icon(Icons.reply_rounded, color: colors.primary),
+                                  ),
+                                ),
+                                secondaryBackground: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Padding(
+                                    padding: const EdgeInsetsDirectional.only(end: 16),
+                                    child: Icon(Icons.reply_rounded, color: colors.primary),
                                   ),
                                 ),
                                 confirmDismiss: (_) async {
-                                  ModHaptics.selection(ref);
                                   if (mounted) {
                                     setState(() => _replyingTo = msg);
                                   }
@@ -2388,10 +2642,12 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                           onDoubleTap: msg.isDeleted
                                               ? null
                                               : () async {
-                                                  ModHaptics.selection(ref);
                                                   await ref.notifier(chatProvider).toggleReaction(peer.id, msg.id, '❤️');
                                                 },
-                                          onLongPress: msg.isDeleted ? null : () async => _showReactionPicker(peer, msg),
+                                          onSecondaryTapUp: (isDesktop && !msg.isDeleted)
+                                              ? (details) => unawaited(_showDesktopMessageContextMenu(peer, msg, details.globalPosition))
+                                              : null,
+                                          onLongPress: (!isDesktop && !msg.isDeleted) ? () async => _showReactionPicker(peer, msg) : null,
                                           child: Container(
                                             margin: EdgeInsets.symmetric(vertical: bubbleMarginV),
                                             decoration: bubbleDecoration,
