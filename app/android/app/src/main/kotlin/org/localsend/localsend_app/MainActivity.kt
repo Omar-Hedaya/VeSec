@@ -1186,7 +1186,10 @@ class MainActivity : FlutterActivity() {
                     } else {
                         startService(serviceIntent)
                     }
-                    if (action == FloatingCaptureService.PENDING_SCREENSHOT || action == FloatingCaptureService.PENDING_RECORD) {
+                    if (action == FloatingCaptureService.PENDING_SCREENSHOT ||
+                        action == FloatingCaptureService.PENDING_PARTIAL_SCREENSHOT ||
+                        action == FloatingCaptureService.PENDING_RECORD
+                    ) {
                         moveTaskToBack(true)
                     }
                 } catch (e: Exception) {

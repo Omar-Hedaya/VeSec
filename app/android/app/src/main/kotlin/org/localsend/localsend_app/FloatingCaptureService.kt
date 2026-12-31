@@ -1,5 +1,6 @@
 package org.localsend.localsend_app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Notification
@@ -7,12 +8,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -21,9 +29,11 @@ import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.util.Log
@@ -32,18 +42,22 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 class FloatingCaptureService : Service() {
     companion object {
         const val ACTION_START_BUBBLE = "com.vesec.app.CAPTURE_START_BUBBLE"
         const val ACTION_STOP_SERVICE = "com.vesec.app.CAPTURE_STOP_SERVICE"
         const val ACTION_STOP_RECORDING = "com.vesec.app.CAPTURE_STOP_RECORDING"
+        const val ACTION_TOGGLE_PAUSE_RECORDING = "com.vesec.app.CAPTURE_TOGGLE_PAUSE_RECORDING"
         const val ACTION_SET_PROJECTION = "com.vesec.app.CAPTURE_SET_PROJECTION"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_PROJECTION_DATA = "projection_data"
@@ -51,11 +65,16 @@ class FloatingCaptureService : Service() {
 
         const val PENDING_NONE = ""
         const val PENDING_SCREENSHOT = "screenshot"
+        const val PENDING_PARTIAL_SCREENSHOT = "partial_screenshot"
         const val PENDING_RECORD = "record"
 
         private const val TAG = "FloatingCaptureService"
         private const val CHANNEL_ID = "vesec_floating_capture"
         private const val NOTIFICATION_ID = 4205
+        private const val PREFS_NAME = "vesec_capture_prefs"
+        private const val PREF_AUDIO_SOURCE = "audio_source" // none | mic | internal
+        private const val PREF_RESOLUTION = "resolution" // 720p | 1080p
+        private const val PREF_COUNTDOWN = "countdown_3s" // boolean
 
         @Volatile
         var captureListener: ((path: String, type: String) -> Unit)? = null
@@ -65,6 +84,8 @@ class FloatingCaptureService : Service() {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+
     private var windowManager: WindowManager? = null
     private var bubbleView: TextView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
@@ -73,6 +94,20 @@ class FloatingCaptureService : Service() {
     private var recordMenuButton: TextView? = null
     private var menuExpanded = false
 
+    // Floating recording indicator pill with Pause/Resume and Stop buttons
+    private var recordingBarView: LinearLayout? = null
+    private var recordingBarParams: WindowManager.LayoutParams? = null
+    private var recordingStatusLabel: TextView? = null
+    private var recordingPauseButton: TextView? = null
+
+    // Settings dialog overlay & countdown overlay & crop overlay
+    private var settingsOverlayView: View? = null
+    private var countdownOverlayView: TextView? = null
+    private var cropOverlayView: View? = null
+    private var cropBitmap: Bitmap? = null
+    private var isCountingDown = false
+
+    // Cached MediaProjection session reused for the entire bubble lifetime
     private var mediaProjection: MediaProjection? = null
     private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -80,6 +115,7 @@ class FloatingCaptureService : Service() {
     private var mediaRecorder: MediaRecorder? = null
     private var recordingOutputPath: String? = null
     private var isRecording = false
+    private var isRecordingPaused = false
     private var isCapturingScreenshot = false
     private var isForegroundPromoted = false
 
@@ -106,6 +142,11 @@ class FloatingCaptureService : Service() {
                 return START_NOT_STICKY
             }
 
+            ACTION_TOGGLE_PAUSE_RECORDING -> {
+                togglePauseScreenRecording()
+                return START_NOT_STICKY
+            }
+
             ACTION_SET_PROJECTION -> {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
                 val data = getIntentExtraCompat(intent, EXTRA_PROJECTION_DATA)
@@ -117,8 +158,9 @@ class FloatingCaptureService : Service() {
                     initMediaProjection(resultCode, data)
                     if (mediaProjection != null) {
                         when (pending) {
-                            PENDING_SCREENSHOT -> mainHandler.postDelayed({ captureScreenshot() }, 400L)
-                            PENDING_RECORD -> mainHandler.postDelayed({ startScreenRecording() }, 400L)
+                            PENDING_SCREENSHOT -> mainHandler.postDelayed({ captureScreenshot(partial = false) }, 400L)
+                            PENDING_PARTIAL_SCREENSHOT -> mainHandler.postDelayed({ captureScreenshot(partial = true) }, 400L)
+                            PENDING_RECORD -> mainHandler.postDelayed({ startScreenRecordingWithOptionalCountdown() }, 400L)
                         }
                     }
                 }
@@ -186,12 +228,22 @@ class FloatingCaptureService : Service() {
             .setContentIntent(openPending)
 
         if (isRecording) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val pauseIntent = Intent(this, FloatingCaptureService::class.java).apply {
+                    action = ACTION_TOGGLE_PAUSE_RECORDING
+                }
+                val pausePending = PendingIntent.getService(this, 23, pauseIntent, piFlags)
+                val pauseLabel = if (isRecordingPaused) "Resume" else "Pause"
+                builder.addAction(
+                    Notification.Action.Builder(null, pauseLabel, pausePending).build(),
+                )
+            }
             val stopRecIntent = Intent(this, FloatingCaptureService::class.java).apply {
                 action = ACTION_STOP_RECORDING
             }
             val stopRecPending = PendingIntent.getService(this, 22, stopRecIntent, piFlags)
             builder.addAction(
-                Notification.Action.Builder(null, "Stop Recording", stopRecPending).build(),
+                Notification.Action.Builder(null, "Stop", stopRecPending).build(),
             )
         }
         builder.addAction(
@@ -200,19 +252,26 @@ class FloatingCaptureService : Service() {
         return builder.build()
     }
 
+    private fun notificationStatusText(): String {
+        return when {
+            isRecording && isRecordingPaused -> "Recording paused"
+            isRecording -> "Recording screen..."
+            else -> "Screen capture active"
+        }
+    }
+
     private fun updateNotification() {
         if (!isForegroundPromoted) return
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val text = if (isRecording) "Recording screen..." else "Screen capture active"
-            nm.notify(NOTIFICATION_ID, buildNotification(text))
+            nm.notify(NOTIFICATION_ID, buildNotification(notificationStatusText()))
         } catch (e: Exception) {
             Log.w(TAG, "Failed to update capture notification", e)
         }
     }
 
     private fun promoteForegroundForMediaProjection(): Boolean {
-        val notification = buildNotification(if (isRecording) "Recording screen..." else "Screen capture active")
+        val notification = buildNotification(notificationStatusText())
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -287,6 +346,12 @@ class FloatingCaptureService : Service() {
         }
     }
 
+    private fun setFloatingControlsVisible(visible: Boolean) {
+        val state = if (visible) View.VISIBLE else View.INVISIBLE
+        bubbleView?.visibility = state
+        recordingBarView?.visibility = if (isRecording) state else View.GONE
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun showBubbleOverlay() {
         if (bubbleView != null) return
@@ -310,7 +375,7 @@ class FloatingCaptureService : Service() {
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#00E5FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#E60A0E14"))
@@ -350,6 +415,9 @@ class FloatingCaptureService : Service() {
                         wm.updateViewLayout(bubble, params)
                         if (menuExpanded) {
                             updateMenuPosition()
+                        }
+                        if (recordingBarView != null) {
+                            updateRecordingBarPosition()
                         }
                     } catch (_: Exception) {
                     }
@@ -394,6 +462,39 @@ class FloatingCaptureService : Service() {
         }
     }
 
+    private fun requestScreenshotAction(partial: Boolean) {
+        val pendingAction = if (partial) PENDING_PARTIAL_SCREENSHOT else PENDING_SCREENSHOT
+        val a11y = if (!partial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            VeSecScreenshotAccessibilityService.instance
+        } else {
+            null
+        }
+        if (a11y != null) {
+            setFloatingControlsVisible(false)
+            mainHandler.postDelayed({
+                a11y.takeInstantScreenshot { path, error ->
+                    setFloatingControlsVisible(true)
+                    if (path != null) {
+                        notifyCaptureResult(path, "image")
+                        bringAppToFront()
+                    } else {
+                        Log.w(TAG, "Accessibility screenshot failed ($error), falling back to MediaProjection")
+                        if (mediaProjection == null) {
+                            MainActivity.requestMediaProjection(this, pendingAction)
+                        } else {
+                            captureScreenshot(partial = partial)
+                        }
+                    }
+                }
+            }, 140L)
+        } else if (mediaProjection == null) {
+            // Prompt only once per bubble session; reuse cached MediaProjection afterwards.
+            MainActivity.requestMediaProjection(this, pendingAction)
+        } else {
+            captureScreenshot(partial = partial)
+        }
+    }
+
     private fun showMenu() {
         val wm = windowManager ?: return
         if (menuView != null) hideMenu()
@@ -410,36 +511,13 @@ class FloatingCaptureService : Service() {
             }
         }
 
-        val shotBtn = makeMenuActionButton("Screenshot") {
+        val shotBtn = makeMenuActionButton("Full Screenshot") {
             hideMenu()
-            val a11y = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                VeSecScreenshotAccessibilityService.instance
-            } else {
-                null
-            }
-            if (a11y != null) {
-                bubbleView?.visibility = View.INVISIBLE
-                mainHandler.postDelayed({
-                    a11y.takeInstantScreenshot { path, error ->
-                        bubbleView?.visibility = View.VISIBLE
-                        if (path != null) {
-                            notifyCaptureResult(path, "image")
-                            bringAppToFront()
-                        } else {
-                            Log.w(TAG, "Accessibility screenshot failed ($error), falling back to MediaProjection")
-                            if (mediaProjection == null) {
-                                MainActivity.requestMediaProjection(this, PENDING_SCREENSHOT)
-                            } else {
-                                captureScreenshot()
-                            }
-                        }
-                    }
-                }, 120L)
-            } else if (mediaProjection == null) {
-                MainActivity.requestMediaProjection(this, PENDING_SCREENSHOT)
-            } else {
-                captureScreenshot()
-            }
+            requestScreenshotAction(partial = false)
+        }
+        val partialShotBtn = makeMenuActionButton("Partial Screenshot", Color.parseColor("#00E5FF")) {
+            hideMenu()
+            requestScreenshotAction(partial = true)
         }
         val recBtn = makeMenuActionButton(
             if (isRecording) "Stop Recording" else "Record Screen",
@@ -451,11 +529,15 @@ class FloatingCaptureService : Service() {
             } else if (mediaProjection == null) {
                 MainActivity.requestMediaProjection(this, PENDING_RECORD)
             } else {
-                startScreenRecording()
+                startScreenRecordingWithOptionalCountdown()
             }
         }
         recordMenuButton = recBtn
 
+        val recSettingsBtn = makeMenuActionButton("Record Settings", Color.parseColor("#CFD8DC")) {
+            hideMenu()
+            showRecordingSettingsOverlay()
+        }
         val openBtn = makeMenuActionButton("Open VeSec") {
             hideMenu()
             bringAppToFront()
@@ -465,7 +547,9 @@ class FloatingCaptureService : Service() {
         }
 
         container.addView(shotBtn)
+        container.addView(partialShotBtn)
         container.addView(recBtn)
+        container.addView(recSettingsBtn)
         container.addView(openBtn)
         container.addView(closeBtn)
 
@@ -521,6 +605,320 @@ class FloatingCaptureService : Service() {
         menuExpanded = false
     }
 
+    // -------------------------------------------------------------------------
+    // Floating red recording indicator bar (Pause / Resume + Stop)
+    // -------------------------------------------------------------------------
+    private fun showRecordingBar() {
+        val wm = windowManager ?: return
+        if (recordingBarView != null) {
+            updateRecordingBarUI()
+            return
+        }
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(8), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(Color.parseColor("#E61A0E12"))
+                setStroke(dp(1), Color.parseColor("#FF5252"))
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                elevation = dp(9).toFloat()
+            }
+        }
+
+        val status = TextView(this).apply {
+            text = "● REC"
+            setTextColor(Color.parseColor("#FF5252"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, dp(8), 0)
+        }
+        recordingStatusLabel = status
+        bar.addView(status)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val pauseBtn = TextView(this).apply {
+                text = "Pause"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(Color.parseColor("#33FFFFFF"))
+                }
+                setOnClickListener { togglePauseScreenRecording() }
+            }
+            recordingPauseButton = pauseBtn
+            bar.addView(pauseBtn)
+        }
+
+        val spacer = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(6), 1)
+        }
+        bar.addView(spacer)
+
+        val stopBtn = TextView(this).apply {
+            text = "Stop"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#D32F2F"))
+            }
+            setOnClickListener { stopScreenRecording(emitResult = true) }
+        }
+        bar.addView(stopBtn)
+
+        val bParams = bubbleParams
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayLayoutType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (bParams?.x ?: dp(16)) + dp(56)
+            y = bParams?.y ?: dp(180)
+        }
+
+        recordingBarView = bar
+        recordingBarParams = params
+        try {
+            wm.addView(bar, params)
+        } catch (_: Exception) {
+            recordingBarView = null
+            recordingBarParams = null
+        }
+    }
+
+    private fun updateRecordingBarPosition() {
+        val wm = windowManager ?: return
+        val bar = recordingBarView ?: return
+        val barParams = recordingBarParams ?: return
+        val bParams = bubbleParams ?: return
+        barParams.x = bParams.x + dp(56)
+        barParams.y = bParams.y
+        try {
+            wm.updateViewLayout(bar, barParams)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun updateRecordingBarUI() {
+        recordingStatusLabel?.apply {
+            text = if (isRecordingPaused) "❚❚ PAUSED" else "● REC"
+            setTextColor(if (isRecordingPaused) Color.parseColor("#FFD54F") else Color.parseColor("#FF5252"))
+        }
+        recordingPauseButton?.text = if (isRecordingPaused) "Resume" else "Pause"
+    }
+
+    private fun hideRecordingBar() {
+        val wm = windowManager
+        val bar = recordingBarView
+        if (wm != null && bar != null) {
+            try {
+                wm.removeView(bar)
+            } catch (_: Exception) {
+            }
+        }
+        recordingBarView = null
+        recordingBarParams = null
+        recordingStatusLabel = null
+        recordingPauseButton = null
+    }
+
+    // -------------------------------------------------------------------------
+    // Quick Recording Settings Overlay (Audio / Resolution / 3s Countdown)
+    // -------------------------------------------------------------------------
+    private fun showRecordingSettingsOverlay() {
+        val wm = windowManager ?: return
+        hideRecordingSettingsOverlay()
+
+        var audio = prefs.getString(PREF_AUDIO_SOURCE, "none") ?: "none"
+        var resolution = prefs.getString(PREF_RESOLUTION, "720p") ?: "720p"
+        var countdown = prefs.getBoolean(PREF_COUNTDOWN, true)
+
+        val backdrop = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#99000000"))
+            setOnClickListener { hideRecordingSettingsOverlay() }
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(14))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.parseColor("#F510151E"))
+                setStroke(dp(1), Color.parseColor("#4400E5FF"))
+            }
+            setOnClickListener {} // Consume taps inside card
+        }
+
+        val title = TextView(this).apply {
+            text = "Recording Settings"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(12))
+        }
+        card.addView(title)
+
+        fun makeOptionPill(label: String, selected: Boolean, onTap: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                setTextColor(if (selected) Color.BLACK else Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(if (selected) Color.parseColor("#00E5FF") else Color.parseColor("#22FFFFFF"))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { rightMargin = dp(8) }
+                setOnClickListener { onTap() }
+            }
+        }
+
+        val contentHolder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        card.addView(contentHolder)
+
+        lateinit var rebuildOptions: () -> Unit
+        rebuildOptions = {
+            contentHolder.removeAllViews()
+
+            val audioLabel = TextView(this).apply {
+                text = "Audio Source"
+                setTextColor(Color.parseColor("#B0BEC5"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, 0, 0, dp(6))
+            }
+            contentHolder.addView(audioLabel)
+            val audioRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(12))
+            }
+            audioRow.addView(makeOptionPill("None", audio == "none") { audio = "none"; rebuildOptions() })
+            audioRow.addView(makeOptionPill("Mic", audio == "mic") { audio = "mic"; rebuildOptions() })
+            audioRow.addView(makeOptionPill("Internal", audio == "internal") { audio = "internal"; rebuildOptions() })
+            contentHolder.addView(audioRow)
+
+            val resLabel = TextView(this).apply {
+                text = "Resolution"
+                setTextColor(Color.parseColor("#B0BEC5"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, 0, 0, dp(6))
+            }
+            contentHolder.addView(resLabel)
+            val resRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(12))
+            }
+            resRow.addView(makeOptionPill("720p", resolution == "720p") { resolution = "720p"; rebuildOptions() })
+            resRow.addView(makeOptionPill("1080p", resolution == "1080p") { resolution = "1080p"; rebuildOptions() })
+            contentHolder.addView(resRow)
+
+            val cdLabel = TextView(this).apply {
+                text = "3s Countdown"
+                setTextColor(Color.parseColor("#B0BEC5"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, 0, 0, dp(6))
+            }
+            contentHolder.addView(cdLabel)
+            val cdRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(14))
+            }
+            cdRow.addView(makeOptionPill("On (3s)", countdown) { countdown = true; rebuildOptions() })
+            cdRow.addView(makeOptionPill("Off", !countdown) { countdown = false; rebuildOptions() })
+            contentHolder.addView(cdRow)
+        }
+        rebuildOptions()
+
+        val actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val cancelBtn = TextView(this).apply {
+            text = "Cancel"
+            setTextColor(Color.parseColor("#B0BEC5"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { hideRecordingSettingsOverlay() }
+        }
+        val saveBtn = TextView(this).apply {
+            text = "Save"
+            setTextColor(Color.BLACK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#00E5FF"))
+            }
+            setOnClickListener {
+                prefs.edit()
+                    .putString(PREF_AUDIO_SOURCE, audio)
+                    .putString(PREF_RESOLUTION, resolution)
+                    .putBoolean(PREF_COUNTDOWN, countdown)
+                    .apply()
+                hideRecordingSettingsOverlay()
+                Toast.makeText(this@FloatingCaptureService, "Recording settings saved", Toast.LENGTH_SHORT).show()
+            }
+        }
+        actionsRow.addView(cancelBtn)
+        actionsRow.addView(saveBtn)
+        card.addView(actionsRow)
+
+        val cardParams = FrameLayout.LayoutParams(
+            dp(300),
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        )
+        backdrop.addView(card, cardParams)
+
+        val overlayParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayLayoutType(),
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        )
+
+        settingsOverlayView = backdrop
+        try {
+            wm.addView(backdrop, overlayParams)
+        } catch (_: Exception) {
+            settingsOverlayView = null
+        }
+    }
+
+    private fun hideRecordingSettingsOverlay() {
+        val wm = windowManager
+        val view = settingsOverlayView
+        if (wm != null && view != null) {
+            try {
+                wm.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
+        settingsOverlayView = null
+    }
+
+    // -------------------------------------------------------------------------
+    // Screen metrics & screenshot capture (Full + Partial crop overlay)
+    // -------------------------------------------------------------------------
     private fun getScreenMetrics(): DisplayMetrics {
         val dm = DisplayMetrics()
         val wm = windowManager ?: return resources.displayMetrics
@@ -536,11 +934,11 @@ class FloatingCaptureService : Service() {
         return dm
     }
 
-    private fun captureScreenshot() {
+    private fun captureScreenshot(partial: Boolean = false) {
         if (isCapturingScreenshot || isRecording) return
         val projection = mediaProjection ?: return
         isCapturingScreenshot = true
-        bubbleView?.visibility = View.INVISIBLE
+        setFloatingControlsVisible(false)
 
         mainHandler.postDelayed({
             try {
@@ -561,7 +959,7 @@ class FloatingCaptureService : Service() {
                 )
 
                 mainHandler.postDelayed({
-                    var outPath: String? = null
+                    var capturedBitmap: Bitmap? = null
                     var errorDetail: String? = null
                     try {
                         val image = reader.acquireLatestImage()
@@ -578,16 +976,8 @@ class FloatingCaptureService : Service() {
                             )
                             paddedBitmap.copyPixelsFromBuffer(buffer)
                             image.close()
-                            val cropped = Bitmap.createBitmap(paddedBitmap, 0, 0, width, height)
+                            capturedBitmap = Bitmap.createBitmap(paddedBitmap, 0, 0, width, height)
                             paddedBitmap.recycle()
-
-                            val outFile = File(cacheDir, "vesec_cap_${System.currentTimeMillis()}.png")
-                            FileOutputStream(outFile).use { fos ->
-                                cropped.compress(Bitmap.CompressFormat.PNG, 100, fos)
-                                fos.flush()
-                            }
-                            cropped.recycle()
-                            outPath = outFile.absolutePath
                         } else {
                             Log.w(TAG, "Screenshot failed: acquireLatestImage() returned null")
                             errorDetail = "no frame available"
@@ -598,17 +988,31 @@ class FloatingCaptureService : Service() {
                         if (e is SecurityException) {
                             releaseProjection()
                         }
-                        outPath = null
+                        capturedBitmap?.recycle()
+                        capturedBitmap = null
                     } finally {
+                        // Release display & reader while keeping cached MediaProjection alive for reuse.
                         releaseCaptureObjects()
-                        bubbleView?.visibility = View.VISIBLE
                         isCapturingScreenshot = false
                     }
 
-                    if (outPath != null) {
-                        notifyCaptureResult(outPath, "image")
-                        bringAppToFront()
+                    val bmp = capturedBitmap
+                    if (bmp != null) {
+                        if (partial) {
+                            showCropOverlay(bmp)
+                        } else {
+                            setFloatingControlsVisible(true)
+                            val outPath = saveBitmapToCache(bmp)
+                            bmp.recycle()
+                            if (outPath != null) {
+                                notifyCaptureResult(outPath, "image")
+                                bringAppToFront()
+                            } else {
+                                Toast.makeText(this, "Screenshot failed: could not save file", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     } else {
+                        setFloatingControlsVisible(true)
                         val msg = if (errorDetail != null) "Screenshot failed: $errorDetail" else "Screenshot failed"
                         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                     }
@@ -619,7 +1023,7 @@ class FloatingCaptureService : Service() {
                     releaseProjection()
                 }
                 releaseCaptureObjects()
-                bubbleView?.visibility = View.VISIBLE
+                setFloatingControlsVisible(true)
                 isCapturingScreenshot = false
                 Toast.makeText(
                     this,
@@ -627,7 +1031,366 @@ class FloatingCaptureService : Service() {
                     Toast.LENGTH_LONG,
                 ).show()
             }
-        }, 120L)
+        }, 180L)
+    }
+
+    private fun saveBitmapToCache(bitmap: Bitmap): String? {
+        return try {
+            val outFile = File(cacheDir, "vesec_cap_${System.currentTimeMillis()}.png")
+            FileOutputStream(outFile).use { fos ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                fos.flush()
+            }
+            outFile.absolutePath
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save screenshot to cache", e)
+            null
+        }
+    }
+
+    private fun saveBitmapToGallery(bitmap: Bitmap): Boolean {
+        return try {
+            val fileName = "VeSec_${System.currentTimeMillis()}.png"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/VeSec")
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    out.flush()
+                } ?: return false
+                true
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "VeSec")
+                if (!dir.exists()) dir.mkdirs()
+                val outFile = File(dir, fileName)
+                FileOutputStream(outFile).use { fos ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                    fos.flush()
+                }
+                true
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save screenshot to gallery", e)
+            false
+        }
+    }
+
+    private fun showCropOverlay(bitmap: Bitmap) {
+        val wm = windowManager ?: run {
+            bitmap.recycle()
+            setFloatingControlsVisible(true)
+            return
+        }
+        hideCropOverlay()
+        cropBitmap = bitmap
+
+        val root = FrameLayout(this)
+        val cropView = CropSelectionView(this, bitmap)
+        root.addView(
+            cropView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+
+        val hint = TextView(this).apply {
+            text = "Drag to select region"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(Color.parseColor("#B30A0E14"))
+            }
+        }
+        root.addView(
+            hint,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ).apply { topMargin = dp(40) },
+        )
+
+        val actionBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(Color.parseColor("#E610151E"))
+                setStroke(dp(1), Color.parseColor("#33FFFFFF"))
+            }
+        }
+
+        fun makeBarBtn(label: String, bgHex: String, textColor: Int, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                setTextColor(textColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(14), dp(9), dp(14), dp(9))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.parseColor(bgHex))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    leftMargin = dp(4)
+                    rightMargin = dp(4)
+                }
+                setOnClickListener { onClick() }
+            }
+        }
+
+        val cancelBtn = makeBarBtn("Cancel", "#33FFFFFF", Color.WHITE) {
+            hideCropOverlay()
+            setFloatingControlsVisible(true)
+        }
+        val saveBtn = makeBarBtn("Save", "#263238", Color.WHITE) {
+            val cropped = cropView.extractCroppedBitmap()
+            hideCropOverlay()
+            setFloatingControlsVisible(true)
+            val ok = saveBitmapToGallery(cropped)
+            cropped.recycle()
+            Toast.makeText(
+                this,
+                if (ok) "Saved to Pictures/VeSec" else "Could not save screenshot",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+        val sendBtn = makeBarBtn("Send via VeSec", "#00E5FF", Color.BLACK) {
+            val cropped = cropView.extractCroppedBitmap()
+            val outPath = saveBitmapToCache(cropped)
+            cropped.recycle()
+            hideCropOverlay()
+            setFloatingControlsVisible(true)
+            if (outPath != null) {
+                notifyCaptureResult(outPath, "image")
+                bringAppToFront()
+            } else {
+                Toast.makeText(this, "Screenshot failed: could not save file", Toast.LENGTH_LONG).show()
+            }
+        }
+
+        actionBar.addView(cancelBtn)
+        actionBar.addView(saveBtn)
+        actionBar.addView(sendBtn)
+
+        root.addView(
+            actionBar,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            ).apply { bottomMargin = dp(36) },
+        )
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayLayoutType(),
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            PixelFormat.TRANSLUCENT,
+        )
+
+        cropOverlayView = root
+        try {
+            wm.addView(root, params)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to show crop overlay", e)
+            hideCropOverlay()
+            setFloatingControlsVisible(true)
+        }
+    }
+
+    private fun hideCropOverlay() {
+        val wm = windowManager
+        val view = cropOverlayView
+        if (wm != null && view != null) {
+            try {
+                wm.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
+        cropOverlayView = null
+        cropBitmap?.recycle()
+        cropBitmap = null
+    }
+
+    private class CropSelectionView(
+        context: Context,
+        private val bitmap: Bitmap,
+    ) : View(context) {
+        private val scrimPaint = Paint().apply { color = Color.parseColor("#99000000") }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#00E5FF")
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+        }
+        private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#00E5FF")
+            style = Paint.Style.FILL
+        }
+        private val selection = RectF()
+        private var startX = 0f
+        private var startY = 0f
+        private var hasSelection = false
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val dst = Rect(0, 0, width, height)
+            canvas.drawBitmap(bitmap, null, dst, null)
+
+            if (!hasSelection || selection.width() < 8f || selection.height() < 8f) {
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
+                return
+            }
+
+            // Darken outside selection
+            canvas.drawRect(0f, 0f, width.toFloat(), selection.top, scrimPaint)
+            canvas.drawRect(0f, selection.bottom, width.toFloat(), height.toFloat(), scrimPaint)
+            canvas.drawRect(0f, selection.top, selection.left, selection.bottom, scrimPaint)
+            canvas.drawRect(selection.right, selection.top, width.toFloat(), selection.bottom, scrimPaint)
+
+            // Border & corner handles
+            canvas.drawRect(selection, borderPaint)
+            val r = 10f
+            canvas.drawCircle(selection.left, selection.top, r, handlePaint)
+            canvas.drawCircle(selection.right, selection.top, r, handlePaint)
+            canvas.drawCircle(selection.left, selection.bottom, r, handlePaint)
+            canvas.drawCircle(selection.right, selection.bottom, r, handlePaint)
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val x = event.x.coerceIn(0f, width.toFloat())
+            val y = event.y.coerceIn(0f, height.toFloat())
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = x
+                    startY = y
+                    selection.set(x, y, x, y)
+                    hasSelection = true
+                    invalidate()
+                    return true
+                }
+
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    selection.set(
+                        min(startX, x),
+                        min(startY, y),
+                        max(startX, x),
+                        max(startY, y),
+                    )
+                    invalidate()
+                    return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+
+        fun extractCroppedBitmap(): Bitmap {
+            if (!hasSelection || selection.width() < 16f || selection.height() < 16f || width <= 0 || height <= 0) {
+                return bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            }
+            val scaleX = bitmap.width.toFloat() / width.toFloat()
+            val scaleY = bitmap.height.toFloat() / height.toFloat()
+            val left = (selection.left * scaleX).toInt().coerceIn(0, bitmap.width - 1)
+            val top = (selection.top * scaleY).toInt().coerceIn(0, bitmap.height - 1)
+            val cropW = (selection.width() * scaleX).toInt().coerceIn(1, bitmap.width - left)
+            val cropH = (selection.height() * scaleY).toInt().coerceIn(1, bitmap.height - top)
+            return Bitmap.createBitmap(bitmap, left, top, cropW, cropH)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Screen recording with optional 3s countdown, Pause/Resume, and settings
+    // -------------------------------------------------------------------------
+    private fun startScreenRecordingWithOptionalCountdown() {
+        if (isRecording || isCountingDown) return
+        val useCountdown = prefs.getBoolean(PREF_COUNTDOWN, true)
+        if (!useCountdown) {
+            startScreenRecording()
+            return
+        }
+        val wm = windowManager ?: run {
+            startScreenRecording()
+            return
+        }
+        isCountingDown = true
+        val tv = TextView(this).apply {
+            text = "3"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#00E5FF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 54f)
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#CC0A0E14"))
+                setStroke(dp(3), Color.parseColor("#00E5FF"))
+            }
+        }
+        val size = dp(110)
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            overlayLayoutType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.CENTER
+        }
+        countdownOverlayView = tv
+        try {
+            wm.addView(tv, params)
+        } catch (_: Exception) {
+            countdownOverlayView = null
+            isCountingDown = false
+            startScreenRecording()
+            return
+        }
+
+        fun step(remaining: Int) {
+            if (!isRunning || !isCountingDown) {
+                hideCountdownOverlay()
+                return
+            }
+            if (remaining <= 0) {
+                hideCountdownOverlay()
+                startScreenRecording()
+                return
+            }
+            tv.text = remaining.toString()
+            mainHandler.postDelayed({ step(remaining - 1) }, 900L)
+        }
+        step(3)
+    }
+
+    private fun hideCountdownOverlay() {
+        isCountingDown = false
+        val wm = windowManager
+        val view = countdownOverlayView
+        if (wm != null && view != null) {
+            try {
+                wm.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
+        countdownOverlayView = null
+    }
+
+    private fun hasRecordAudioPermission(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun startScreenRecording() {
@@ -636,16 +1399,37 @@ class FloatingCaptureService : Service() {
 
         try {
             val dm = getScreenMetrics()
+            val resolution = prefs.getString(PREF_RESOLUTION, "720p") ?: "720p"
+            val audioPref = prefs.getString(PREF_AUDIO_SOURCE, "none") ?: "none"
+            val targetMaxSide = if (resolution == "1080p") 1920 else 1280
+            val bitrate = if (resolution == "1080p") 8_000_000 else 4_000_000
+
             var width = dm.widthPixels.coerceAtLeast(360)
             var height = dm.heightPixels.coerceAtLeast(640)
             val maxSide = maxOf(width, height)
-            if (maxSide > 1280) {
-                val scale = 1280.0 / maxSide.toDouble()
+            if (maxSide > targetMaxSide) {
+                val scale = targetMaxSide.toDouble() / maxSide.toDouble()
                 width = (width * scale).toInt()
                 height = (height * scale).toInt()
             }
             if (width % 2 != 0) width--
             if (height % 2 != 0) height--
+
+            val useMic = when (audioPref) {
+                "mic" -> {
+                    if (hasRecordAudioPermission()) {
+                        true
+                    } else {
+                        Toast.makeText(this, "Mic permission missing — recording video only", Toast.LENGTH_SHORT).show()
+                        false
+                    }
+                }
+                "internal" -> {
+                    Toast.makeText(this, "Internal audio requires AudioPlaybackCapture — recording video only", Toast.LENGTH_SHORT).show()
+                    false
+                }
+                else -> false
+            }
 
             val outFile = File(cacheDir, "vesec_rec_${System.currentTimeMillis()}.mp4")
             val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -655,12 +1439,20 @@ class FloatingCaptureService : Service() {
                 MediaRecorder()
             }
             recorder.apply {
+                if (useMic) {
+                    setAudioSource(MediaRecorder.AudioSource.MIC)
+                }
                 setVideoSource(MediaRecorder.VideoSource.SURFACE)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-                setVideoEncodingBitRate(4_000_000)
+                setVideoEncodingBitRate(bitrate)
                 setVideoFrameRate(30)
                 setVideoSize(width, height)
+                if (useMic) {
+                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                    setAudioEncodingBitRate(128_000)
+                    setAudioSamplingRate(44_100)
+                }
                 setOutputFile(outFile.absolutePath)
                 prepare()
             }
@@ -679,17 +1471,21 @@ class FloatingCaptureService : Service() {
             )
             recorder.start()
             isRecording = true
+            isRecordingPaused = false
             updateBubbleRecordingStyle(true)
+            showRecordingBar()
             promoteForegroundForMediaProjection()
         } catch (e: Exception) {
             Log.e(TAG, "Could not start screen recording", e)
             isRecording = false
+            isRecordingPaused = false
             recordingOutputPath = null
             if (e is SecurityException) {
                 releaseProjection()
             } else {
                 releaseCaptureObjects()
             }
+            hideRecordingBar()
             updateBubbleRecordingStyle(false)
             Toast.makeText(
                 this,
@@ -699,9 +1495,30 @@ class FloatingCaptureService : Service() {
         }
     }
 
+    private fun togglePauseScreenRecording() {
+        if (!isRecording || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val recorder = mediaRecorder ?: return
+        try {
+            if (isRecordingPaused) {
+                recorder.resume()
+                isRecordingPaused = false
+            } else {
+                recorder.pause()
+                isRecordingPaused = true
+            }
+            updateBubbleRecordingStyle(true)
+            updateRecordingBarUI()
+            updateNotification()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to pause/resume screen recording", e)
+            Toast.makeText(this, "Pause/resume failed: ${e.message ?: "error"}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun stopScreenRecording(emitResult: Boolean) {
         if (!isRecording) return
         isRecording = false
+        isRecordingPaused = false
         val outPath = recordingOutputPath
         recordingOutputPath = null
         try {
@@ -709,6 +1526,7 @@ class FloatingCaptureService : Service() {
         } catch (_: Exception) {
         } finally {
             releaseCaptureObjects()
+            hideRecordingBar()
             updateBubbleRecordingStyle(false)
             updateNotification()
         }
@@ -720,8 +1538,16 @@ class FloatingCaptureService : Service() {
 
     private fun updateBubbleRecordingStyle(recording: Boolean) {
         bubbleView?.let { bubble ->
-            bubble.text = if (recording) "■" else "V"
-            val strokeColor = if (recording) Color.parseColor("#FF5252") else Color.parseColor("#00E5FF")
+            bubble.text = when {
+                recording && isRecordingPaused -> "❚❚"
+                recording -> "■"
+                else -> "V"
+            }
+            val strokeColor = when {
+                recording && isRecordingPaused -> Color.parseColor("#FFD54F")
+                recording -> Color.parseColor("#FF5252")
+                else -> Color.parseColor("#00E5FF")
+            }
             bubble.setTextColor(strokeColor)
             bubble.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -787,6 +1613,10 @@ class FloatingCaptureService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        hideCountdownOverlay()
+        hideRecordingSettingsOverlay()
+        hideCropOverlay()
+        hideRecordingBar()
         if (isRecording) {
             stopScreenRecording(emitResult = false)
         }
