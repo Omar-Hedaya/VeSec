@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -14,17 +13,26 @@ class _StrokeEntry {
   final List<Offset> points;
   final Color color;
   final double strokeWidth;
+  final bool isHighlight;
 
   const _StrokeEntry({
     required this.points,
     required this.color,
     required this.strokeWidth,
+    this.isHighlight = false,
   });
 }
 
 class _RedactBox {
   final Rect rect;
   const _RedactBox(this.rect);
+
+  Rect get normalized => Rect.fromLTRB(
+    rect.left < rect.right ? rect.left : rect.right,
+    rect.top < rect.bottom ? rect.top : rect.bottom,
+    rect.left < rect.right ? rect.right : rect.left,
+    rect.top < rect.bottom ? rect.bottom : rect.top,
+  );
 }
 
 class _TextStamp {
@@ -42,8 +50,8 @@ class _TextStamp {
 enum _UndoKind { stroke, redact, text }
 
 /// Pure-Flutter lightweight image editor supporting aspect framing/crop,
-/// freehand draw/highlight, redact boxes, and text annotations.
-/// Exports a PNG copy into `getTemporaryDirectory()` (compatible with `ClearCacheAction`).
+/// freehand draw, translucent highlighter, real Gaussian blur redaction,
+/// text annotations, Save Only export, and Save & Queue for sending.
 class MediaImageEditorDialog extends StatefulWidget {
   final File imageFile;
 
@@ -129,8 +137,9 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
       final isHighlight = _tool == _EditorTool.highlight;
       final stroke = _StrokeEntry(
         points: List<Offset>.from(_activeStroke!),
-        color: isHighlight ? _selectedColor.withValues(alpha: 0.35) : _selectedColor,
-        strokeWidth: isHighlight ? 18.0 : 3.8,
+        color: isHighlight ? _selectedColor.withValues(alpha: 0.40) : _selectedColor,
+        strokeWidth: isHighlight ? 22.0 : 3.8,
+        isHighlight: isHighlight,
       );
       setState(() {
         _strokes.add(stroke);
@@ -180,7 +189,7 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: Text(t.general.cancel)),
+          TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: Text(ModStrings.cancel)),
           FilledButton(onPressed: () => Navigator.of(dialogCtx).pop(ctrl.text.trim()), child: Text(ModStrings.accept)),
         ],
       ),
@@ -200,23 +209,56 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     }
   }
 
-  Future<void> _saveEditedImage() async {
+  Future<List<int>> _renderEditedPngBytes() async {
+    final boundary = _repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) {
+      throw StateError('Render boundary unavailable');
+    }
+    final image = await boundary.toImage(pixelRatio: 2.0);
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (byteData == null) {
+      throw StateError('PNG encoding returned empty bytes');
+    }
+    return byteData.buffer.asUint8List();
+  }
+
+  Future<void> _saveEditedImage({bool queueForSend = true}) async {
     setState(() => _saving = true);
     try {
-      final boundary = _repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) {
-        throw StateError('Render boundary unavailable');
-      }
-      final image = await boundary.toImage(pixelRatio: 2.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) {
-        throw StateError('PNG encoding returned empty bytes');
-      }
-      final tempDir = await getTemporaryDirectory();
-      final outFile = File('${tempDir.path}${Platform.pathSeparator}vesec_edited_${DateTime.now().millisecondsSinceEpoch}.png');
-      await outFile.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
-      if (mounted) {
-        Navigator.of(context).pop(outFile);
+      final bytes = await _renderEditedPngBytes();
+      if (queueForSend) {
+        final tempDir = await getTemporaryDirectory();
+        final outFile = File('${tempDir.path}${Platform.pathSeparator}vesec_edited_${DateTime.now().millisecondsSinceEpoch}.png');
+        await outFile.writeAsBytes(bytes, flush: true);
+        if (mounted) {
+          Navigator.of(context).pop(outFile);
+        }
+      } else {
+        Directory targetDir;
+        if (Platform.isAndroid) {
+          final publicDownloads = Directory('/storage/emulated/0/Download/VeSec');
+          if (!await publicDownloads.exists()) {
+            try {
+              await publicDownloads.create(recursive: true);
+            } catch (_) {}
+          }
+          if (await publicDownloads.exists()) {
+            targetDir = publicDownloads;
+          } else {
+            targetDir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+          }
+        } else {
+          targetDir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
+        }
+        final outFile = File('${targetDir.path}${Platform.pathSeparator}VeSec_edited_${DateTime.now().millisecondsSinceEpoch}.png');
+        await outFile.writeAsBytes(bytes, flush: true);
+        if (mounted) {
+          final messenger = ScaffoldMessenger.of(context);
+          Navigator.of(context).pop();
+          messenger.showSnackBar(
+            SnackBar(content: Text('تم حفظ الصورة في: ${outFile.path}')),
+          );
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -227,16 +269,48 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
     }
   }
 
+  Widget _buildBlurBox(_RedactBox box) {
+    final r = box.normalized;
+    return Positioned(
+      left: r.left,
+      top: r.top,
+      width: r.width.clamp(1.0, double.infinity),
+      height: r.height.clamp(1.0, double.infinity),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.25),
+                width: 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final activeIsHighlight = _tool == _EditorTool.highlight;
     final activePreviewStroke = _activeStroke == null
         ? null
         : _StrokeEntry(
             points: _activeStroke!,
-            color: _tool == _EditorTool.highlight ? _selectedColor.withValues(alpha: 0.35) : _selectedColor,
-            strokeWidth: _tool == _EditorTool.highlight ? 18.0 : 3.8,
+            color: activeIsHighlight ? _selectedColor.withValues(alpha: 0.40) : _selectedColor,
+            strokeWidth: activeIsHighlight ? 22.0 : 3.8,
+            isHighlight: activeIsHighlight,
           );
+    final allRedacts = <_RedactBox>[
+      ..._redacts,
+      if (_activeRedact != null) _RedactBox(_activeRedact!),
+    ];
 
     Widget canvasContent = Stack(
       fit: StackFit.passthrough,
@@ -245,11 +319,13 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
           widget.imageFile,
           fit: _aspectRatio == null ? BoxFit.contain : BoxFit.cover,
         ),
+        // Real Gaussian blur layers clipped to each redaction box so underlying pixels
+        // are genuinely obscured both on screen and in the exported PNG.
+        for (final box in allRedacts) _buildBlurBox(box),
         Positioned.fill(
           child: CustomPaint(
             painter: _EditorOverlayPainter(
               strokes: [..._strokes, ?activePreviewStroke],
-              redacts: [..._redacts, if (_activeRedact != null) _RedactBox(_activeRedact!)],
             ),
           ),
         ),
@@ -393,32 +469,43 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
                 ],
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final ratio in <(String, double?)>[
-                    (ModStrings.editorAspectOriginal, null),
-                    ('1:1', 1.0),
-                    ('4:3', 4 / 3),
-                    ('16:9', 16 / 9),
-                    ('9:16', 9 / 16),
-                  ])
-                    ChoiceChip(
-                      label: Text(ratio.$1, style: const TextStyle(fontSize: 12)),
-                      selected: _aspectRatio == ratio.$2,
-                      onSelected: (_) => setState(() => _aspectRatio = ratio.$2),
-                    ),
-                ],
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final ratio in <(String, double?)>[
+                      (ModStrings.editorAspectOriginal, null),
+                      ('1:1', 1.0),
+                      ('4:3', 4 / 3),
+                      ('16:9', 16 / 9),
+                      ('9:16', 9 / 16),
+                    ])
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                          label: Text(ratio.$1, style: const TextStyle(fontSize: 12)),
+                          selected: _aspectRatio == ratio.$2,
+                          onSelected: (_) => setState(() => _aspectRatio = ratio.$2),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
       actions: [
-        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: Text(t.general.cancel)),
+        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: Text(ModStrings.cancel)),
+        FilledButton.tonalIcon(
+          onPressed: _saving ? null : () => unawaited(_saveEditedImage(queueForSend: false)),
+          icon: const Icon(Icons.save_alt_rounded, size: 16),
+          label: const Text('حفظ فقط'),
+        ),
         FilledButton.icon(
-          onPressed: _saving ? null : () => unawaited(_saveEditedImage()),
+          onPressed: _saving ? null : () => unawaited(_saveEditedImage(queueForSend: true)),
           icon: _saving
               ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.send_rounded, size: 16),
@@ -431,20 +518,29 @@ class _MediaImageEditorDialogState extends State<MediaImageEditorDialog> {
 
 class _EditorOverlayPainter extends CustomPainter {
   final List<_StrokeEntry> strokes;
-  final List<_RedactBox> redacts;
 
-  const _EditorOverlayPainter({required this.strokes, required this.redacts});
+  const _EditorOverlayPainter({required this.strokes});
 
   @override
   void paint(Canvas canvas, Size size) {
     for (final s in strokes) {
       if (s.points.isEmpty) continue;
       final paint = Paint()
-        ..color = s.color
+        ..color = s.isHighlight ? s.color.withValues(alpha: 1.0) : s.color
         ..strokeWidth = s.strokeWidth
-        ..strokeCap = StrokeCap.round
+        ..strokeCap = s.isHighlight ? StrokeCap.square : StrokeCap.round
         ..strokeJoin = StrokeJoin.round
+        ..blendMode = BlendMode.srcOver
         ..style = PaintingStyle.stroke;
+
+      if (s.isHighlight) {
+        // Render opaque stroke into a translucent layer so overlapping segments
+        // composite ONCE at uniform opacity and underlying text stays readable.
+        canvas.saveLayer(
+          Offset.zero & size,
+          Paint()..color = Colors.white.withValues(alpha: s.color.a),
+        );
+      }
       if (s.points.length == 1) {
         canvas.drawCircle(s.points.first, s.strokeWidth / 2, paint..style = PaintingStyle.fill);
       } else {
@@ -454,17 +550,9 @@ class _EditorOverlayPainter extends CustomPainter {
         }
         canvas.drawPath(path, paint);
       }
-    }
-
-    for (final box in redacts) {
-      final fill = Paint()..color = const Color(0xFF101318).withValues(alpha: 0.94);
-      final border = Paint()
-        ..color = Colors.white.withValues(alpha: 0.22)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1;
-      final rrect = RRect.fromRectAndRadius(box.rect, const Radius.circular(4));
-      canvas.drawRRect(rrect, fill);
-      canvas.drawRRect(rrect, border);
+      if (s.isHighlight) {
+        canvas.restore();
+      }
     }
   }
 
