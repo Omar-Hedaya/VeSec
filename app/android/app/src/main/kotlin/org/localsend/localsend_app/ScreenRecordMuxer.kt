@@ -18,6 +18,8 @@ import android.view.Surface
 import java.io.FileDescriptor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -53,7 +55,10 @@ class ScreenRecordMuxer(
         private const val CHANNEL_COUNT = 1
         private const val AUDIO_BITRATE = 128_000
         private const val TIMEOUT_US = 10_000L
-        private const val AUDIO_START_GRACE_MS = 5_000L
+        private const val AUDIO_START_GRACE_MS = 2_000L
+        private const val AUDIO_WARMUP_WAIT_MS = 1_500L
+        private const val AUDIO_WARMUP_POLL_MS = 5L
+        private const val MAX_CONSECUTIVE_AUDIO_ERRORS = 50
         private const val AUDIO_INIT_RETRY_COUNT = 2
         private const val AUDIO_INIT_RETRY_DELAY_MS = 150L
     }
@@ -87,8 +92,12 @@ class ScreenRecordMuxer(
     private var pauseStartMonoUs = 0L
     private var totalPausedUs = 0L
     private var firstVideoPtsUs = -1L
-    private var lastVideoPtsUs = 0L
-    private var lastAudioPtsUs = 0L
+    private var lastVideoPtsUs = -1L
+    private var lastAudioPtsUs = -1L
+    private var lastAudioOutPtsUs = -1L
+    private var audioBufferSize = 0
+    private var wantMicCapture = false
+    private var wantInternalCapture = false
 
     private var videoThread: Thread? = null
     private var audioThread: Thread? = null
@@ -234,11 +243,20 @@ class ScreenRecordMuxer(
                     .setAudioPlaybackCaptureConfig(captureConfig)
                     .build()
                 if (rec.state == AudioRecord.STATE_INITIALIZED) {
-                    return rec
+                    rec.startRecording()
+                    if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        Log.i(TAG, "Internal AudioRecord initialized & started on attempt $attempt/$AUDIO_INIT_RETRY_COUNT (bufferSize=$bufferSize)")
+                        return rec
+                    }
+                    Log.w(TAG, "Internal AudioRecord did not enter RECORDSTATE_RECORDING (attempt $attempt/$AUDIO_INIT_RETRY_COUNT, state=${rec.recordingState})")
+                    runCatching { rec.stop() }
+                    rec.release()
+                    rec = null
+                } else {
+                    Log.w(TAG, "Internal AudioRecord not initialized (attempt $attempt/$AUDIO_INIT_RETRY_COUNT, state=${rec.state})")
+                    rec.release()
+                    rec = null
                 }
-                Log.w(TAG, "Internal AudioRecord not initialized (attempt $attempt/$AUDIO_INIT_RETRY_COUNT, state=${rec.state})")
-                rec.release()
-                rec = null
             } catch (e: Exception) {
                 Log.w(TAG, "Internal audio capture init failed (attempt $attempt/$AUDIO_INIT_RETRY_COUNT)", e)
                 try {
@@ -272,11 +290,20 @@ class ScreenRecordMuxer(
                     bufferSize,
                 )
                 if (rec.state == AudioRecord.STATE_INITIALIZED) {
-                    return rec
+                    rec.startRecording()
+                    if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        Log.i(TAG, "Mic AudioRecord initialized & started on attempt $attempt/$AUDIO_INIT_RETRY_COUNT (bufferSize=$bufferSize)")
+                        return rec
+                    }
+                    Log.w(TAG, "Mic AudioRecord did not enter RECORDSTATE_RECORDING (attempt $attempt/$AUDIO_INIT_RETRY_COUNT, state=${rec.recordingState})")
+                    runCatching { rec.stop() }
+                    rec.release()
+                    rec = null
+                } else {
+                    Log.w(TAG, "Mic AudioRecord not initialized (attempt $attempt/$AUDIO_INIT_RETRY_COUNT, state=${rec.state})")
+                    rec.release()
+                    rec = null
                 }
-                Log.w(TAG, "Mic AudioRecord not initialized (attempt $attempt/$AUDIO_INIT_RETRY_COUNT, state=${rec.state})")
-                rec.release()
-                rec = null
             } catch (e: Exception) {
                 Log.w(TAG, "Mic AudioRecord init failed (attempt $attempt/$AUDIO_INIT_RETRY_COUNT)", e)
                 try {
@@ -314,44 +341,40 @@ class ScreenRecordMuxer(
                 inputSurface = createInputSurface()
             }
 
-            // 2. Configure Audio Capture (if enabled and supported)
-            val wantMic = audioMode == "mic" || audioMode == "both"
-            val wantInternal = audioMode == "internal" || audioMode == "both"
+            // 2. Configure Audio Encoder (if enabled and permitted); AudioRecord instances are
+            // initialized and started on the dedicated audio thread inside start().
+            wantMicCapture = audioMode == "mic" || audioMode == "both"
+            wantInternalCapture = audioMode == "internal" || audioMode == "both"
 
-            if (wantMic || wantInternal) {
+            if (wantMicCapture || wantInternalCapture) {
                 if (!hasRecordAudioPermission) {
+                    Log.w(TAG, "RECORD_AUDIO permission not granted for audioMode=$audioMode; recording video-only")
                     onWarning("صلاحية الميكروفون مطلوبة لتسجيل الصوت — سيتم التسجيل بدون صوت")
+                    wantMicCapture = false
+                    wantInternalCapture = false
                 } else {
                     val minBuf = AudioRecord.getMinBufferSize(
                         SAMPLE_RATE,
                         AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT,
                     ).coerceAtLeast(4096)
-                    val bufferSize = minBuf * 2
-
-                    if (wantInternal) {
-                        internalRecord = initInternalAudioRecord(bufferSize)
-                    }
-                    if (wantMic) {
-                        micRecord = initMicAudioRecord(bufferSize)
-                    }
-
-                    if (micRecord != null || internalRecord != null) {
-                        try {
-                            val audioFormat = MediaFormat.createAudioFormat(AUDIO_MIME, SAMPLE_RATE, CHANNEL_COUNT).apply {
-                                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                                setInteger(MediaFormat.KEY_BIT_RATE, AUDIO_BITRATE)
-                                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, bufferSize)
-                            }
-                            audioEncoder = MediaCodec.createEncoderByType(AUDIO_MIME).apply {
-                                configure(audioFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                            }
-                            expectAudioTrack = true
-                        } catch (e: Exception) {
-                            Log.w(TAG, "AAC encoder init failed", e)
-                            releaseAudioRecords()
-                            onWarning("تعذر تشغيل مشفّر الصوت — سيتم التسجيل بدون صوت")
+                    audioBufferSize = minBuf * 2
+                    try {
+                        val audioFormat = MediaFormat.createAudioFormat(AUDIO_MIME, SAMPLE_RATE, CHANNEL_COUNT).apply {
+                            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                            setInteger(MediaFormat.KEY_BIT_RATE, AUDIO_BITRATE)
+                            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, audioBufferSize)
                         }
+                        audioEncoder = MediaCodec.createEncoderByType(AUDIO_MIME).apply {
+                            configure(audioFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                        }
+                        expectAudioTrack = true
+                        Log.i(TAG, "AAC audio encoder configured (sampleRate=$SAMPLE_RATE, mic=$wantMicCapture, internal=$wantInternalCapture)")
+                    } catch (e: Exception) {
+                        Log.w(TAG, "AAC encoder init failed", e)
+                        wantMicCapture = false
+                        wantInternalCapture = false
+                        onWarning("تعذر تشغيل مشفّر الصوت — سيتم التسجيل بدون صوت")
                     }
                 }
             }
@@ -374,48 +397,28 @@ class ScreenRecordMuxer(
         startMonoUs = System.nanoTime() / 1000L
         totalPausedUs = 0L
         firstVideoPtsUs = -1L
-        lastVideoPtsUs = 0L
-        lastAudioPtsUs = 0L
+        lastVideoPtsUs = -1L
+        lastAudioPtsUs = -1L
+        lastAudioOutPtsUs = -1L
+        audioTrackFailed = false
 
+        // Initialize and warm up AudioRecord on the dedicated audio thread BEFORE starting
+        // the video encoder drain loop so cold audio HAL warm-up never drops the first recording's audio.
         if (expectAudioTrack) {
-            try {
-                audioEncoder?.start()
-                internalRecord?.let { rec ->
-                    if (rec.state == AudioRecord.STATE_INITIALIZED) {
-                        rec.startRecording()
-                    }
-                }
-                micRecord?.let { rec ->
-                    if (rec.state == AudioRecord.STATE_INITIALIZED) {
-                        rec.startRecording()
-                    }
-                }
-                val intActive = internalRecord?.recordingState == AudioRecord.RECORDSTATE_RECORDING
-                val micActive = micRecord?.recordingState == AudioRecord.RECORDSTATE_RECORDING
-                if (!intActive && !micActive) {
-                    Log.w(TAG, "No AudioRecord entered RECORDSTATE_RECORDING; falling back to video-only")
-                    synchronized(muxerLock) {
-                        audioTrackFailed = true
-                    }
-                    releaseAudioRecords()
-                    onWarning("تعذر بدء تسجيل الصوت — سيتم تسجيل الفيديو فقط")
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed starting audio pipeline; falling back to video-only", e)
-                synchronized(muxerLock) {
-                    audioTrackFailed = true
-                }
-                releaseAudioRecords()
-                onWarning("تعذر بدء تسجيل الصوت — سيتم تسجيل الفيديو فقط")
+            val warmupLatch = CountDownLatch(1)
+            audioThread = Thread(
+                { encodeAndDrainAudioLoop(warmupLatch) },
+                "VeSec-AudioEncoder",
+            ).apply { start() }
+            val warmedUp = try {
+                warmupLatch.await(AUDIO_WARMUP_WAIT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                false
             }
+            Log.i(TAG, "Audio warm-up completed=$warmedUp (audioTrackFailed=$audioTrackFailed, internal=${internalRecord != null}, mic=${micRecord != null})")
         }
 
         videoEncoder?.start()
-
-        // Start audio thread first so the AAC track registers quickly with MediaMuxer.
-        if (expectAudioTrack && !audioTrackFailed) {
-            audioThread = Thread({ encodeAndDrainAudioLoop() }, "VeSec-AudioEncoder").apply { start() }
-        }
         videoThread = Thread({ drainVideoLoop() }, "VeSec-VideoEncoder").apply { start() }
     }
 
@@ -484,6 +487,7 @@ class ScreenRecordMuxer(
         if (ready) {
             muxer?.start()
             muxerStarted = true
+            Log.i(TAG, "MediaMuxer started (videoTrackIndex=$videoTrackIndex, audioTrackIndex=$audioTrackIndex, expectAudioTrack=$expectAudioTrack, audioTrackFailed=$audioTrackFailed)")
             muxerLock.notifyAll()
         }
     }
@@ -523,6 +527,7 @@ class ScreenRecordMuxer(
                     synchronized(muxerLock) {
                         if (videoTrackIndex < 0) {
                             videoTrackIndex = muxer?.addTrack(encoder.outputFormat) ?: -1
+                            Log.i(TAG, "Video track format ready (videoTrackIndex=$videoTrackIndex, expectAudioTrack=$expectAudioTrack, audioTrackIndex=$audioTrackIndex)")
                             tryStartMuxerLocked()
                         }
                     }
@@ -548,8 +553,8 @@ class ScreenRecordMuxer(
                         if (firstVideoPtsUs < 0L) {
                             firstVideoPtsUs = bufferInfo.presentationTimeUs
                         }
-                        var adjPts = bufferInfo.presentationTimeUs - firstVideoPtsUs - totalPausedUs
-                        if (adjPts <= lastVideoPtsUs && lastVideoPtsUs > 0L) {
+                        var adjPts = (bufferInfo.presentationTimeUs - firstVideoPtsUs - totalPausedUs).coerceAtLeast(0L)
+                        if (adjPts <= lastVideoPtsUs) {
                             adjPts = lastVideoPtsUs + 1_000L
                         }
                         lastVideoPtsUs = adjPts
@@ -571,8 +576,45 @@ class ScreenRecordMuxer(
         }
     }
 
-    private fun encodeAndDrainAudioLoop() {
-        val encoder = audioEncoder ?: return
+    private fun encodeAndDrainAudioLoop(warmupLatch: CountDownLatch) {
+        val encoder = audioEncoder ?: run {
+            warmupLatch.countDown()
+            return
+        }
+
+        val audioReady = try {
+            if (wantInternalCapture) {
+                internalRecord = initInternalAudioRecord(audioBufferSize)
+            }
+            if (wantMicCapture) {
+                micRecord = initMicAudioRecord(audioBufferSize)
+            }
+            if (internalRecord == null && micRecord == null) {
+                Log.w(TAG, "No AudioRecord initialized on audio thread; falling back to video-only")
+                synchronized(muxerLock) {
+                    audioTrackFailed = true
+                    tryStartMuxerLocked()
+                }
+                false
+            } else {
+                encoder.start()
+                Log.i(TAG, "AAC audio encoder started (internal=${internalRecord != null}, mic=${micRecord != null})")
+                true
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed starting audio pipeline on audio thread; falling back to video-only", e)
+            synchronized(muxerLock) {
+                audioTrackFailed = true
+                tryStartMuxerLocked()
+            }
+            releaseAudioRecords()
+            onWarning("تعذر بدء تسجيل الصوت — سيتم تسجيل الفيديو فقط")
+            false
+        } finally {
+            warmupLatch.countDown()
+        }
+        if (!audioReady) return
+
         val bufferInfo = MediaCodec.BufferInfo()
         val chunkShorts = 1024
         val internalBuf = ShortArray(chunkShorts)
@@ -580,6 +622,7 @@ class ScreenRecordMuxer(
         val mixBuf = ShortArray(chunkShorts)
         val byteBuf = ByteArray(chunkShorts * 2)
         val shortBuffer = ByteBuffer.wrap(byteBuf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        var consecutiveReadErrors = 0
 
         try {
             while (running.get()) {
@@ -592,15 +635,30 @@ class ScreenRecordMuxer(
                     continue
                 }
 
-                val intRead = if (micRecord != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val hasInternal = internalRecord != null
+                val hasMic = micRecord != null
+                val intRead = if (hasInternal && hasMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     internalRecord?.read(internalBuf, 0, chunkShorts, AudioRecord.READ_NON_BLOCKING) ?: 0
-                } else {
+                } else if (hasInternal) {
                     internalRecord?.read(internalBuf, 0, chunkShorts) ?: 0
+                } else {
+                    0
                 }
-                val micRead = micRecord?.read(micBuf, 0, chunkShorts) ?: 0
+                val micRead = if (hasMic) {
+                    micRecord?.read(micBuf, 0, chunkShorts) ?: 0
+                } else {
+                    0
+                }
+                val intError = hasInternal && intRead < 0
+                val micError = hasMic && micRead < 0
+                val allActiveErrored = (hasInternal || hasMic) &&
+                    (!hasInternal || intError) &&
+                    (!hasMic || micError)
+
                 var sampleCount = maxOf(intRead.coerceAtLeast(0), micRead.coerceAtLeast(0))
 
                 if (sampleCount > 0) {
+                    consecutiveReadErrors = 0
                     for (i in 0 until sampleCount) {
                         val sInt = if (i < intRead) internalBuf[i].toInt() else 0
                         val sMic = if (i < micRead) micBuf[i].toInt() else 0
@@ -609,10 +667,39 @@ class ScreenRecordMuxer(
                 } else if (audioTrackIndex < 0) {
                     // Kick-start AAC MediaCodec with silence so INFO_OUTPUT_FORMAT_CHANGED fires
                     // immediately even when the foreground app is silent at recording start.
+                    if (allActiveErrored) {
+                        consecutiveReadErrors++
+                        if (consecutiveReadErrors == 1 || consecutiveReadErrors % 25 == 0) {
+                            Log.w(TAG, "AudioRecord.read returned transient error during warm-up (int=$intRead, mic=$micRead, count=$consecutiveReadErrors)")
+                        }
+                    } else {
+                        consecutiveReadErrors = 0
+                    }
                     mixBuf.fill(0)
                     sampleCount = chunkShorts
                     try {
                         Thread.sleep(10L)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                } else if (allActiveErrored) {
+                    consecutiveReadErrors++
+                    if (consecutiveReadErrors == 1 || consecutiveReadErrors % 25 == 0) {
+                        Log.w(TAG, "AudioRecord.read returned transient error (int=$intRead, mic=$micRead, count=$consecutiveReadErrors)")
+                    }
+                    if (consecutiveReadErrors >= MAX_CONSECUTIVE_AUDIO_ERRORS) {
+                        Log.e(TAG, "AudioRecord.read failed $consecutiveReadErrors times; stopping audio loop")
+                        break
+                    }
+                    try {
+                        Thread.sleep(AUDIO_WARMUP_POLL_MS)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                } else {
+                    consecutiveReadErrors = 0
+                    try {
+                        Thread.sleep(AUDIO_WARMUP_POLL_MS)
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -633,8 +720,8 @@ class ScreenRecordMuxer(
                         if (inputBuffer != null) {
                             inputBuffer.clear()
                             inputBuffer.put(byteBuf, 0, bytesToFeed)
-                            var ptsUs = (System.nanoTime() / 1000L) - startMonoUs - totalPausedUs
-                            if (ptsUs <= lastAudioPtsUs && lastAudioPtsUs > 0L) {
+                            var ptsUs = ((System.nanoTime() / 1000L) - startMonoUs - totalPausedUs).coerceAtLeast(0L)
+                            if (ptsUs <= lastAudioPtsUs) {
                                 ptsUs = lastAudioPtsUs + 1_000L
                             }
                             lastAudioPtsUs = ptsUs
@@ -650,7 +737,8 @@ class ScreenRecordMuxer(
             try {
                 val inIndex = encoder.dequeueInputBuffer(TIMEOUT_US)
                 if (inIndex >= 0) {
-                    encoder.queueInputBuffer(inIndex, 0, 0, lastAudioPtsUs + 1_000L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    val eosPts = (lastAudioPtsUs + 1_000L).coerceAtLeast(0L)
+                    encoder.queueInputBuffer(inIndex, 0, 0, eosPts, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                 }
                 drainAudioOutput(encoder, bufferInfo, endOfStream = true)
             } catch (_: Exception) {
@@ -682,7 +770,9 @@ class ScreenRecordMuxer(
                 outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     synchronized(muxerLock) {
                         if (audioTrackIndex < 0 && !audioTrackFailed) {
-                            audioTrackIndex = muxer?.addTrack(encoder.outputFormat) ?: -1
+                            val fmt = encoder.outputFormat
+                            audioTrackIndex = muxer?.addTrack(fmt) ?: -1
+                            Log.i(TAG, "Audio track format ready (audioTrackIndex=$audioTrackIndex, mime=${fmt.getString(MediaFormat.KEY_MIME)})")
                             tryStartMuxerLocked()
                         }
                     }
@@ -694,6 +784,10 @@ class ScreenRecordMuxer(
                     if (!isConfig && encodedData != null && bufferInfo.size > 0 && !paused.get()) {
                         synchronized(muxerLock) {
                             if (muxerStarted && audioTrackIndex >= 0) {
+                                val rawPts = bufferInfo.presentationTimeUs.coerceAtLeast(0L)
+                                val monotonicPts = if (rawPts <= lastAudioOutPtsUs) lastAudioOutPtsUs + 1L else rawPts
+                                lastAudioOutPtsUs = monotonicPts
+                                bufferInfo.presentationTimeUs = monotonicPts
                                 encodedData.position(bufferInfo.offset)
                                 encodedData.limit(bufferInfo.offset + bufferInfo.size)
                                 muxer?.writeSampleData(audioTrackIndex, encodedData, bufferInfo)
