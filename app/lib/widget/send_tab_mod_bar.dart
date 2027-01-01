@@ -111,30 +111,32 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
       ),
     );
     if (offerShare) {
-      showDialog<void>(
-        context: context,
-        builder: (dialogCtx) => AlertDialog(
-          title: const Text('تم حفظ التسجيل', textDirection: TextDirection.rtl),
-          content: Text(shortPath, textDirection: TextDirection.ltr),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('إغلاق')),
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogCtx).pop();
-                unawaited(openFolder(folderPath: p.dirname(file.path), fileName: p.basename(file.path)));
-              },
-              child: const Text('فتح المجلد'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                Navigator.of(dialogCtx).pop();
-                final cross = await CrossFileConverters.convertFile(file);
-                if (!mounted) return;
-                await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
-              },
-              child: const Text('مشاركة عبر VeSec'),
-            ),
-          ],
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            title: const Text('تم حفظ التسجيل', textDirection: TextDirection.rtl),
+            content: Text(shortPath, textDirection: TextDirection.ltr),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('إغلاق')),
+              TextButton(
+                onPressed: () {
+                  Navigator.of(dialogCtx).pop();
+                  unawaited(openFolder(folderPath: p.dirname(file.path), fileName: p.basename(file.path)));
+                },
+                child: const Text('فتح المجلد'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.of(dialogCtx).pop();
+                  final cross = await CrossFileConverters.convertFile(file);
+                  if (!mounted) return;
+                  await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+                },
+                child: const Text('مشاركة عبر VeSec'),
+              ),
+            ],
+          ),
         ),
       );
     }
