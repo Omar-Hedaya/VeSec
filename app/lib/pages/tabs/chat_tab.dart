@@ -102,6 +102,8 @@ class _ChatTabState extends State<ChatTab> with Refena {
   int _lastTrackedMsgCount = 0;
   String? _lastTrackedLastMsgId;
   final GlobalKey _unreadDividerKey = GlobalKey();
+  final Map<String, GlobalKey> _messageKeys = {};
+  GlobalKey _keyForMessage(String id) => _messageKeys.putIfAbsent(id, GlobalKey.new);
   String _searchQuery = '';
   String _messageFilter = 'all'; // 'all' | 'files' | 'links' | 'voice'
   final _searchController = TextEditingController();
@@ -1496,17 +1498,48 @@ class _ChatTabState extends State<ChatTab> with Refena {
     }
   }
 
-  void _scrollToMessageIndex(int index) {
-    if (!_scrollController.hasClients || index < 0) return;
-    // Estimate scroll position cleanly without requiring GlobalKeys for every item.
-    final estimated = (index * 90.0).clamp(0.0, _scrollController.position.maxScrollExtent);
-    unawaited(
-      _scrollController.animateTo(
-        estimated,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-      ),
-    );
+  void _scrollToMessageById(String msgId, List<ChatMessage> visibleMessages, {int attempt = 0}) {
+    if (!_scrollController.hasClients) return;
+    final targetIdx = visibleMessages.indexWhere((m) => m.id == msgId);
+    if (targetIdx < 0) return;
+
+    final ctx = _messageKeys[msgId]?.currentContext;
+    if (ctx != null) {
+      unawaited(
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.25,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOut,
+        ),
+      );
+      _highlightMessage(msgId);
+      return;
+    }
+
+    if (attempt >= 3) return;
+    final total = visibleMessages.length;
+    final ratio = total <= 1 ? 0.0 : (targetIdx / (total - 1)).clamp(0.0, 1.0);
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    final estimated = (ratio * maxExtent).clamp(0.0, maxExtent);
+    _scrollController.jumpTo(estimated);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final retryCtx = _messageKeys[msgId]?.currentContext;
+      if (retryCtx != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            retryCtx,
+            alignment: 0.25,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          ),
+        );
+        _highlightMessage(msgId);
+      } else {
+        _scrollToMessageById(msgId, visibleMessages, attempt: attempt + 1);
+      }
+    });
   }
 
   Future<void> _toggleAlwaysTrust(_ChatPeer peer) async {
@@ -2730,11 +2763,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                     child: InkWell(
                       onTap: () {
                         final targetId = currentPinned.id;
-                        final targetIdx = filteredMessages.indexWhere((m) => m.id == targetId);
-                        if (targetIdx >= 0) {
-                          _scrollToMessageIndex(targetIdx);
-                          _highlightMessage(targetId);
-                        }
+                        _scrollToMessageById(targetId, filteredMessages);
                         if (pinnedMsgs.length > 1) {
                           setState(() => _pinnedBannerIndex = (idx + 1) % pinnedMsgs.length);
                         }
@@ -2852,6 +2881,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                   return false;
                                 },
                                 child: Align(
+                                  key: _keyForMessage(msg.id),
                                   alignment: msg.isMe ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -2968,14 +2998,7 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                                                 borderRadius: BorderRadius.circular(8),
                                                                 onTap: msg.replyToId == null
                                                                     ? null
-                                                                    : () {
-                                                                        final targetId = msg.replyToId!;
-                                                                        final targetIdx = filteredMessages.indexWhere((m) => m.id == targetId);
-                                                                        if (targetIdx >= 0) {
-                                                                          _scrollToMessageIndex(targetIdx);
-                                                                          _highlightMessage(targetId);
-                                                                        }
-                                                                      },
+                                                                    : () => _scrollToMessageById(msg.replyToId!, filteredMessages),
                                                                 child: Container(
                                                                   margin: const EdgeInsets.only(bottom: 6),
                                                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),

@@ -322,6 +322,15 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
     return null;
   }
 
+  static final _ltrRunRegex = RegExp(r'[A-Za-z][A-Za-z0-9_./:-]*(?:[+]{1,2}|#|\(\)|;)?');
+
+  String _isolateLtrRuns(String segment, bool isRtl) {
+    if (!isRtl || !segment.contains(RegExp(r'[A-Za-z]'))) {
+      return segment;
+    }
+    return segment.replaceAllMapped(_ltrRunRegex, (m) => '\u2066${m.group(0)}\u2069');
+  }
+
   @override
   Widget build(BuildContext context) {
     for (final r in _recognizers) {
@@ -330,9 +339,11 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
     _recognizers.clear();
 
     final raw = widget.raw;
+    final lineDir = detectLineDirection(raw);
+    final isRtl = lineDir == TextDirection.rtl;
     final matches = _tokenRegex.allMatches(raw).toList();
     if (matches.isEmpty) {
-      return BidiAutoText(raw, style: widget.style, selectable: true);
+      return BidiAutoText(_isolateLtrRuns(raw, isRtl), style: widget.style, selectable: true);
     }
 
     final baseStyle = widget.style ?? DefaultTextStyle.of(context).style;
@@ -344,18 +355,33 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
 
     for (final m in matches) {
       if (m.start > cursor) {
-        spans.add(TextSpan(text: raw.substring(cursor, m.start)));
+        spans.add(TextSpan(text: _isolateLtrRuns(raw.substring(cursor, m.start), isRtl)));
       }
       final tok = m.group(0)!;
       final lowerTok = tok.toLowerCase();
       if (tok.startsWith('`')) {
+        final codeText = tok.substring(1, tok.length - 1);
         spans.add(
-          TextSpan(
-            text: tok.substring(1, tok.length - 1),
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: (baseStyle.fontSize ?? 14) - 0.5,
-              backgroundColor: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                margin: const EdgeInsets.symmetric(horizontal: 1),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Text(
+                  codeText,
+                  textDirection: TextDirection.ltr,
+                  style: baseStyle.copyWith(
+                    fontFamily: 'monospace',
+                    fontSize: (baseStyle.fontSize ?? 14) - 0.5,
+                  ),
+                ),
+              ),
             ),
           ),
         );
@@ -373,6 +399,7 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
                 textStyle: mathTextStyle,
                 onErrorFallback: (_) => Text(
                   expr,
+                  textDirection: TextDirection.ltr,
                   style: baseStyle.copyWith(
                     fontFamily: 'monospace',
                     color: mathColor,
@@ -388,51 +415,64 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
         spans.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(end: 4),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
               child: Container(
-                width: 11,
-                height: 11,
+                margin: const EdgeInsets.symmetric(horizontal: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 decoration: BoxDecoration(
-                  color: swatchColor,
-                  borderRadius: BorderRadius.circular(3),
-                  border: Border.all(
-                    color: isDark ? Colors.white54 : Colors.black26,
-                    width: 0.8,
-                  ),
+                  color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: swatchColor,
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(
+                          color: isDark ? Colors.white54 : Colors.black26,
+                          width: 0.8,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      tok,
+                      textDirection: TextDirection.ltr,
+                      style: baseStyle.copyWith(
+                        fontFamily: 'monospace',
+                        fontSize: (baseStyle.fontSize ?? 14) - 0.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
-        );
-        spans.add(
-          TextSpan(
-            text: tok,
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: (baseStyle.fontSize ?? 14) - 0.5,
-              fontWeight: FontWeight.w600,
             ),
           ),
         );
       } else if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
         spans.add(
           TextSpan(
-            text: tok.substring(2, tok.length - 2),
+            text: _isolateLtrRuns(tok.substring(2, tok.length - 2), isRtl),
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         );
       } else if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
         spans.add(
           TextSpan(
-            text: tok.substring(1, tok.length - 1),
+            text: _isolateLtrRuns(tok.substring(1, tok.length - 1), isRtl),
             style: const TextStyle(fontStyle: FontStyle.italic),
           ),
         );
       } else if (tok.startsWith('_') && tok.endsWith('_') && tok.length > 2) {
         spans.add(
           TextSpan(
-            text: tok.substring(1, tok.length - 1),
+            text: _isolateLtrRuns(tok.substring(1, tok.length - 1), isRtl),
             style: const TextStyle(fontStyle: FontStyle.italic),
           ),
         );
@@ -443,7 +483,7 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
         _recognizers.add(recognizer);
         spans.add(
           TextSpan(
-            text: trimmed,
+            text: '\u2066$trimmed\u2069',
             style: TextStyle(
               color: linkColor,
               decoration: TextDecoration.underline,
@@ -456,16 +496,16 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
           spans.add(TextSpan(text: trailing));
         }
       } else {
-        spans.add(TextSpan(text: tok));
+        spans.add(TextSpan(text: _isolateLtrRuns(tok, isRtl)));
       }
       cursor = m.end;
     }
     if (cursor < raw.length) {
-      spans.add(TextSpan(text: raw.substring(cursor)));
+      spans.add(TextSpan(text: _isolateLtrRuns(raw.substring(cursor), isRtl)));
     }
 
     return Directionality(
-      textDirection: detectLineDirection(raw),
+      textDirection: lineDir,
       child: SelectableText.rich(
         TextSpan(style: baseStyle, children: spans),
       ),
