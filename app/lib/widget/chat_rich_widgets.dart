@@ -401,7 +401,7 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Math.tex(
                   expr,
                   mathStyle: MathStyle.text,
@@ -594,6 +594,27 @@ class _ChatMarkdownTable extends StatelessWidget {
     return t.split('|').map((c) => c.trim()).toList();
   }
 
+  Widget _buildCell(String raw, TextStyle style, TextDirection tableDir, {bool isHeader = false}) {
+    final hasMathOrCode = raw.contains(r'$') || raw.contains('`');
+    final scrollDir = hasMathOrCode ? TextDirection.ltr : tableDir;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: isHeader ? 8 : 7),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 260),
+        child: Directionality(
+          textDirection: scrollDir,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: _InlineFormattedText(
+              raw: raw,
+              style: style,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (rawLines.length < 2) return const SizedBox.shrink();
@@ -606,6 +627,7 @@ class _ChatMarkdownTable extends StatelessWidget {
     final headerStyle = style.copyWith(fontWeight: FontWeight.w700, fontSize: (style.fontSize ?? 14) - 0.5);
     final cellStyle = style.copyWith(fontSize: (style.fontSize ?? 14) - 0.5);
     final dir = detectLineDirection(rawLines.first);
+    final dividerColor = colors.outlineVariant.withValues(alpha: 0.35);
 
     return Directionality(
       textDirection: dir,
@@ -618,38 +640,25 @@ class _ChatMarkdownTable extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowHeight: 38,
-            dataRowMinHeight: 34,
-            dataRowMaxHeight: 84,
-            horizontalMargin: 10,
-            columnSpacing: 14,
-            headingRowColor: WidgetStatePropertyAll(
-              isDark ? Colors.white.withValues(alpha: 0.08) : colors.surfaceContainerHighest,
+          child: Table(
+            defaultColumnWidth: const IntrinsicColumnWidth(),
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            border: TableBorder(
+              horizontalInside: BorderSide(color: dividerColor, width: 0.8),
             ),
-            columns: [
-              for (final h in headers)
-                DataColumn(
-                  label: _InlineFormattedText(
-                    raw: h,
-                    style: headerStyle,
-                  ),
+            children: [
+              TableRow(
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withValues(alpha: 0.08) : colors.surfaceContainerHighest,
                 ),
-            ],
-            rows: [
+                children: [
+                  for (final h in headers) _buildCell(h, headerStyle, dir, isHeader: true),
+                ],
+              ),
               for (final row in rows)
-                DataRow(
-                  cells: [
-                    for (var c = 0; c < colCount; c++)
-                      DataCell(
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 240),
-                          child: _InlineFormattedText(
-                            raw: c < row.length ? row[c] : '',
-                            style: cellStyle,
-                          ),
-                        ),
-                      ),
+                TableRow(
+                  children: [
+                    for (var c = 0; c < colCount; c++) _buildCell(c < row.length ? row[c] : '', cellStyle, dir),
                   ],
                 ),
             ],
