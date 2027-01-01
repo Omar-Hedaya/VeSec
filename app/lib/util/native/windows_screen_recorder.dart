@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:localsend_app/util/file_sort_helper.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -114,6 +115,7 @@ class WindowsScreenRecorder {
 
   /// Set when FFmpeg crashes mid-recording (the bad file has already been deleted).
   final ValueNotifier<String?> failure = ValueNotifier<String?>(null);
+  bool _captureExcluded = false;
   Timer? _ticker;
   DateTime? _startedAt;
 
@@ -374,6 +376,21 @@ class WindowsScreenRecorder {
     }
   }
 
+  /// Hides VeSec's own window from the recording while keeping it visible on screen.
+  Future<void> _excludeWindowFromCapture() async {
+    _captureExcluded = await setWindowExcludedFromCapture(true);
+    if (!_captureExcluded) {
+      _logger.info('WDA_EXCLUDEFROMCAPTURE unsupported; VeSec window may appear in the recording unless minimized.');
+    }
+  }
+
+  /// Restores normal display affinity. Safe to call repeatedly.
+  Future<void> _releaseCaptureExclusion() async {
+    if (!_captureExcluded) return;
+    _captureExcluded = false;
+    await setWindowExcludedFromCapture(false);
+  }
+
   Future<void> _deleteQuietly(String? path) async {
     if (path == null) return;
     try {
@@ -546,6 +563,11 @@ class WindowsScreenRecorder {
       return args;
     }
 
+    await _excludeWindowFromCapture();
+    if (!_captureExcluded && !settings.autoHideWindow) {
+      warning = [warning, 'نظام Windows لديك لا يدعم إخفاء نافذة VeSec من التسجيل — فعّل «إخفاء النافذة تلقائياً».'].whereType<String>().join(' ');
+    }
+
     // Auto-hide VeSec window right before capture begins (after countdown finished).
     _didHideWindow = false;
     if (settings.autoHideWindow) {
@@ -586,6 +608,7 @@ class WindowsScreenRecorder {
       }
       if (proc == null) {
         final detail = _shortError();
+        await _releaseCaptureExclusion();
         if (_didHideWindow) {
           _didHideWindow = false;
           await _restoreWindow();
@@ -612,6 +635,7 @@ class WindowsScreenRecorder {
           isRecording.value = false;
           activeEncoder.value = null;
           _stopTicker();
+          await _releaseCaptureExclusion();
           if (_didHideWindow) {
             _didHideWindow = false;
             await _restoreWindow();
@@ -641,6 +665,7 @@ class WindowsScreenRecorder {
       isRecording.value = false;
       activeEncoder.value = null;
       _stopTicker();
+      await _releaseCaptureExclusion();
       await _deleteQuietly(outPath);
       return WindowsRecorderStartResult(
         started: false,
@@ -679,6 +704,7 @@ class WindowsScreenRecorder {
       }
     }
 
+    await _releaseCaptureExclusion();
     if (shouldRestore) {
       await _restoreWindow();
     }

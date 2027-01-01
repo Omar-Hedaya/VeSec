@@ -326,6 +326,17 @@ void setTransferNotificationActionHandler(void Function(String action, Map<Strin
 /// Returns `true` when native voice note recording is supported on the current platform (Android or Windows).
 bool get isVoiceRecordingSupported => Platform.isAndroid || Platform.isWindows;
 
+/// Windows only: excludes VeSec's own window from screen capture (`WDA_EXCLUDEFROMCAPTURE`) while
+/// keeping it visible to the user. Returns `false` when unsupported (Windows < 10 2004) or on failure.
+Future<bool> setWindowExcludedFromCapture(bool enabled) async {
+  if (!Platform.isWindows) return false;
+  try {
+    return await _channel.invokeMethod<bool>('setWindowExcludedFromCapture', {'enabled': enabled}) ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Starts recording a voice note (`.m4a` on Android, `.wav` on Windows) into the temp/cache dir.
 /// Returns `true` if recording started, `false` if permission denied or unavailable.
 /// May throw a [PlatformException] with a specific error code (`NO_MIC_DEVICE`, etc.).

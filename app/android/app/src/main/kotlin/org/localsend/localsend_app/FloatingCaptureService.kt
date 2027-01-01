@@ -84,6 +84,7 @@ class FloatingCaptureService : Service() {
         private const val PREF_FPS = "fps" // 30 | 60
         private const val PREF_BITRATE_QUALITY = "bitrate_quality" // normal | high
         private const val PREF_COUNTDOWN = "countdown_3s" // boolean
+        private const val PREF_STEALTH = "stealth_controls" // off | secure | notification
         const val EXTRA_REQUEST_AUDIO_PERMISSION = "com.vesec.app.REQUEST_AUDIO_PERMISSION"
 
         @Volatile
@@ -256,6 +257,13 @@ class FloatingCaptureService : Service() {
             .setOngoing(true)
             .setContentIntent(openPending)
 
+        if (isRecording && !isRecordingPaused) {
+            builder
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setWhen(System.currentTimeMillis() - recordingElapsedSeconds * 1000L)
+        }
+
         if (isRecording) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 val pauseIntent = Intent(this, FloatingCaptureService::class.java).apply {
@@ -389,7 +397,50 @@ class FloatingCaptureService : Service() {
         }
     }
 
+    private fun stealthMode(): String = prefs.getString(PREF_STEALTH, "off") ?: "off"
+
+    /** FLAG_SECURE only while recording in "secure" mode; never set permanently so normal screenshots keep working. */
+    private fun secureFlag(): Int =
+        if (isRecording && stealthMode() == "secure") WindowManager.LayoutParams.FLAG_SECURE else 0
+
+    /**
+     * Applies/removes FLAG_SECURE on the already-attached overlay windows. MediaProjection captures
+     * (non-secure VirtualDisplay) omit or black-out secure layers, so controls stay visible on the
+     * device but are not recorded. Always called with `false` when recording stops to restore normal flags.
+     */
+    private fun applyStealthFlags(recording: Boolean) {
+        val wm = windowManager ?: return
+        val secure = recording && stealthMode() == "secure"
+        listOf(bubbleView to bubbleParams, menuView to menuParams, recordingBarView to recordingBarParams).forEach { (view, lp) ->
+            if (view == null || lp == null) return@forEach
+            val has = (lp.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+            if (has == secure) return@forEach
+            lp.flags = if (secure) lp.flags or WindowManager.LayoutParams.FLAG_SECURE else lp.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+            try {
+                wm.updateViewLayout(view, lp)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** "Notification-only" mode: no overlay at all while recording; timer + Pause/Stop live in the notification. */
+    private fun isNotificationOnlyRecording(): Boolean = isRecording && stealthMode() == "notification"
+
+    private fun beginNotificationOnlyRecordingUi() {
+        recordingElapsedSeconds = 0
+        mainHandler.removeCallbacks(recordingTimerRunnable)
+        mainHandler.postDelayed(recordingTimerRunnable, 1000L)
+        hideMenu()
+        setFloatingControlsVisible(false)
+    }
+
     private fun setFloatingControlsVisible(visible: Boolean) {
+        if (visible && isNotificationOnlyRecording()) {
+            bubbleView?.alpha = 0f
+            bubbleView?.visibility = View.GONE
+            recordingBarView?.visibility = View.GONE
+            return
+        }
         if (visible) {
             bubbleView?.alpha = if (isRecording && isRecordingBarCollapsed) 0.45f else 1.0f
             bubbleView?.visibility = View.VISIBLE
@@ -703,7 +754,7 @@ class FloatingCaptureService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayLayoutType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or secureFlag(),
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -900,7 +951,7 @@ class FloatingCaptureService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayLayoutType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or secureFlag(),
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -974,6 +1025,7 @@ class FloatingCaptureService : Service() {
         var fps = prefs.getInt(PREF_FPS, 30)
         var bitrateQuality = prefs.getString(PREF_BITRATE_QUALITY, "normal") ?: "normal"
         var countdown = prefs.getBoolean(PREF_COUNTDOWN, true)
+        var stealth = prefs.getString(PREF_STEALTH, "off") ?: "off"
 
         val backdrop = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#99000000"))
@@ -1102,6 +1154,15 @@ class FloatingCaptureService : Service() {
                 },
             )
 
+            contentHolder.addView(makeSectionLabel("إخفاء أزرار التحكم من الفيديو"))
+            contentHolder.addView(
+                makeScrollRow { row ->
+                    row.addView(makeOptionPill("ظاهرة", stealth == "off") { stealth = "off"; rebuildOptions() })
+                    row.addView(makeOptionPill("مخفية (FLAG_SECURE)", stealth == "secure") { stealth = "secure"; rebuildOptions() })
+                    row.addView(makeOptionPill("الإشعار فقط", stealth == "notification") { stealth = "notification"; rebuildOptions() })
+                },
+            )
+
             contentHolder.addView(makeSectionLabel("العد التنازلي قبل التسجيل"))
             contentHolder.addView(
                 makeScrollRow { row ->
@@ -1167,6 +1228,7 @@ class FloatingCaptureService : Service() {
                     .putInt(PREF_FPS, fps)
                     .putString(PREF_BITRATE_QUALITY, bitrateQuality)
                     .putBoolean(PREF_COUNTDOWN, countdown)
+                    .putString(PREF_STEALTH, stealth)
                     .apply()
                 hideRecordingSettingsOverlay()
                 val needsAudioPerm = audio == "mic" || audio == "internal" || audio == "both"
@@ -1832,7 +1894,12 @@ class FloatingCaptureService : Service() {
             isRecording = true
             isRecordingPaused = false
             updateBubbleRecordingStyle(true)
-            showRecordingBar()
+            if (stealthMode() == "notification") {
+                beginNotificationOnlyRecordingUi()
+            } else {
+                showRecordingBar()
+                applyStealthFlags(true)
+            }
             promoteForegroundForMediaProjection(includeMicrophone = audioPref == "mic" || audioPref == "both")
         } catch (e: Exception) {
             Log.e(TAG, "Could not start screen recording", e)
@@ -1845,6 +1912,8 @@ class FloatingCaptureService : Service() {
                 releaseCaptureObjects()
             }
             hideRecordingBar()
+            applyStealthFlags(false)
+            setFloatingControlsVisible(true)
             updateBubbleRecordingStyle(false)
             Toast.makeText(
                 this,
@@ -1971,6 +2040,8 @@ class FloatingCaptureService : Service() {
             } catch (_: Exception) {
             }
             hideRecordingBar()
+            applyStealthFlags(false)
+            setFloatingControlsVisible(true)
             updateBubbleRecordingStyle(false)
             updateNotification()
         }

@@ -71,6 +71,34 @@ void FlutterWindow::SetupModChannel() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         const auto& method = call.method_name();
+        if (method == "setWindowExcludedFromCapture") {
+          // WDA_EXCLUDEFROMCAPTURE (0x11) needs Windows 10 2004+. Resolve dynamically and fail
+          // safely (return false) on older builds; never fall back to WDA_MONITOR (black box).
+          bool enable = false;
+          const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args != nullptr) {
+            const auto it = args->find(flutter::EncodableValue("enabled"));
+            if (it != args->end()) {
+              if (const auto* b = std::get_if<bool>(&it->second)) {
+                enable = *b;
+              }
+            }
+          }
+          bool ok = false;
+          HMODULE user32 = ::GetModuleHandleW(L"user32.dll");
+          if (user32 != nullptr) {
+            using SetAffinityFn = BOOL(WINAPI*)(HWND, DWORD);
+            auto fn = reinterpret_cast<SetAffinityFn>(::GetProcAddress(user32, "SetWindowDisplayAffinity"));
+            HWND hwnd = GetHandle();
+            if (fn != nullptr && hwnd != nullptr) {
+              constexpr DWORD kWdaNone = 0x0;
+              constexpr DWORD kWdaExcludeFromCapture = 0x11;
+              ok = fn(hwnd, enable ? kWdaExcludeFromCapture : kWdaNone) != FALSE;
+            }
+          }
+          result->Success(flutter::EncodableValue(ok));
+          return;
+        }
         if (method == "startVoiceRecording") {
           std::string error_code;
           std::string error_message;
