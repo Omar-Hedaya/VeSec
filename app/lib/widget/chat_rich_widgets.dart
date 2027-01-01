@@ -284,7 +284,7 @@ class _InlineFormattedText extends StatefulWidget {
 
 class _InlineFormattedTextState extends State<_InlineFormattedText> {
   static final _tokenRegex = RegExp(
-    r'(`[^`\n]+`|\$(?!\s)[^$\n]+?(?<!\s)\$|\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b|(?:https?://|www\.)[^\s<>"]+)',
+    r'(`[^`\n]+`|\$(?!\s*\$)[^$\n]+?\$|\*\*[^*\n]+\*\*|\*[^*\n]+\*|_[^_\n]+_|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b|(?:https?://|www\.)[^\s<>"]+)',
     caseSensitive: false,
   );
   static final _trailingPunctuation = RegExp(r'[.,;!?\)\]]+$');
@@ -386,7 +386,12 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
           ),
         );
       } else if (tok.startsWith(r'$') && tok.endsWith(r'$') && tok.length > 2) {
-        final expr = tok.substring(1, tok.length - 1);
+        final expr = tok.substring(1, tok.length - 1).trim();
+        if (expr.isEmpty || (RegExp(r'^\d').hasMatch(expr) && !expr.contains(r'\') && !RegExp(r'[=+\-*/^_{}()<>]').hasMatch(expr))) {
+          spans.add(TextSpan(text: _isolateLtrRuns(tok, isRtl)));
+          cursor = m.end;
+          continue;
+        }
         final mathTextStyle = baseStyle.copyWith(color: mathColor);
         spans.add(
           WidgetSpan(

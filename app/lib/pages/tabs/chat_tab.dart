@@ -3811,7 +3811,12 @@ class _ChatTabState extends State<ChatTab> with Refena {
                                     icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
                                     visualDensity: VisualDensity.compact,
                                     onPressed: () async {
-                                      final result = await ChatQuickInsertDialog.open(context);
+                                      final sel = _composerController.selection;
+                                      final fullText = _composerController.text;
+                                      final selectedText = (sel.isValid && !sel.isCollapsed)
+                                          ? fullText.substring(sel.start.clamp(0, fullText.length), sel.end.clamp(0, fullText.length))
+                                          : '';
+                                      final result = await ChatQuickInsertDialog.open(context, selectedText: selectedText);
                                       if (result != null && mounted) {
                                         _insertQuickSnippet(result);
                                       }

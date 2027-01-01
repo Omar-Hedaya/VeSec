@@ -70,7 +70,7 @@ class ChatQuickInsertDialog {
 
   static const _languages = ['cpp', 'python', 'dart', 'js', 'html', 'sql', 'txt'];
 
-  static Future<QuickInsertResult?> open(BuildContext context) async {
+  static Future<QuickInsertResult?> open(BuildContext context, {String selectedText = ''}) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (sheetCtx) => SafeArea(
@@ -106,9 +106,9 @@ class ChatQuickInsertDialog {
 
     switch (choice) {
       case 'code':
-        return _openCodeLanguagePicker(context);
+        return _openCodeLanguagePicker(context, selectedText: selectedText);
       case 'math':
-        return _openMathPicker(context);
+        return _openMathPicker(context, selectedText: selectedText);
       case 'table':
         return _openTableBuilder(context);
       default:
@@ -116,7 +116,7 @@ class ChatQuickInsertDialog {
     }
   }
 
-  static Future<QuickInsertResult?> _openCodeLanguagePicker(BuildContext context) async {
+  static Future<QuickInsertResult?> _openCodeLanguagePicker(BuildContext context, {String selectedText = ''}) async {
     final lang = await showDialog<String>(
       context: context,
       builder: (dlgCtx) => AlertDialog(
@@ -142,10 +142,14 @@ class ChatQuickInsertDialog {
     );
     if (lang == null) return null;
     final header = '```$lang\n';
+    if (selectedText.isNotEmpty) {
+      final body = '$selectedText\n';
+      return (text: '$header$body```', cursorOffset: header.length + selectedText.length);
+    }
     return (text: '$header\n```', cursorOffset: header.length);
   }
 
-  static Future<QuickInsertResult?> _openMathPicker(BuildContext context) async {
+  static Future<QuickInsertResult?> _openMathPicker(BuildContext context, {String selectedText = ''}) async {
     final mode = await showDialog<String>(
       context: context,
       builder: (dlgCtx) => SimpleDialog(
@@ -168,17 +172,24 @@ class ChatQuickInsertDialog {
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.short_text_rounded),
               title: Text('معادلة داخل السطر (Inline)'),
-              subtitle: Text(r'$ ... $'),
+              subtitle: Text(r'$...$'),
             ),
           ),
         ],
       ),
     );
     if (mode == null) return null;
+    final trimmed = selectedText.trim();
     if (mode == 'inline') {
-      return (text: r'$  $', cursorOffset: 2);
+      if (trimmed.isEmpty) {
+        return (text: r'$$', cursorOffset: 1);
+      }
+      return (text: '\$$trimmed\$', cursorOffset: trimmed.length + 2);
     }
-    return (text: '\$\$\n\n\$\$', cursorOffset: 3);
+    if (trimmed.isEmpty) {
+      return (text: '\$\$\n\n\$\$', cursorOffset: 3);
+    }
+    return (text: '\$\$\n$trimmed\n\$\$', cursorOffset: trimmed.length + 3);
   }
 
   static Future<QuickInsertResult?> _openTableBuilder(BuildContext context) async {
