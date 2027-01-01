@@ -106,3 +106,12 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# Optional bundled FFmpeg for Windows screen recording.
+# Place ffmpeg.exe at app/windows/bin/ffmpeg.exe and it will be copied automatically
+# into <output>/bin/ffmpeg.exe during build/install.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bin/ffmpeg.exe")
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/bin/ffmpeg.exe"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}/bin"
+    COMPONENT Runtime)
+endif()

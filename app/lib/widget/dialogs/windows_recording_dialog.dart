@@ -154,8 +154,9 @@ class _WindowsRecordingDialogState extends State<WindowsRecordingDialog> {
                           border: Border.all(color: Colors.redAccent.withValues(alpha: 0.45)),
                         ),
                         child: Text(
-                          'أداة ffmpeg غير مثبتة أو غير مضافة إلى متغير البيئة PATH. يرجى تثبيت ffmpeg لتفعيل تسجيل الشاشة على Windows.',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.redAccent),
+                          'أداة ffmpeg.exe غير موجودة في مجلد bin\\ بجانب التطبيق ولا في PATH.\n'
+                          'للتفعيل: ضع ffmpeg.exe داخل مجلد bin\\ أو نفّذ الأمر: winget install Gyan.FFmpeg',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.redAccent, height: 1.4),
                         ),
                       )
                     else if (_detectedEncoder != null)
