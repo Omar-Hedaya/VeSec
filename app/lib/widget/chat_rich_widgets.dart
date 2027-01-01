@@ -322,10 +322,12 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
     return null;
   }
 
-  static final _ltrRunRegex = RegExp(r'[A-Za-z][A-Za-z0-9_./:-]*(?:[+]{1,2}|#|\(\)|;)?');
+  static final _ltrRunRegex = RegExp(
+    r'\$\d+(?:[.,]\d+)*|[A-Za-z][A-Za-z0-9_./:-]*(?:\s*\([0-9A-Za-z.+_-]+\))?(?:[+]{1,2}|#|\(\)|;)?',
+  );
 
   String _isolateLtrRuns(String segment, bool isRtl) {
-    if (!isRtl || !segment.contains(RegExp(r'[A-Za-z]'))) {
+    if (!isRtl || !segment.contains(RegExp(r'[A-Za-z$]'))) {
       return segment;
     }
     return segment.replaceAllMapped(_ltrRunRegex, (m) => '\u2066${m.group(0)}\u2069');
@@ -368,7 +370,7 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
               textDirection: TextDirection.ltr,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                margin: const EdgeInsets.symmetric(horizontal: 1),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
                 decoration: BoxDecoration(
                   color: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(5),
@@ -398,17 +400,20 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
             alignment: PlaceholderAlignment.middle,
             child: Directionality(
               textDirection: TextDirection.ltr,
-              child: Math.tex(
-                expr,
-                mathStyle: MathStyle.text,
-                textStyle: mathTextStyle,
-                onErrorFallback: (_) => Text(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Math.tex(
                   expr,
-                  textDirection: TextDirection.ltr,
-                  style: baseStyle.copyWith(
-                    fontFamily: 'monospace',
-                    color: mathColor,
-                    fontWeight: FontWeight.w500,
+                  mathStyle: MathStyle.text,
+                  textStyle: mathTextStyle,
+                  onErrorFallback: (_) => Text(
+                    expr,
+                    textDirection: TextDirection.ltr,
+                    style: baseStyle.copyWith(
+                      fontFamily: 'monospace',
+                      color: mathColor,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ),
@@ -533,30 +538,35 @@ class _LatexBlock extends StatelessWidget {
       textDirection: TextDirection.ltr,
       child: Container(
         width: double.infinity,
+        alignment: Alignment.centerLeft,
         margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: colors.primary.withValues(alpha: isDark ? 0.12 : 0.06),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: colors.primary.withValues(alpha: 0.25)),
         ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Math.tex(
-            formula,
-            mathStyle: MathStyle.display,
-            textStyle: TextStyle(
-              fontSize: 15.5,
-              color: mathColor,
-            ),
-            onErrorFallback: (_) => SelectableText(
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Math.tex(
               formula,
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 14,
-                height: 1.45,
+              mathStyle: MathStyle.display,
+              textStyle: TextStyle(
+                fontSize: 15.5,
                 color: mathColor,
-                fontWeight: FontWeight.w500,
+              ),
+              onErrorFallback: (_) => SelectableText(
+                formula,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 14,
+                  height: 1.45,
+                  color: mathColor,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),
@@ -591,6 +601,8 @@ class _ChatMarkdownTable extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final style = baseStyle ?? DefaultTextStyle.of(context).style;
+    final headerStyle = style.copyWith(fontWeight: FontWeight.w700, fontSize: (style.fontSize ?? 14) - 0.5);
+    final cellStyle = style.copyWith(fontSize: (style.fontSize ?? 14) - 0.5);
     final dir = detectLineDirection(rawLines.first);
 
     return Directionality(
@@ -605,9 +617,9 @@ class _ChatMarkdownTable extends StatelessWidget {
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: DataTable(
-            headingRowHeight: 36,
-            dataRowMinHeight: 32,
-            dataRowMaxHeight: 68,
+            headingRowHeight: 38,
+            dataRowMinHeight: 34,
+            dataRowMaxHeight: 84,
             horizontalMargin: 10,
             columnSpacing: 14,
             headingRowColor: WidgetStatePropertyAll(
@@ -616,9 +628,9 @@ class _ChatMarkdownTable extends StatelessWidget {
             columns: [
               for (final h in headers)
                 DataColumn(
-                  label: Text(
-                    h,
-                    style: style.copyWith(fontWeight: FontWeight.w700, fontSize: (style.fontSize ?? 14) - 0.5),
+                  label: _InlineFormattedText(
+                    raw: h,
+                    style: headerStyle,
                   ),
                 ),
             ],
@@ -629,10 +641,10 @@ class _ChatMarkdownTable extends StatelessWidget {
                     for (var c = 0; c < colCount; c++)
                       DataCell(
                         ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 220),
-                          child: SelectableText(
-                            c < row.length ? row[c] : '',
-                            style: style.copyWith(fontSize: (style.fontSize ?? 14) - 0.5),
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          child: _InlineFormattedText(
+                            raw: c < row.length ? row[c] : '',
+                            style: cellStyle,
                           ),
                         ),
                       ),
