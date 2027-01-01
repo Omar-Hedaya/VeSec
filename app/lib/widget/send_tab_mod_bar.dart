@@ -17,6 +17,7 @@ import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_file.dart';
+import 'package:localsend_app/util/native/open_folder.dart';
 import 'package:localsend_app/util/native/windows_screen_recorder.dart';
 import 'package:localsend_app/util/native/windows_screenshot_helper.dart';
 import 'package:localsend_app/util/screenshot_helper.dart';
@@ -80,6 +81,62 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
     }
     if (Platform.isWindows) {
       HardwareKeyboard.instance.addHandler(_handleWindowsRegionHotkey);
+      WindowsScreenRecorder.instance.failure.addListener(_onRecorderFailure);
+    }
+  }
+
+  void _onRecorderFailure() {
+    final msg = WindowsScreenRecorder.instance.failure.value;
+    if (msg == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 8)));
+  }
+
+  String _formatElapsed(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final h = d.inHours;
+    return h > 0 ? '${two(h)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}' : '${two(d.inMinutes)}:${two(d.inSeconds % 60)}';
+  }
+
+  void _showRecordingSavedActions(File file, String shortPath, {required bool offerShare}) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('تم حفظ الفيديو في: $shortPath'),
+        duration: const Duration(seconds: 10),
+        action: SnackBarAction(
+          label: 'فتح المجلد',
+          onPressed: () => unawaited(openFolder(folderPath: p.dirname(file.path), fileName: p.basename(file.path))),
+        ),
+      ),
+    );
+    if (offerShare) {
+      showDialog<void>(
+        context: context,
+        builder: (dialogCtx) => AlertDialog(
+          title: const Text('تم حفظ التسجيل', textDirection: TextDirection.rtl),
+          content: Text(shortPath, textDirection: TextDirection.ltr),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('إغلاق')),
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogCtx).pop();
+                unawaited(openFolder(folderPath: p.dirname(file.path), fileName: p.basename(file.path)));
+              },
+              child: const Text('فتح المجلد'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(dialogCtx).pop();
+                final cross = await CrossFileConverters.convertFile(file);
+                if (!mounted) return;
+                await ref.redux(selectedSendingFilesProvider).dispatchAsync(AddFilesAction(files: [cross], converter: (x) async => x));
+              },
+              child: const Text('مشاركة عبر VeSec'),
+            ),
+          ],
+        ),
+      );
     }
   }
 
@@ -87,6 +144,7 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
   void dispose() {
     if (Platform.isWindows) {
       HardwareKeyboard.instance.removeHandler(_handleWindowsRegionHotkey);
+      WindowsScreenRecorder.instance.failure.removeListener(_onRecorderFailure);
     }
     super.dispose();
   }
@@ -478,7 +536,12 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                         color: recording ? Colors.redAccent : const Color(0xFF00E5FF),
                       ),
                       title: Text(recording ? 'إيقاف تسجيل الشاشة' : 'تسجيل الشاشة (Windows)'),
-                      subtitle: Text(recording ? 'اضغط لحفظ الفيديو وإنهاء التسجيل' : 'إعدادات الصوت والدقة والإخفاء التلقائي'),
+                      subtitle: recording
+                          ? ValueListenableBuilder<Duration>(
+                              valueListenable: WindowsScreenRecorder.instance.elapsed,
+                              builder: (_, d, _) => Text('● ${_formatElapsed(d)}  —  اضغط لحفظ الفيديو وإنهاء التسجيل'),
+                            )
+                          : const Text('إعدادات الصوت والدقة والإخفاء التلقائي'),
                       onTap: () async {
                         Navigator.of(sheetCtx).pop();
                         if (recording) {
@@ -504,10 +567,9 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                               }
                             case WindowsRecPostAction.openExternal:
                               await openFile(context, ls_file_type.FileType.video, file.path);
+                              _showRecordingSavedActions(file, shortPath, offerShare: false);
                             case WindowsRecPostAction.saveOnly:
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('تم حفظ الفيديو في: $shortPath')),
-                              );
+                              _showRecordingSavedActions(file, shortPath, offerShare: true);
                           }
                         } else {
                           final startResult = await WindowsRecordingDialog.open(context);

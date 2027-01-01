@@ -91,7 +91,7 @@ class WindowsRecorderStopResult {
 /// Lightweight, low-RAM Windows desktop screen recorder backed by `ffmpeg`.
 /// Detects a bundled `bin/ffmpeg.exe` next to the app executable first, falling
 /// back to `ffmpeg` on system `PATH`. Streams frames directly from `gdigrab`
-/// into H.264 encoders (`h264_nvenc` → `h264_qsv` → `h264_amf` → `libx264 -preset ultrafast -crf 23`)
+/// into H.264 encoders (`h264_nvenc` → `h264_qsv` → `h264_amf` → `libx264 -preset superfast -crf 18`)
 /// with zero raw frame buffering inside Dart/RAM.
 class WindowsScreenRecorder {
   WindowsScreenRecorder._();
@@ -108,6 +108,14 @@ class WindowsScreenRecorder {
 
   final ValueNotifier<bool> isRecording = ValueNotifier<bool>(false);
   final ValueNotifier<String?> activeEncoder = ValueNotifier<String?>(null);
+
+  /// Live elapsed time while recording (ticks every second).
+  final ValueNotifier<Duration> elapsed = ValueNotifier<Duration>(Duration.zero);
+
+  /// Set when FFmpeg crashes mid-recording (the bad file has already been deleted).
+  final ValueNotifier<String?> failure = ValueNotifier<String?>(null);
+  Timer? _ticker;
+  DateTime? _startedAt;
 
   Process? _process;
   String? _currentOutputPath;
@@ -229,7 +237,7 @@ class WindowsScreenRecorder {
       final res = await Process.run(ffmpegPath, ['-hide_banner', '-encoders'], runInShell: false);
       final out = res.stdout.toString();
       for (final candidate in const ['h264_nvenc', 'h264_qsv', 'h264_amf']) {
-        if (out.contains(' $candidate ')) {
+        if (out.contains(' $candidate ') && await _probeEncoder(ffmpegPath, candidate)) {
           _cachedEncoder = candidate;
           return candidate;
         }
@@ -250,7 +258,7 @@ class WindowsScreenRecorder {
       case 'h264_amf':
         return 'AMD AMF';
       default:
-        return 'CPU (libx264 ultrafast)';
+        return 'CPU (libx264 superfast)';
     }
   }
 
@@ -304,9 +312,9 @@ class WindowsScreenRecorder {
   String _scaleFilter(WindowsRecResolution res) {
     switch (res) {
       case WindowsRecResolution.p720:
-        return "scale='min(1280,iw)':-2";
+        return "scale='min(1280,iw)':-2,scale=trunc(iw/2)*2:trunc(ih/2)*2";
       case WindowsRecResolution.p1080:
-        return "scale='min(1920,iw)':-2";
+        return "scale='min(1920,iw)':-2,scale=trunc(iw/2)*2:trunc(ih/2)*2";
       case WindowsRecResolution.native:
         return 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
     }
@@ -327,9 +335,9 @@ class WindowsScreenRecorder {
           '-c:v',
           'libx264',
           '-preset',
-          'ultrafast',
+          'superfast',
           '-crf',
-          '23',
+          '18',
         ];
     }
   }
@@ -339,6 +347,93 @@ class WindowsScreenRecorder {
     final d = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
     final t = '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
     return 'VeSec_Record_${d}_$t.mp4';
+  }
+
+  /// Primary monitor size via PowerShell (gdigrab `desktop` otherwise spans all monitors).
+  Future<({int w, int h})?> _primaryMonitorSize() async {
+    try {
+      final res = await Process.run(
+        'powershell',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          'Add-Type -AssemblyName System.Windows.Forms; \$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "\$(\$b.Width)x\$(\$b.Height)"',
+        ],
+        runInShell: false,
+      ).timeout(const Duration(seconds: 4));
+      final m = RegExp(r'(\d+)x(\d+)').firstMatch(res.stdout.toString());
+      if (m == null) return null;
+      final w = int.parse(m.group(1)!);
+      final h = int.parse(m.group(2)!);
+      if (w < 16 || h < 16) return null;
+      return (w: w, h: h);
+    } catch (e) {
+      _logger.warning('Failed querying primary monitor size; capturing whole desktop', e);
+      return null;
+    }
+  }
+
+  Future<void> _deleteQuietly(String? path) async {
+    if (path == null) return;
+    try {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _startedAt = DateTime.now();
+    elapsed.value = Duration.zero;
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      final s = _startedAt;
+      if (s != null) elapsed.value = DateTime.now().difference(s);
+    });
+  }
+
+  void _stopTicker() {
+    _ticker?.cancel();
+    _ticker = null;
+    _startedAt = null;
+    elapsed.value = Duration.zero;
+  }
+
+  String _shortError() {
+    final lines = lastErrorLog.split('\n').where((l) => l.trim().isNotEmpty).toList();
+    if (lines.isEmpty) return '';
+    return lines.skip(lines.length > 3 ? lines.length - 3 : 0).join('\n');
+  }
+
+  /// Real probe: encoder must be listed AND successfully encode a tiny test clip.
+  Future<bool> _probeEncoder(String ffmpegPath, String encoder) async {
+    try {
+      final res = await Process.run(
+        ffmpegPath,
+        [
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=c=black:s=256x256:r=30',
+          '-t',
+          '0.4',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:v',
+          encoder,
+          '-f',
+          'null',
+          '-',
+        ],
+        runInShell: false,
+      ).timeout(const Duration(seconds: 8));
+      return res.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<WindowsRecorderStartResult> startRecording({
@@ -364,7 +459,7 @@ class WindowsScreenRecorder {
 
     await saveSettings(settings);
     _activeSettings = settings;
-    _lastStderr.clear();
+    failure.value = null;
 
     final targetDir = await resolveVeSecSaveDirectory(
       basePath: baseDestinationDir,
@@ -372,29 +467,19 @@ class WindowsScreenRecorder {
       category: 'Videos',
     );
     final outPath = p.join(targetDir, _timestampedFileName());
-    final encoder = await detectBestEncoder();
+    var encoder = await detectBestEncoder();
     final fps = settings.fps == 60 ? 60 : 30;
     final bitrate = _videoBitrateArg(settings.resolution, settings.bitrate);
 
     String? warning;
-    final args = <String>[
-      '-y',
-      '-hide_banner',
-      '-loglevel',
-      'warning',
-      '-f',
-      'gdigrab',
-      '-framerate',
-      '$fps',
-      '-draw_mouse',
-      '1',
-      '-i',
-      'desktop',
-    ];
 
+    // Primary monitor only (gdigrab `desktop` spans every display).
+    final monitor = await _primaryMonitorSize();
+
+    // Audio devices (dshow), deduped.
     final audioInputs = <String>[];
     if (settings.audioMode != WindowsRecAudioMode.none) {
-      final devices = await _listDirectShowAudioDevices(ffmpegPath);
+      final devices = (await _listDirectShowAudioDevices(ffmpegPath)).toSet().toList();
       final loopback = devices.where(_isLoopbackDevice).firstOrNull;
       final mic = devices.where((d) => !_isLoopbackDevice(d)).firstOrNull;
 
@@ -417,23 +502,49 @@ class WindowsScreenRecorder {
       }
     }
 
-    for (final dev in audioInputs) {
-      args.addAll(['-f', 'dshow', '-i', 'audio=$dev']);
+    List<String> buildArgs(String enc) {
+      final args = <String>[
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'warning',
+        '-thread_queue_size',
+        '512',
+        '-f',
+        'gdigrab',
+        '-framerate',
+        '$fps',
+        '-draw_mouse',
+        '1',
+        if (monitor != null) ...['-offset_x', '0', '-offset_y', '0', '-video_size', '${monitor.w}x${monitor.h}'],
+        '-i',
+        'desktop',
+      ];
+      for (final dev in audioInputs) {
+        args.addAll(['-thread_queue_size', '1024', '-use_wallclock_as_timestamps', '1', '-f', 'dshow', '-i', 'audio=$dev']);
+      }
+      const resample = 'aresample=async=1:first_pts=0';
+      if (audioInputs.length == 2) {
+        args.addAll([
+          '-filter_complex',
+          '[1:a]$resample[a1];[2:a]$resample[a2];[a1][a2]amix=inputs=2:duration=longest:dropout_transition=0[aout]',
+          '-map',
+          '0:v',
+          '-map',
+          '[aout]',
+        ]);
+      } else if (audioInputs.length == 1) {
+        args.addAll(['-map', '0:v', '-map', '1:a', '-af', resample]);
+      }
+      args.addAll(['-vf', _scaleFilter(settings.resolution), '-r', '$fps']);
+      args.addAll(_encoderArgs(enc, bitrate, fps));
+      args.addAll(['-pix_fmt', 'yuv420p']);
+      if (audioInputs.isNotEmpty) {
+        args.addAll(['-c:a', 'aac', '-b:a', '128k', '-ar', '44100']);
+      }
+      args.addAll(['-movflags', '+faststart', outPath]);
+      return args;
     }
-
-    if (audioInputs.length == 2) {
-      args.addAll(['-filter_complex', '[1:a][2:a]amix=inputs=2:duration=longest:dropout_transition=0[aout]', '-map', '0:v', '-map', '[aout]']);
-    } else if (audioInputs.length == 1) {
-      args.addAll(['-map', '0:v', '-map', '1:a']);
-    }
-
-    args.addAll(['-vf', _scaleFilter(settings.resolution), '-r', '$fps']);
-    args.addAll(_encoderArgs(encoder, bitrate, fps));
-    args.addAll(['-pix_fmt', 'yuv420p']);
-    if (audioInputs.isNotEmpty) {
-      args.addAll(['-c:a', 'aac', '-b:a', '128k', '-ar', '44100']);
-    }
-    args.addAll(['-movflags', '+faststart', outPath]);
 
     // Auto-hide VeSec window right before capture begins (after countdown finished).
     _didHideWindow = false;
@@ -445,36 +556,71 @@ class WindowsScreenRecorder {
       } catch (_) {}
     }
 
+    Future<Process?> launch(String enc) async {
+      _lastStderr.clear();
+      final proc = await Process.start(ffmpegPath, buildArgs(enc), runInShell: false);
+      unawaited(proc.stdout.drain<void>());
+      unawaited(
+        proc.stderr.transform(const Utf8Decoder(allowMalformed: true)).listen((chunk) {
+          if (_lastStderr.length < 4096) _lastStderr.write(chunk);
+        }).asFuture<void>(),
+      );
+      // Early-exit check: if FFmpeg dies within the first seconds the encoder/inputs are unusable.
+      final early = await proc.exitCode.timeout(const Duration(milliseconds: 2500), onTimeout: () => -9999);
+      if (early != -9999) {
+        _logger.warning('FFmpeg ($enc) exited early with code $early. stderr: ${_lastStderr.toString().trim()}');
+        await _deleteQuietly(outPath);
+        return null;
+      }
+      return proc;
+    }
+
     try {
-      // runInShell: false avoids spawning cmd.exe and hides the console window on Windows GUI builds.
-      final proc = await Process.start(ffmpegPath, args, runInShell: false);
+      Process? proc = await launch(encoder);
+      if (proc == null && encoder != 'libx264') {
+        // Hardware encoder failed at runtime → fall back to software.
+        _cachedEncoder = 'libx264';
+        encoder = 'libx264';
+        warning = 'فشل التشفير بالعتاد — تم التحويل تلقائياً إلى المعالج (libx264).';
+        proc = await launch(encoder);
+      }
+      if (proc == null) {
+        final detail = _shortError();
+        if (_didHideWindow) {
+          _didHideWindow = false;
+          await _restoreWindow();
+        }
+        await _deleteQuietly(outPath);
+        return WindowsRecorderStartResult(
+          started: false,
+          error: detail.isEmpty ? 'توقف ffmpeg فجأة عند بدء التسجيل.' : 'توقف ffmpeg فجأة عند بدء التسجيل:\n$detail',
+        );
+      }
+
       _process = proc;
       _currentOutputPath = outPath;
       activeEncoder.value = encoder;
       isRecording.value = true;
-
-      // Drain stdout and silently capture stderr for debugging unexpected exits.
-      unawaited(proc.stdout.drain<void>());
-      unawaited(
-        proc.stderr.transform(utf8.decoder).listen((chunk) {
-          if (_lastStderr.length < 4096) _lastStderr.write(chunk);
-        }).asFuture<void>(),
-      );
+      _startTicker();
 
       unawaited(
         proc.exitCode.then((code) async {
-          if (code != 0) {
-            _logger.warning('FFmpeg exited with code $code. stderr: ${_lastStderr.toString().trim()}');
+          if (!identical(_process, proc)) return; // normal stop handled by stopRecording()
+          _logger.warning('FFmpeg exited unexpectedly with code $code. stderr: ${_lastStderr.toString().trim()}');
+          _process = null;
+          _currentOutputPath = null;
+          isRecording.value = false;
+          activeEncoder.value = null;
+          _stopTicker();
+          if (_didHideWindow) {
+            _didHideWindow = false;
+            await _restoreWindow();
           }
-          if (identical(_process, proc)) {
-            _process = null;
-            isRecording.value = false;
-            activeEncoder.value = null;
-            if (_didHideWindow) {
-              _didHideWindow = false;
-              await _restoreWindow();
-            }
-          }
+          await _deleteQuietly(outPath);
+          final detail = _shortError();
+          failure.value = detail.isEmpty
+              ? 'توقف التسجيل بشكل غير متوقع وتم حذف الملف التالف.'
+              : 'توقف التسجيل بشكل غير متوقع وتم حذف الملف التالف:\n$detail';
         }),
       );
 
@@ -494,6 +640,8 @@ class WindowsScreenRecorder {
       _currentOutputPath = null;
       isRecording.value = false;
       activeEncoder.value = null;
+      _stopTicker();
+      await _deleteQuietly(outPath);
       return WindowsRecorderStartResult(
         started: false,
         error: 'تعذر بدء التسجيل عبر ffmpeg: $e',
@@ -513,14 +661,16 @@ class WindowsScreenRecorder {
     _didHideWindow = false;
     isRecording.value = false;
     activeEncoder.value = null;
+    _stopTicker();
 
+    int? exitCode;
     if (proc != null) {
       try {
         proc.stdin.writeln('q');
         await proc.stdin.flush();
       } catch (_) {}
       try {
-        await proc.exitCode.timeout(const Duration(seconds: 5));
+        exitCode = await proc.exitCode.timeout(const Duration(seconds: 5));
       } on TimeoutException {
         _logger.warning('FFmpeg did not exit within 5s after sending q; forcing kill.');
         try {
@@ -534,16 +684,20 @@ class WindowsScreenRecorder {
     }
 
     if (outPath == null) {
-      return WindowsRecorderStopResult(error: 'لا يوجد تسجيل نشط.', postAction: postAction);
+      final crash = failure.value;
+      return WindowsRecorderStopResult(error: crash ?? 'لا يوجد تسجيل نشط.', postAction: postAction);
     }
     final file = File(outPath);
-    if (!await file.exists() || await file.length() == 0) {
-      final errDetail = lastErrorLog;
+    final size = await file.exists() ? await file.length() : 0;
+    // Tiny files (< 1KB) can't contain a valid moov atom + video; treat as corrupted.
+    if (size < 1024 || (exitCode != null && exitCode != 0 && exitCode != 255)) {
+      final errDetail = _shortError();
       if (errDetail.isNotEmpty) {
-        _logger.warning('Recording produced empty/missing file. stderr: $errDetail');
+        _logger.warning('Recording produced empty/corrupted file. stderr: $errDetail');
       }
+      await _deleteQuietly(outPath);
       return WindowsRecorderStopResult(
-        error: errDetail.isNotEmpty ? 'لم يتم إنشاء ملف الفيديو أو كان فارغاً.\n$errDetail' : 'لم يتم إنشاء ملف الفيديو أو كان فارغاً.',
+        error: errDetail.isNotEmpty ? 'فشل التسجيل وتم حذف الملف التالف.\n$errDetail' : 'فشل التسجيل وتم حذف الملف التالف (فارغ أو غير صالح).',
         postAction: postAction,
       );
     }
