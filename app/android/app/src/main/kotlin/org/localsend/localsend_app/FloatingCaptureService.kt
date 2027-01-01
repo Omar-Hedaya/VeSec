@@ -84,7 +84,7 @@ class FloatingCaptureService : Service() {
         private const val PREF_FPS = "fps" // 30 | 60
         private const val PREF_BITRATE_QUALITY = "bitrate_quality" // normal | high
         private const val PREF_COUNTDOWN = "countdown_3s" // boolean
-        private const val PREF_STEALTH = "stealth_controls" // off | secure | notification
+        private const val PREF_STEALTH = "stealth_controls" // off | secure | notification (default: notification)
         const val EXTRA_REQUEST_AUDIO_PERMISSION = "com.vesec.app.REQUEST_AUDIO_PERMISSION"
 
         @Volatile
@@ -397,7 +397,7 @@ class FloatingCaptureService : Service() {
         }
     }
 
-    private fun stealthMode(): String = prefs.getString(PREF_STEALTH, "off") ?: "off"
+    private fun stealthMode(): String = prefs.getString(PREF_STEALTH, "notification") ?: "notification"
 
     /** FLAG_SECURE only while recording in "secure" mode; never set permanently so normal screenshots keep working. */
     private fun secureFlag(): Int =
@@ -1025,7 +1025,7 @@ class FloatingCaptureService : Service() {
         var fps = prefs.getInt(PREF_FPS, 30)
         var bitrateQuality = prefs.getString(PREF_BITRATE_QUALITY, "normal") ?: "normal"
         var countdown = prefs.getBoolean(PREF_COUNTDOWN, true)
-        var stealth = prefs.getString(PREF_STEALTH, "off") ?: "off"
+        var stealth = prefs.getString(PREF_STEALTH, "notification") ?: "notification"
 
         val backdrop = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#99000000"))
@@ -1762,7 +1762,27 @@ class FloatingCaptureService : Service() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
 
+    /**
+     * Entry point for starting capture. In notification-only mode (default) the bubble/menu are hidden and given
+     * a short moment to disappear from the compositor BEFORE MediaProjection starts, so not even the first frame
+     * contains the overlay. Controls are restored immediately if recording fails to start.
+     */
     private fun startScreenRecording() {
+        if (isRecording) return
+        if (stealthMode() != "notification") {
+            startScreenRecordingInternal()
+            return
+        }
+        hideMenu()
+        setFloatingControlsVisible(false)
+        mainHandler.postDelayed({
+            if (!isRunning) return@postDelayed
+            startScreenRecordingInternal()
+            if (!isRecording) setFloatingControlsVisible(true)
+        }, 300L)
+    }
+
+    private fun startScreenRecordingInternal() {
         if (isRecording) return
         val projection = mediaProjection ?: return
 
