@@ -38,14 +38,25 @@ class FavoritesQrDialog extends StatelessWidget {
       title: Text(ModStrings.favoritesQrTitle),
       content: favorites.isEmpty
           ? Text(ModStrings.noChatDevices, style: const TextStyle(color: Colors.grey))
-          : Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-              child: SizedBox(
-                width: 220,
-                height: 220,
-                child: PrettyQrView.data(data: payload),
-              ),
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'شارك أجهزتك المفضلة مع جهاز آخر عبر مسح رمز QR.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  child: SizedBox(
+                    width: 220,
+                    height: 220,
+                    child: PrettyQrView.data(data: payload),
+                  ),
+                ),
+              ],
             ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t.general.close)),

@@ -55,6 +55,11 @@ class _BatchUrlDialogState extends State<BatchUrlDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              'الصق عدة روابط (رابط في كل سطر) لإرسالها معاً في خطوة واحدة.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
             TextField(
               controller: _controller,
               maxLines: 6,

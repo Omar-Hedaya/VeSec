@@ -151,6 +151,11 @@ class _ScheduledSendDialogState extends State<ScheduledSendDialog> with Refena {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                'جدول ملفاً ليُرسل تلقائياً إلى جهاز محدد في الوقت الذي تختاره.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
               if (targets.isEmpty)
                 Container(
                   width: double.infinity,

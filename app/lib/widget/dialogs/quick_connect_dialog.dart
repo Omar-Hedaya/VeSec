@@ -25,11 +25,12 @@ class QuickConnectDialog extends StatefulWidget {
 
   static QuickConnectResult? parseEndpoint(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.isEmpty) return null;
+    if (trimmed.isEmpty || trimmed.contains(RegExp(r'\s'))) return null;
     final parts = trimmed.split(':');
+    if (parts.length > 2) return null;
     final ip = parts[0].trim();
     if (ip.isEmpty) return null;
-    final port = parts.length > 1 ? int.tryParse(parts[1].trim()) : 53317;
+    final port = parts.length == 2 ? int.tryParse(parts[1].trim()) : 53317;
     if (port == null || port <= 0 || port > 65535) return null;
     return QuickConnectResult(ip: ip, port: port);
   }
@@ -61,6 +62,10 @@ class _QuickConnectDialogState extends State<QuickConnectDialog> {
   @override
   Widget build(BuildContext context) {
     final recents = widget.persistence.getRecentEndpoints();
+    final helperStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      height: 1.4,
+    );
     return AlertDialog(
       title: Text(ModStrings.quickConnect),
       content: SizedBox(
@@ -69,14 +74,27 @@ class _QuickConnectDialogState extends State<QuickConnectDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              onSubmitted: _submit,
-              decoration: InputDecoration(
-                hintText: ModStrings.quickConnectHint,
-                errorText: _error,
-                border: const OutlineInputBorder(),
+            Text(
+              'للإرسال المباشر لجهاز غير ظاهر في الأجهزة القريبة (أو عبر شبكة أخرى / VPN). افتح تبويب «استلام» على الجهاز الآخر لمعرفة عنوان الـ IP الخاص به.',
+              textDirection: TextDirection.rtl,
+              style: helperStyle,
+            ),
+            const SizedBox(height: 12),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: TextField(
+                controller: _controller,
+                autofocus: true,
+                textDirection: TextDirection.ltr,
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                onSubmitted: _submit,
+                decoration: InputDecoration(
+                  hintText: ModStrings.quickConnectHint,
+                  errorText: _error,
+                  border: const OutlineInputBorder(),
+                ),
               ),
             ),
             if (recents.isNotEmpty) ...[
@@ -88,7 +106,7 @@ class _QuickConnectDialogState extends State<QuickConnectDialog> {
                 runSpacing: 4,
                 children: recents.map((ep) {
                   return ActionChip(
-                    label: Text(ep),
+                    label: Text(ep, textDirection: TextDirection.ltr),
                     onPressed: () async => _submit(ep),
                   );
                 }).toList(),

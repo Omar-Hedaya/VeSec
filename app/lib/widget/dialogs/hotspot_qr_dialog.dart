@@ -57,7 +57,13 @@ class _HotspotQrDialogState extends State<HotspotQrDialog> {
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                'أنشئ نقطة اتصال محلية لنقل الملفات بدون إنترنت أو راوتر.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
               TextField(
                 controller: _ssidController,
                 onChanged: (v) {
