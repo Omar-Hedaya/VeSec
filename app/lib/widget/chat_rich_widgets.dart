@@ -401,7 +401,7 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: Math.tex(
                   expr,
                   mathStyle: MathStyle.text,
@@ -428,7 +428,7 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 1),
+                margin: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 1.5),
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 decoration: BoxDecoration(
                   color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
@@ -517,7 +517,9 @@ class _InlineFormattedTextState extends State<_InlineFormattedText> {
     return Directionality(
       textDirection: lineDir,
       child: SelectableText.rich(
-        TextSpan(style: baseStyle, children: spans),
+        TextSpan(style: baseStyle.copyWith(height: 1.45), children: spans),
+        textAlign: TextAlign.start,
+        textDirection: lineDir,
       ),
     );
   }
