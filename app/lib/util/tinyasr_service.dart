@@ -11,7 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum TinyAsrOfflineLang {
   ar('ar', 'عربي'),
   en('en', 'إنجليزي'),
-  auto('auto', 'تلقائي / لغات أخرى');
+  auto('auto', 'تلقائي / لغات أخرى')
+  ;
 
   final String code;
   final String label;

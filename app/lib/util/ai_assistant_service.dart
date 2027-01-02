@@ -48,7 +48,8 @@ enum AiProviderKind {
   openrouter('openrouter', 'OpenRouter', 'google/gemini-2.5-flash', 'https://openrouter.ai/api/v1'),
   groq('groq', 'Groq', 'llama-3.3-70b-versatile', 'https://api.groq.com/openai/v1'),
   custom('custom', 'Custom OpenAI-Compatible', 'gpt-4o-mini', 'https://api.openai.com/v1'),
-  local('local', 'Local (Ollama / LM Studio)', 'llama3.2', 'http://localhost:11434/v1');
+  local('local', 'Local (Ollama / LM Studio)', 'llama3.2', 'http://localhost:11434/v1')
+  ;
 
   final String id;
   final String label;
