@@ -440,6 +440,7 @@ void setTinyAsrProgressHandler(void Function(double progress, String partial)? o
 Future<String> tinyAsrTranscribe({
   required String audioPath,
   required String modelDir,
+  String lang = 'ar',
 }) async {
   if (!Platform.isAndroid) {
     throw UnsupportedError('TinyASR WebView bridge is available on Android only.');
@@ -447,7 +448,7 @@ Future<String> tinyAsrTranscribe({
   _ensureMethodCallHandler();
   final result = await _channel.invokeMethod<String>(
     'tinyAsrTranscribe',
-    {'audioPath': audioPath, 'modelDir': modelDir},
+    {'audioPath': audioPath, 'modelDir': modelDir, 'lang': lang},
   );
   return result ?? '';
 }

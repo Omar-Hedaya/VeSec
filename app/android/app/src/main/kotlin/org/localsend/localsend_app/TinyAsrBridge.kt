@@ -50,6 +50,9 @@ class TinyAsrBridge(
     private var currentModelDir: File? = null
 
     @Volatile
+    private var currentLang: String = "ar"
+
+    @Volatile
     private var webView: WebView? = null
 
     @Volatile
@@ -64,6 +67,7 @@ class TinyAsrBridge(
     fun transcribe(
         audioPath: String,
         modelDir: String,
+        lang: String = "ar",
         callback: (Result<String>) -> Unit,
     ) {
         val audioFile = File(audioPath)
@@ -72,9 +76,18 @@ class TinyAsrBridge(
             callback(Result.failure(IllegalArgumentException("Audio file missing or empty")))
             return
         }
-        val arFile = File(modelFolder, "ar.tzf.gz")
+        val safeLang = when (lang.lowercase()) {
+            "en" -> "en"
+            "auto" -> "auto"
+            else -> "ar"
+        }
         val vadFile = File(modelFolder, "silero_vad.onnx.gz")
-        if (!arFile.exists() || !vadFile.exists()) {
+        val requiredModel = when (safeLang) {
+            "en" -> File(modelFolder, "en-ru-uk.tzf.gz")
+            "auto" -> File(modelFolder, "en-ru-uk.tzf.gz")
+            else -> File(modelFolder, "ar.tzf.gz")
+        }
+        if (!vadFile.exists() || !requiredModel.exists()) {
             callback(Result.failure(IllegalStateException("MODEL_NOT_DOWNLOADED")))
             return
         }
@@ -86,6 +99,7 @@ class TinyAsrBridge(
 
         currentAudioFile = audioFile
         currentModelDir = modelFolder
+        currentLang = safeLang
         pendingCallback = callback
         pendingCancelled = false
 
@@ -177,7 +191,7 @@ class TinyAsrBridge(
 
     private fun triggerJsTranscribe(wv: WebView) {
         val stamp = System.currentTimeMillis()
-        wv.evaluateJavascript("window.__vesecTranscribe && window.__vesecTranscribe('/audio/current?t=$stamp');", null)
+        wv.evaluateJavascript("window.__vesecTranscribe && window.__vesecTranscribe('/audio/current?t=$stamp', '$currentLang');", null)
     }
 
     private inner class JsBridge {
@@ -249,6 +263,8 @@ class TinyAsrBridge(
                     "/", "/index.html" -> serveAsset(out, "assets/tinyasr/bridge.html", "text/html; charset=utf-8")
                     "/tinyasr.wasm" -> serveAsset(out, "assets/tinyasr/tinyasr.wasm", "application/wasm")
                     "/model/ar.tzf.gz" -> serveFile(out, currentModelDir?.let { File(it, "ar.tzf.gz") }, "application/octet-stream")
+                    "/model/en-ru-uk.tzf.gz" -> serveFile(out, currentModelDir?.let { File(it, "en-ru-uk.tzf.gz") }, "application/octet-stream")
+                    "/model/tinylid.bin.gz" -> serveFile(out, currentModelDir?.let { File(it, "tinylid.bin.gz") }, "application/octet-stream")
                     "/model/silero_vad.onnx.gz" -> serveFile(out, currentModelDir?.let { File(it, "silero_vad.onnx.gz") }, "application/octet-stream")
                     "/audio/current" -> serveFile(out, currentAudioFile, "application/octet-stream")
                     else -> writeStatus(out, "404 Not Found", "text/plain", ByteArray(0))

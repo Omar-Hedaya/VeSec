@@ -509,13 +509,14 @@ class MainActivity : FlutterActivity() {
                 "tinyAsrTranscribe" -> {
                     val audioPath = call.argument<String>("audioPath").orEmpty()
                     val modelDir = call.argument<String>("modelDir").orEmpty()
+                    val lang = call.argument<String>("lang").orEmpty().ifEmpty { "ar" }
                     val bridge = tinyAsrBridge ?: TinyAsrBridge(this) { progress, partial ->
                         modMethodChannel?.invokeMethod(
                             "onTinyAsrProgress",
                             mapOf("progress" to progress, "partial" to partial),
                         )
                     }.also { tinyAsrBridge = it }
-                    bridge.transcribe(audioPath, modelDir) { res ->
+                    bridge.transcribe(audioPath, modelDir, lang) { res ->
                         res.fold(
                             onSuccess = { text -> result.success(text) },
                             onFailure = { err -> result.error("TINYASR_ERROR", err.message ?: "Transcription failed", null) },

@@ -939,22 +939,94 @@ class SettingsTab extends StatelessWidget {
                 if (Platform.isAndroid)
                   _ButtonEntry(
                     label: 'مسح موديل التفريغ الصوتي',
-                    description: 'حذف ملفات الموديل العربي المحلي (TinyASR) لتوفير المساحة على الجهاز.',
-                    buttonLabel: 'مسح',
+                    description: 'عرض وإدارة موديلات TinyASR المحلّية (عربي / إنجليزي / تلقائي) لتوفير المساحة.',
+                    buttonLabel: 'إدارة / مسح',
                     onTap: () async {
-                      final bytes = await TinyAsrService.instance.getDownloadedModelBytes();
-                      if (bytes <= 0) {
+                      final sizes = await TinyAsrService.instance.getDownloadedPackSizes();
+                      final total = sizes.values.fold<int>(0, (a, b) => a + b);
+                      if (total <= 0) {
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('لا يوجد موديل تفريغ صوتي منزّل حالياً.')),
+                          const SnackBar(content: Text('لا يوجد أي موديل تفريغ صوتي منزّل حالياً.')),
                         );
                         return;
                       }
-                      await TinyAsrService.instance.deleteModel();
                       if (!context.mounted) return;
-                      final mb = (bytes / (1024 * 1024)).toStringAsFixed(1);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('تم مسح موديل التفريغ الصوتي وتحرير $mb MB.')),
+                      String fmtMb(int b) => '${(b / (1024 * 1024)).toStringAsFixed(1)} MB';
+                      final arBytes = sizes[TinyAsrService.arFileName] ?? 0;
+                      final enBytes = sizes[TinyAsrService.enFileName] ?? 0;
+                      final lidBytes = sizes[TinyAsrService.lidFileName] ?? 0;
+                      await showDialog<void>(
+                        context: context,
+                        builder: (dialogCtx) => Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: AlertDialog(
+                            title: const Text('إدارة موديلات التفريغ الصوتي'),
+                            content: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (arBytes > 0)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('عربي (ar)'),
+                                    subtitle: Text(fmtMb(arBytes)),
+                                    trailing: TextButton(
+                                      onPressed: () async {
+                                        await TinyAsrService.instance.deleteModel(lang: TinyAsrOfflineLang.ar);
+                                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                                      },
+                                      child: const Text('مسح'),
+                                    ),
+                                  ),
+                                if (enBytes > 0)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('إنجليزي / متعدد اللغات'),
+                                    subtitle: Text(fmtMb(enBytes)),
+                                    trailing: TextButton(
+                                      onPressed: () async {
+                                        await TinyAsrService.instance.deleteModel(lang: TinyAsrOfflineLang.en);
+                                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                                      },
+                                      child: const Text('مسح'),
+                                    ),
+                                  ),
+                                if (lidBytes > 0)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('كشف اللغة التلقائي (tinylid)'),
+                                    subtitle: Text(fmtMb(lidBytes)),
+                                    trailing: TextButton(
+                                      onPressed: () async {
+                                        await TinyAsrService.instance.deleteModel(lang: TinyAsrOfflineLang.auto);
+                                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                                      },
+                                      child: const Text('مسح'),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(dialogCtx).pop(),
+                                child: const Text('إغلاق'),
+                              ),
+                              FilledButton(
+                                onPressed: () async {
+                                  await TinyAsrService.instance.deleteModel();
+                                  if (!dialogCtx.mounted) return;
+                                  Navigator.of(dialogCtx).pop();
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('تم مسح جميع الموديلات وتحرير ${fmtMb(total)}.')),
+                                  );
+                                },
+                                child: Text('مسح الكل (${fmtMb(total)})'),
+                              ),
+                            ],
+                          ),
+                        ),
                       );
                     },
                   ),

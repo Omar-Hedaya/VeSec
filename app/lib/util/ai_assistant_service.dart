@@ -48,8 +48,7 @@ enum AiProviderKind {
   openrouter('openrouter', 'OpenRouter', 'google/gemini-2.5-flash', 'https://openrouter.ai/api/v1'),
   groq('groq', 'Groq', 'llama-3.3-70b-versatile', 'https://api.groq.com/openai/v1'),
   custom('custom', 'Custom OpenAI-Compatible', 'gpt-4o-mini', 'https://api.openai.com/v1'),
-  local('local', 'Local (Ollama / LM Studio)', 'llama3.2', 'http://localhost:11434/v1')
-  ;
+  local('local', 'Local (Ollama / LM Studio)', 'llama3.2', 'http://localhost:11434/v1');
 
   final String id;
   final String label;
@@ -555,5 +554,188 @@ class AiAssistantService {
     } finally {
       client.close(force: true);
     }
+  }
+
+  static bool hasGeminiApiKey(PersistenceService persistence) {
+    return persistence.getAiApiKey(AiProviderKind.gemini.id).trim().isNotEmpty;
+  }
+
+  static String _inferAudioMimeType(String path) {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.wav')) return 'audio/wav';
+    if (lower.endsWith('.mp3')) return 'audio/mp3';
+    if (lower.endsWith('.ogg') || lower.endsWith('.opus')) return 'audio/ogg';
+    if (lower.endsWith('.aac')) return 'audio/aac';
+    if (lower.endsWith('.webm')) return 'audio/webm';
+    if (lower.endsWith('.3gp')) return 'audio/3gpp';
+    if (lower.endsWith('.flac')) return 'audio/flac';
+    return 'audio/mp4';
+  }
+
+  static String _extractGeminiText(Map<String, dynamic> json) {
+    final candidates = json['candidates'];
+    if (candidates is List && candidates.isNotEmpty) {
+      final content = (candidates.first as Map?)?['content'];
+      final parts = (content is Map) ? content['parts'] : null;
+      if (parts is List) {
+        final buf = StringBuffer();
+        for (final part in parts) {
+          final text = (part is Map) ? part['text'] : null;
+          if (text is String && text.isNotEmpty) buf.write(text);
+        }
+        return buf.toString().trim();
+      }
+    }
+    return '';
+  }
+
+  static Future<Map<String, dynamic>> _postGeminiCancellable({
+    required PersistenceService persistence,
+    required Map<String, dynamic> payload,
+    AiRequestHandle? handle,
+  }) async {
+    final apiKey = persistence.getAiApiKey(AiProviderKind.gemini.id).trim();
+    if (apiKey.isEmpty) {
+      throw StateError('MISSING_GEMINI_KEY');
+    }
+    final model = resolveModel(persistence, AiProviderKind.gemini);
+    final uri = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    handle?.attach(client);
+    try {
+      if (handle?.isCancelled == true) throw StateError('CANCELLED');
+      final req = await client.postUrl(uri).timeout(const Duration(seconds: 30));
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode(payload)));
+      final res = await req.close().timeout(const Duration(seconds: 90));
+      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 45));
+      if (handle?.isCancelled == true) throw StateError('CANCELLED');
+      if (res.statusCode == 404) {
+        throw StateError(ModStrings.aiErrModelNotFound);
+      }
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        throw StateError('${ModStrings.aiErrInvalidKey} (HTTP ${res.statusCode})');
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw StateError('HTTP ${res.statusCode}: ${body.length > 180 ? '${body.substring(0, 180)}…' : body}');
+      }
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+      throw StateError('Invalid JSON response.');
+    } on TimeoutException {
+      throw StateError(ModStrings.aiErrTimeout90);
+    } catch (e) {
+      if (handle?.isCancelled == true) throw StateError('CANCELLED');
+      rethrow;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Sends the actual voice note audio file to Gemini BYOK for accurate multilingual / code-switching transcription.
+  static Future<String> transcribeAudioWithGemini({
+    required PersistenceService persistence,
+    required String audioPath,
+    AiRequestHandle? handle,
+  }) async {
+    final file = File(audioPath);
+    if (!await file.exists()) {
+      throw StateError('ملف الصوت غير موجود.');
+    }
+    final size = await file.length();
+    if (size > 15 * 1024 * 1024) {
+      throw StateError('حجم ملف الصوت أكبر من 15 MB — استخدم التفريغ المحلي أو قصّ الملف.');
+    }
+    final bytes = await file.readAsBytes();
+    if (handle?.isCancelled == true) throw StateError('CANCELLED');
+    final b64 = base64Encode(bytes);
+    final mime = _inferAudioMimeType(audioPath);
+
+    final payload = <String, dynamic>{
+      'contents': [
+        {
+          'parts': [
+            {
+              'text':
+                  'Transcribe this audio accurately verbatim. '
+                  'Auto-detect the spoken language(s) including Arabic (Modern Standard or Egyptian dialect), '
+                  'English, or mixed Arabic+English code-switching. '
+                  'Keep technical English words in English letters with correct spelling inside Arabic sentences. '
+                  'Do NOT translate unless explicitly spoken. Add natural punctuation. '
+                  'Return ONLY the final transcript text with no preamble or commentary.',
+            },
+            {
+              'inline_data': {
+                'mime_type': mime,
+                'data': b64,
+              },
+            },
+          ],
+        },
+      ],
+      'generationConfig': {
+        'temperature': 0.1,
+      },
+    };
+    final json = await _postGeminiCancellable(persistence: persistence, payload: payload, handle: handle);
+    return _extractGeminiText(json);
+  }
+
+  /// Lightweight text-only Gemini call to fix spelling, punctuation, and obvious misheard words.
+  static Future<String> cleanupTranscriptWithGemini({
+    required PersistenceService persistence,
+    required String text,
+    AiRequestHandle? handle,
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    final payload = <String, dynamic>{
+      'contents': [
+        {
+          'parts': [
+            {
+              'text':
+                  'Fix spelling, punctuation, and obvious speech-recognition typos in this transcript. '
+                  'Keep the original language(s) and keep technical English words accurately spelled in English letters. '
+                  'Do NOT translate or summarize. Return ONLY the cleaned text.\n\n$trimmed',
+            },
+          ],
+        },
+      ],
+      'generationConfig': {
+        'temperature': 0.1,
+      },
+    };
+    final json = await _postGeminiCancellable(persistence: persistence, payload: payload, handle: handle);
+    return _extractGeminiText(json);
+  }
+
+  /// Lightweight text-only Gemini call to translate a transcript into natural Arabic.
+  static Future<String> translateTranscriptToArabicWithGemini({
+    required PersistenceService persistence,
+    required String text,
+    AiRequestHandle? handle,
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    final payload = <String, dynamic>{
+      'contents': [
+        {
+          'parts': [
+            {
+              'text':
+                  'Translate the following transcript into clear, natural Arabic. '
+                  'Keep technical English terms in English letters when appropriate. '
+                  'Return ONLY the Arabic translation.\n\n$trimmed',
+            },
+          ],
+        },
+      ],
+      'generationConfig': {
+        'temperature': 0.2,
+      },
+    };
+    final json = await _postGeminiCancellable(persistence: persistence, payload: payload, handle: handle);
+    return _extractGeminiText(json);
   }
 }

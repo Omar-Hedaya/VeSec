@@ -15,7 +15,9 @@
 
   let wasmExports = null;
   let wasmMem = null;
-  let modelPtr = 0;
+  let vadBytesCache = null;
+  let lidPtr = 0;
+  const modelPtrs = {}; // key -> pointer
   let activeCancelled = false;
   let activeBusy = false;
 
@@ -66,7 +68,7 @@
     return new Uint8Array(await new Response(stream).arrayBuffer());
   };
 
-  const ensureWasmAndModel = async () => {
+  const ensureWasmAndVad = async () => {
     if (!wasmExports) {
       post('progress', { stage: 'wasm', progress: 0.05 });
       const res = await fetch('/tinyasr.wasm', { cache: 'no-store' });
@@ -80,31 +82,67 @@
       wasmMem = wasmExports.memory;
     }
 
-    if (!modelPtr) {
-      post('progress', { stage: 'model', progress: 0.12 });
-      const [arRes, vadRes] = await Promise.all([
-        fetch('/model/ar.tzf.gz', { cache: 'no-store' }),
-        fetch('/model/silero_vad.onnx.gz', { cache: 'no-store' }),
-      ]);
-      if (!arRes.ok) throw new Error('Arabic model missing: HTTP ' + arRes.status);
+    if (!vadBytesCache) {
+      post('progress', { stage: 'vad', progress: 0.1 });
+      const vadRes = await fetch('/model/silero_vad.onnx.gz', { cache: 'no-store' });
       if (!vadRes.ok) throw new Error('VAD model missing: HTTP ' + vadRes.status);
+      vadBytesCache = await gunzip(await vadRes.arrayBuffer());
+    }
+  };
 
-      const arBytes = await gunzip(await arRes.arrayBuffer());
-      const vadBytes = await gunzip(await vadRes.arrayBuffer());
+  const ensureModel = async (fileName) => {
+    if (modelPtrs[fileName]) return modelPtrs[fileName];
+    post('progress', { stage: 'model', progress: 0.14 });
+    const res = await fetch('/model/' + fileName, { cache: 'no-store' });
+    if (!res.ok) throw new Error('Model missing (' + fileName + '): HTTP ' + res.status);
+    const modelBytes = await gunzip(await res.arrayBuffer());
 
-      const a = allocBytes(arBytes);
-      const v = allocBytes(vadBytes);
-      const errPtr = wasmExports.tinyasr_alloc(256);
-      memU8()[errPtr] = 0;
-      const ptr = wasmExports.tinyasr_load(a[0], a[1], v[0], v[1], errPtr, 256);
-      const errMsg = readCString(errPtr);
-      freeBuf(a);
-      freeBuf(v);
-      wasmExports.tinyasr_dealloc(errPtr, 256);
-      if (!ptr) {
-        throw new Error(errMsg || 'Failed to initialize tinyasr Arabic model');
+    const a = allocBytes(modelBytes);
+    const v = allocBytes(vadBytesCache);
+    const errPtr = wasmExports.tinyasr_alloc(256);
+    memU8()[errPtr] = 0;
+    const ptr = wasmExports.tinyasr_load(a[0], a[1], v[0], v[1], errPtr, 256);
+    const errMsg = readCString(errPtr);
+    freeBuf(a);
+    freeBuf(v);
+    wasmExports.tinyasr_dealloc(errPtr, 256);
+    if (!ptr) {
+      throw new Error(errMsg || 'Failed to initialize tinyasr model: ' + fileName);
+    }
+    modelPtrs[fileName] = ptr;
+    return ptr;
+  };
+
+  const detectLanguage = async (pcm) => {
+    try {
+      if (!wasmExports.tinylid_load || !wasmExports.tinylid_detect) return null;
+      if (!lidPtr) {
+        const res = await fetch('/model/tinylid.bin.gz', { cache: 'no-store' });
+        if (!res.ok) return null;
+        const lidBytes = await gunzip(await res.arrayBuffer());
+        const l = allocBytes(lidBytes);
+        const errPtr = wasmExports.tinyasr_alloc(256);
+        memU8()[errPtr] = 0;
+        lidPtr = wasmExports.tinylid_load(l[0], l[1], errPtr, 256);
+        freeBuf(l);
+        wasmExports.tinyasr_dealloc(errPtr, 256);
+        if (!lidPtr) return null;
+        if (wasmExports.tinylid_set_vad && vadBytesCache) {
+          const v = allocBytes(vadBytesCache);
+          try { wasmExports.tinylid_set_vad(lidPtr, v[0], v[1]); } catch (_) {}
+          freeBuf(v);
+        }
       }
-      modelPtr = ptr;
+      // Analyze up to first 20 seconds of audio for fast detection.
+      const sample = pcm.subarray(0, Math.min(pcm.length, SAMPLE_RATE * 20));
+      let detected = '';
+      withFloat32(sample, (p) => {
+        const codePtr = wasmExports.tinylid_detect(lidPtr, p, sample.length);
+        if (codePtr) detected = readCString(codePtr);
+      });
+      return detected ? detected.trim().toLowerCase() : null;
+    } catch (_) {
+      return null;
     }
   };
 
@@ -169,7 +207,7 @@
     activeCancelled = true;
   };
 
-  window.__vesecTranscribe = async (audioUrl) => {
+  window.__vesecTranscribe = async (audioUrl, requestedLang) => {
     if (activeBusy) {
       post('error', { message: 'BUSY' });
       return;
@@ -178,13 +216,13 @@
     activeCancelled = false;
     let filePtr = 0;
     try {
-      await ensureWasmAndModel();
+      await ensureWasmAndVad();
       if (activeCancelled) {
         post('cancelled', {});
         return;
       }
 
-      post('progress', { stage: 'decode', progress: 0.22 });
+      post('progress', { stage: 'decode', progress: 0.18 });
       const audioRes = await fetch(audioUrl, { cache: 'no-store' });
       if (!audioRes.ok) throw new Error('Audio fetch failed: HTTP ' + audioRes.status);
       const pcm = await decodeTo16kMono(await audioRes.arrayBuffer());
@@ -193,10 +231,40 @@
         return;
       }
 
-      const langPair = allocCStr('ar');
+      let lang = (requestedLang || 'ar').toLowerCase();
+      let modelFile = 'ar.tzf.gz';
+
+      if (lang === 'en') {
+        modelFile = 'en-ru-uk.tzf.gz';
+      } else if (lang === 'auto') {
+        post('progress', { stage: 'lid', progress: 0.22 });
+        const detected = await detectLanguage(pcm);
+        if (detected && detected.startsWith('ar')) {
+          lang = 'ar';
+          modelFile = 'ar.tzf.gz';
+        } else if (detected && (detected.startsWith('ru') || detected.startsWith('uk'))) {
+          lang = detected.slice(0, 2);
+          modelFile = 'en-ru-uk.tzf.gz';
+        } else if (detected && detected.startsWith('en')) {
+          lang = 'en';
+          modelFile = 'en-ru-uk.tzf.gz';
+        } else {
+          // Safe fallback: prefer English multilingual pack if available, else Arabic.
+          lang = 'en';
+          modelFile = 'en-ru-uk.tzf.gz';
+        }
+      }
+
+      const activeModelPtr = await ensureModel(modelFile);
+      if (activeCancelled) {
+        post('cancelled', {});
+        return;
+      }
+
+      const langPair = allocCStr(lang);
       const errPtr = wasmExports.tinyasr_alloc(512);
       memU8()[errPtr] = 0;
-      filePtr = wasmExports.tinyasr_file_new(modelPtr, langPair[0], BEAM, errPtr, 512);
+      filePtr = wasmExports.tinyasr_file_new(activeModelPtr, langPair[0], BEAM, errPtr, 512);
       const errMsg = readCString(errPtr);
       freeBuf(langPair);
       wasmExports.tinyasr_dealloc(errPtr, 512);
@@ -229,7 +297,6 @@
           progress: 0.25 + frac * 0.72,
           partial: cleanupText(chunks),
         });
-        // Yield briefly so cancellation messages are processed promptly.
         await new Promise((r) => setTimeout(r, 0));
       }
 
@@ -239,7 +306,7 @@
       }
       wasmExports.tinyasr_file_finish(filePtr);
       drain();
-      post('done', { text: cleanupText(chunks), durationSec: totalSec });
+      post('done', { text: cleanupText(chunks), durationSec: totalSec, detectedLang: lang });
     } catch (err) {
       post('error', { message: String((err && err.message) || err || 'Unknown error') });
     } finally {
