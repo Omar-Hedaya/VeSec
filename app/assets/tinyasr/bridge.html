@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8" />
+  <title>VeSec TinyASR Bridge</title>
+</head>
+<body>
+<script>
+(() => {
+  'use strict';
+
+  const SAMPLE_RATE = 16000;
+  const CHUNK_SAMPLES = 80000; // 5s per push
+  const BEAM = 1; // greedy decoding: fast & light on mobile WASM
+
+  let wasmExports = null;
+  let wasmMem = null;
+  let modelPtr = 0;
+  let activeCancelled = false;
+  let activeBusy = false;
+
+  const post = (type, payload) => {
+    try {
+      if (window.VeSecAsr && typeof window.VeSecAsr.postEvent === 'function') {
+        window.VeSecAsr.postEvent(JSON.stringify(Object.assign({ type }, payload || {})));
+      }
+    } catch (_) {}
+  };
+
+  const memU8 = () => new Uint8Array(wasmMem.buffer);
+
+  const readCString = (ptr) => {
+    if (!ptr) return '';
+    const m = memU8();
+    let end = ptr;
+    while (end < m.length && m[end] !== 0) end++;
+    return new TextDecoder().decode(m.slice(ptr, end));
+  };
+
+  const allocBytes = (bytes) => {
+    const ptr = wasmExports.tinyasr_alloc(bytes.length);
+    memU8().set(bytes, ptr);
+    return [ptr, bytes.length];
+  };
+
+  const allocCStr = (s) => allocBytes(new TextEncoder().encode((s || '') + '\0'));
+  const freeBuf = (pair) => {
+    if (pair && pair[0]) wasmExports.tinyasr_dealloc(pair[0], pair[1]);
+  };
+
+  const withFloat32 = (arr, fn) => {
+    const ptr = wasmExports.tinyasr_alloc(arr.length * 4);
+    new Float32Array(wasmMem.buffer, ptr, arr.length).set(arr);
+    try {
+      return fn(ptr);
+    } finally {
+      wasmExports.tinyasr_dealloc(ptr, arr.length * 4);
+    }
+  };
+
+  const gunzip = async (arrayBuffer) => {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('DecompressionStream is not supported on this WebView');
+    }
+    const stream = new Blob([arrayBuffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  };
+
+  const ensureWasmAndModel = async () => {
+    if (!wasmExports) {
+      post('progress', { stage: 'wasm', progress: 0.05 });
+      const res = await fetch('/tinyasr.wasm', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Failed to load tinyasr.wasm: HTTP ' + res.status);
+      const bytes = await res.arrayBuffer();
+      const mod = new WebAssembly.Module(bytes);
+      const inst = new WebAssembly.Instance(mod, {
+        env: { now: () => performance.now() / 1000 },
+      });
+      wasmExports = inst.exports;
+      wasmMem = wasmExports.memory;
+    }
+
+    if (!modelPtr) {
+      post('progress', { stage: 'model', progress: 0.12 });
+      const [arRes, vadRes] = await Promise.all([
+        fetch('/model/ar.tzf.gz', { cache: 'no-store' }),
+        fetch('/model/silero_vad.onnx.gz', { cache: 'no-store' }),
+      ]);
+      if (!arRes.ok) throw new Error('Arabic model missing: HTTP ' + arRes.status);
+      if (!vadRes.ok) throw new Error('VAD model missing: HTTP ' + vadRes.status);
+
+      const arBytes = await gunzip(await arRes.arrayBuffer());
+      const vadBytes = await gunzip(await vadRes.arrayBuffer());
+
+      const a = allocBytes(arBytes);
+      const v = allocBytes(vadBytes);
+      const errPtr = wasmExports.tinyasr_alloc(256);
+      memU8()[errPtr] = 0;
+      const ptr = wasmExports.tinyasr_load(a[0], a[1], v[0], v[1], errPtr, 256);
+      const errMsg = readCString(errPtr);
+      freeBuf(a);
+      freeBuf(v);
+      wasmExports.tinyasr_dealloc(errPtr, 256);
+      if (!ptr) {
+        throw new Error(errMsg || 'Failed to initialize tinyasr Arabic model');
+      }
+      modelPtr = ptr;
+    }
+  };
+
+  /** Decodes any browser-supported audio format and normalizes to 16kHz Mono Float32 PCM. */
+  const decodeTo16kMono = async (arrayBuffer) => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) throw new Error('AudioContext unavailable');
+    const ctx = new AudioCtx();
+    let decoded;
+    try {
+      decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+    } finally {
+      try { await ctx.close(); } catch (_) {}
+    }
+    const targetLen = Math.max(1, Math.ceil(decoded.duration * SAMPLE_RATE));
+    const offline = new OfflineAudioContext(1, targetLen, SAMPLE_RATE);
+    const src = offline.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offline.destination);
+    src.start(0);
+    const rendered = await offline.startRendering();
+    return rendered.getChannelData(0);
+  };
+
+  const cleanupText = (parts) => {
+    const joined = parts
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .replace(/([،.,!؟?])\1+/g, '$1')
+      .trim();
+    if (!joined) return '';
+    // Collapse obvious consecutive duplicate words created at chunk boundaries.
+    const words = joined.split(' ');
+    const out = [];
+    for (let i = 0; i < words.length; i++) {
+      if (i > 0 && words[i] === words[i - 1]) continue;
+      out.push(words[i]);
+    }
+    return out.join(' ').trim();
+  };
+
+  const extractWords = (jsonText) => {
+    try {
+      const parsed = JSON.parse(jsonText);
+      if (!Array.isArray(parsed)) return '';
+      return parsed
+        .map((item) => {
+          if (typeof item === 'string') return item;
+          if (item && typeof item.text === 'string') return item.text;
+          if (item && typeof item.word === 'string') return item.word;
+          return '';
+        })
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+    } catch (_) {
+      return '';
+    }
+  };
+
+  window.__vesecCancel = () => {
+    activeCancelled = true;
+  };
+
+  window.__vesecTranscribe = async (audioUrl) => {
+    if (activeBusy) {
+      post('error', { message: 'BUSY' });
+      return;
+    }
+    activeBusy = true;
+    activeCancelled = false;
+    let filePtr = 0;
+    try {
+      await ensureWasmAndModel();
+      if (activeCancelled) {
+        post('cancelled', {});
+        return;
+      }
+
+      post('progress', { stage: 'decode', progress: 0.22 });
+      const audioRes = await fetch(audioUrl, { cache: 'no-store' });
+      if (!audioRes.ok) throw new Error('Audio fetch failed: HTTP ' + audioRes.status);
+      const pcm = await decodeTo16kMono(await audioRes.arrayBuffer());
+      if (activeCancelled) {
+        post('cancelled', {});
+        return;
+      }
+
+      const langPair = allocCStr('ar');
+      const errPtr = wasmExports.tinyasr_alloc(512);
+      memU8()[errPtr] = 0;
+      filePtr = wasmExports.tinyasr_file_new(modelPtr, langPair[0], BEAM, errPtr, 512);
+      const errMsg = readCString(errPtr);
+      freeBuf(langPair);
+      wasmExports.tinyasr_dealloc(errPtr, 512);
+      if (!filePtr) {
+        throw new Error(errMsg || 'Could not create tinyasr file session');
+      }
+
+      const totalSec = Math.max(0.01, pcm.length / SAMPLE_RATE);
+      const chunks = [];
+      const drain = () => {
+        for (;;) {
+          const r = wasmExports.tinyasr_file_next(filePtr);
+          if (!r) break;
+          const seg = extractWords(readCString(r));
+          if (seg) chunks.push(seg);
+        }
+      };
+
+      for (let off = 0; off < pcm.length; off += CHUNK_SAMPLES) {
+        if (activeCancelled) {
+          post('cancelled', {});
+          return;
+        }
+        const slice = pcm.subarray(off, Math.min(off + CHUNK_SAMPLES, pcm.length));
+        withFloat32(slice, (p) => wasmExports.tinyasr_file_push(filePtr, p, slice.length));
+        drain();
+        const frac = Math.min(1, (off + slice.length) / pcm.length);
+        post('progress', {
+          stage: 'infer',
+          progress: 0.25 + frac * 0.72,
+          partial: cleanupText(chunks),
+        });
+        // Yield briefly so cancellation messages are processed promptly.
+        await new Promise((r) => setTimeout(r, 0));
+      }
+
+      if (activeCancelled) {
+        post('cancelled', {});
+        return;
+      }
+      wasmExports.tinyasr_file_finish(filePtr);
+      drain();
+      post('done', { text: cleanupText(chunks), durationSec: totalSec });
+    } catch (err) {
+      post('error', { message: String((err && err.message) || err || 'Unknown error') });
+    } finally {
+      if (filePtr && wasmExports) {
+        try { wasmExports.tinyasr_file_free(filePtr); } catch (_) {}
+      }
+      activeBusy = false;
+    }
+  };
+
+  post('ready', {});
+})();
+</script>
+</body>
+</html>

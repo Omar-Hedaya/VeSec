@@ -126,6 +126,7 @@ flutter:
 
   assets:
     - assets/img/
+    - assets/tinyasr/
     - assets/CHANGELOG.md
 
   fonts:

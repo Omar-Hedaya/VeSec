@@ -82,6 +82,7 @@ class MainActivity : FlutterActivity() {
     private var voiceOutputPath: String? = null
     private var audioPlayer: MediaPlayer? = null
     private var audioCompleted = false
+    private var tinyAsrBridge: TinyAsrBridge? = null
 
     /// share_handler drops share intents arriving via onNewIntent while the Dart side
     /// is not subscribed to its media stream yet, which happens when this singleTask
@@ -505,6 +506,28 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "tinyAsrTranscribe" -> {
+                    val audioPath = call.argument<String>("audioPath").orEmpty()
+                    val modelDir = call.argument<String>("modelDir").orEmpty()
+                    val bridge = tinyAsrBridge ?: TinyAsrBridge(this) { progress, partial ->
+                        modMethodChannel?.invokeMethod(
+                            "onTinyAsrProgress",
+                            mapOf("progress" to progress, "partial" to partial),
+                        )
+                    }.also { tinyAsrBridge = it }
+                    bridge.transcribe(audioPath, modelDir) { res ->
+                        res.fold(
+                            onSuccess = { text -> result.success(text) },
+                            onFailure = { err -> result.error("TINYASR_ERROR", err.message ?: "Transcription failed", null) },
+                        )
+                    }
+                }
+
+                "tinyAsrCancel" -> {
+                    tinyAsrBridge?.cancel()
+                    result.success(null)
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -917,6 +940,8 @@ class MainActivity : FlutterActivity() {
             }
             cancelVoiceRecording()
             stopAudioPlayer()
+            tinyAsrBridge?.destroy()
+            tinyAsrBridge = null
         } catch (_: Exception) {
         }
         super.onDestroy()

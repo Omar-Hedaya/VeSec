@@ -142,6 +142,7 @@ void Function(String action)? _incomingRequestHandler;
 void Function(String action, String version)? _updateNotificationHandler;
 void Function(String path, String type)? _floatingCaptureResultHandler;
 void Function(String action, Map<String, dynamic> data)? _transferNotificationHandler;
+void Function(double progress, String partial)? _tinyAsrProgressHandler;
 bool _methodCallHandlerRegistered = false;
 
 void _ensureMethodCallHandler() {
@@ -178,6 +179,13 @@ void _ensureMethodCallHandler() {
         if (path != null && path.isNotEmpty) {
           _floatingCaptureResultHandler?.call(path, type);
         }
+      }
+    } else if (call.method == 'onTinyAsrProgress') {
+      final args = call.arguments;
+      if (args is Map) {
+        final progress = (args['progress'] as num?)?.toDouble() ?? 0.0;
+        final partial = (args['partial'] as String?) ?? '';
+        _tinyAsrProgressHandler?.call(progress, partial);
       }
     }
   });
@@ -419,4 +427,35 @@ Future<({bool playing, bool completed, int positionMs, int durationMs})> getAudi
   } catch (_) {
     return (playing: false, completed: false, positionMs: 0, durationMs: 0);
   }
+}
+
+/// Registers a callback invoked while the hidden Android TinyASR WebView bridge reports progress.
+void setTinyAsrProgressHandler(void Function(double progress, String partial)? onProgress) {
+  if (!Platform.isAndroid) return;
+  _tinyAsrProgressHandler = onProgress;
+  _ensureMethodCallHandler();
+}
+
+/// Runs offline TinyASR (WASM) transcription inside the hidden Android WebView bridge.
+Future<String> tinyAsrTranscribe({
+  required String audioPath,
+  required String modelDir,
+}) async {
+  if (!Platform.isAndroid) {
+    throw UnsupportedError('TinyASR WebView bridge is available on Android only.');
+  }
+  _ensureMethodCallHandler();
+  final result = await _channel.invokeMethod<String>(
+    'tinyAsrTranscribe',
+    {'audioPath': audioPath, 'modelDir': modelDir},
+  );
+  return result ?? '';
+}
+
+/// Cancels an active offline TinyASR transcription immediately.
+Future<void> tinyAsrCancel() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('tinyAsrCancel');
+  } catch (_) {}
 }

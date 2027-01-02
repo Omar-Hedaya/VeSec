@@ -28,6 +28,7 @@ import 'package:localsend_app/util/native/open_folder.dart';
 import 'package:localsend_app/util/native/pick_directory_path.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/settings_backup_helper.dart';
+import 'package:localsend_app/util/tinyasr_service.dart';
 import 'package:localsend_app/util/update_checker_helper.dart';
 import 'package:localsend_app/widget/ai_settings_card.dart';
 import 'package:localsend_app/widget/custom_dropdown_button.dart';
@@ -935,6 +936,28 @@ class SettingsTab extends StatelessWidget {
               defaultExpanded: false,
               padding: const EdgeInsets.only(bottom: 0),
               children: [
+                if (Platform.isAndroid)
+                  _ButtonEntry(
+                    label: 'مسح موديل التفريغ الصوتي',
+                    description: 'حذف ملفات الموديل العربي المحلي (TinyASR) لتوفير المساحة على الجهاز.',
+                    buttonLabel: 'مسح',
+                    onTap: () async {
+                      final bytes = await TinyAsrService.instance.getDownloadedModelBytes();
+                      if (bytes <= 0) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('لا يوجد موديل تفريغ صوتي منزّل حالياً.')),
+                        );
+                        return;
+                      }
+                      await TinyAsrService.instance.deleteModel();
+                      if (!context.mounted) return;
+                      final mb = (bytes / (1024 * 1024)).toStringAsFixed(1);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('تم مسح موديل التفريغ الصوتي وتحرير $mb MB.')),
+                      );
+                    },
+                  ),
                 _ButtonEntry(
                   label: ModStrings.aboutVesec,
                   description: ModStrings.descAbout,
