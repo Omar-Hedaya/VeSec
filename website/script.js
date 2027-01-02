@@ -163,6 +163,7 @@ async function loadLatestRelease() {
 
   try {
     const res = await fetch(RELEASE_API, {
+      cache: 'no-store',
       headers: { Accept: 'application/vnd.github+json' },
     });
     if (!res.ok) {
@@ -191,7 +192,7 @@ async function loadLatestRelease() {
       : null;
     if (manifestAsset?.browser_download_url) {
       try {
-        const mRes = await fetch(manifestAsset.browser_download_url);
+        const mRes = await fetch(manifestAsset.browser_download_url, { cache: 'no-store' });
         if (mRes.ok) {
           manifest = await mRes.json();
         }
@@ -300,7 +301,7 @@ function initChangelogModal() {
     }
     if (loaded) return;
     try {
-      const res = await fetch('https://raw.githubusercontent.com/Omar-Hedaya/VeSec/main/CHANGELOG.md');
+      const res = await fetch('https://raw.githubusercontent.com/Omar-Hedaya/VeSec/main/CHANGELOG.md', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       content.textContent = await res.text();
       loaded = true;
@@ -419,6 +420,154 @@ function initSpeedEstimator() {
   render();
 }
 
+const FEATURES_JSON_URL = 'features.json?v=1';
+
+function initFullFeaturesAccordion() {
+  const container = document.getElementById('features-categories');
+  const countBadge = document.getElementById('features-count-badge');
+  const toggleAllBtn = document.getElementById('toggle-all-features-btn');
+  if (!container) return;
+
+  const syncToggleAll = () => {
+    if (!toggleAllBtn) return;
+    const items = Array.from(container.querySelectorAll(':scope > details'));
+    if (items.length === 0) {
+      toggleAllBtn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    const allOpen = items.every((d) => d.open);
+    toggleAllBtn.setAttribute('aria-expanded', String(allOpen));
+  };
+
+  if (toggleAllBtn) {
+    toggleAllBtn.addEventListener('click', () => {
+      const expand = toggleAllBtn.getAttribute('aria-expanded') !== 'true';
+      container.querySelectorAll(':scope > details').forEach((d) => {
+        d.open = expand;
+      });
+      syncToggleAll();
+    });
+  }
+
+  container.addEventListener(
+    'toggle',
+    (e) => {
+      if (e.target && e.target.matches('details.feature-cat-item')) {
+        syncToggleAll();
+      }
+    },
+    { capture: true },
+  );
+
+  const renderCategories = (categories) => {
+    const fragment = document.createDocumentFragment();
+    let totalItems = 0;
+
+    categories.forEach((cat) => {
+      const items = Array.isArray(cat?.items) ? cat.items : [];
+      totalItems += items.length;
+
+      const details = document.createElement('details');
+      details.className = 'feature-cat-item';
+
+      const summary = document.createElement('summary');
+      summary.className = 'feature-cat-summary';
+
+      const titleWrap = document.createElement('span');
+      titleWrap.className = 'feature-cat-title-wrap';
+
+      const title = document.createElement('span');
+      title.className = 'feature-cat-title';
+      title.textContent = typeof cat?.title === 'string' ? cat.title : '';
+      titleWrap.appendChild(title);
+
+      if (typeof cat?.summary === 'string' && cat.summary.trim()) {
+        const sub = document.createElement('span');
+        sub.className = 'feature-cat-sub';
+        sub.textContent = cat.summary;
+        titleWrap.appendChild(sub);
+      }
+
+      const count = document.createElement('span');
+      count.className = 'feature-cat-count';
+      count.textContent = `${items.length}`;
+      count.setAttribute('aria-label', `${items.length} ميزة`);
+
+      summary.appendChild(titleWrap);
+      summary.appendChild(count);
+      details.appendChild(summary);
+
+      const body = document.createElement('div');
+      body.className = 'feature-cat-body';
+
+      const list = document.createElement('ul');
+      list.className = 'feature-cat-list';
+
+      items.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'feature-item-card';
+
+        const head = document.createElement('div');
+        head.className = 'feature-item-head';
+
+        const name = document.createElement('strong');
+        name.textContent = typeof item?.title === 'string' ? item.title : '';
+        head.appendChild(name);
+
+        if (Array.isArray(item?.platforms) && item.platforms.length > 0) {
+          const platforms = document.createElement('span');
+          platforms.className = 'feature-platforms';
+          item.platforms.forEach((plat) => {
+            if (typeof plat !== 'string' || !plat.trim()) return;
+            const chip = document.createElement('span');
+            chip.className = 'platform-chip';
+            chip.textContent = plat.trim();
+            platforms.appendChild(chip);
+          });
+          head.appendChild(platforms);
+        }
+
+        li.appendChild(head);
+
+        if (typeof item?.description === 'string' && item.description.trim()) {
+          const desc = document.createElement('p');
+          desc.textContent = item.description;
+          li.appendChild(desc);
+        }
+
+        list.appendChild(li);
+      });
+
+      body.appendChild(list);
+      details.appendChild(body);
+      fragment.appendChild(details);
+    });
+
+    container.replaceChildren(fragment);
+    if (countBadge) {
+      countBadge.textContent = `${categories.length} أقسام • ${totalItems} ميزة`;
+    }
+    syncToggleAll();
+  };
+
+  fetch(FEATURES_JSON_URL, { cache: 'no-store' })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((data) => {
+      const categories = Array.isArray(data?.categories) ? data.categories : [];
+      if (categories.length === 0) throw new Error('Empty features list');
+      renderCategories(categories);
+    })
+    .catch(() => {
+      const fallback = document.createElement('p');
+      fallback.className = 'features-loading';
+      fallback.textContent = 'تعذر تحميل قائمة المميزات حاليًا. حاول تحديث الصفحة.';
+      container.replaceChildren(fallback);
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const yearEl = document.getElementById('year');
   if (yearEl) {
@@ -428,6 +577,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSmartOsHighlight();
   initQuickStartTabs();
   initSpeedEstimator();
+  initFullFeaturesAccordion();
   initCopyCommand();
   initInlineCopyButtons();
   initChangelogModal();

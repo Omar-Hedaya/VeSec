@@ -40,8 +40,8 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=6" />
-    <script src="script.js?v=8" defer></script>
+    <link rel="stylesheet" href="style.css?v=7" />
+    <script src="script.js?v=9" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
@@ -345,6 +345,31 @@
               <p>على Android، التقط لقطات الشاشة أو سجّل الشاشة من الأيقونة العائمة مع أزرار تحكم فورية داخل الإشعار.</p>
             </article>
           </div>
+
+          <details class="features-accordion" id="full-features-disclosure">
+            <summary class="features-accordion-summary">
+              <span class="features-accordion-title">عرض القائمة الكاملة لمميزات VeSec</span>
+              <span class="features-accordion-meta" id="features-count-badge" aria-live="polite">5 أقسام</span>
+            </summary>
+            <div class="features-accordion-body">
+              <div class="features-accordion-toolbar">
+                <p class="features-accordion-hint">كل المميزات المتوفرة حاليًا على Android وWindows مرتّبة في أقسام واضحة.</p>
+                <button
+                  type="button"
+                  id="toggle-all-features-btn"
+                  class="features-toggle-all-btn"
+                  aria-expanded="false"
+                  aria-controls="features-categories"
+                >
+                  <span class="label-expand">توسيع الكل</span>
+                  <span class="label-collapse">طي الكل</span>
+                </button>
+              </div>
+              <div id="features-categories" class="accordion features-categories" aria-label="أقسام مميزات VeSec">
+                <p class="features-loading">جارٍ تحميل قائمة المميزات...</p>
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
